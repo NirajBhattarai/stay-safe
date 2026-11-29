@@ -4,7 +4,9 @@ Version 0.3.0 is published on [PyPI](https://pypi.org/project/stay-safe/0.3.0/).
 Its public installation and report were verified for [#207](https://github.com/chalkbadger/stay-safe/issues/207).
 The commands below are for the next release, 0.3.1. Published versions cannot be
 uploaded again. For a later release, choose a new version and update
-`pyproject.toml` and these commands before building.
+`pyproject.toml`, these commands, and the install commands in the README and
+`docs/usage.md` before building. PyPI shows the README from the uploaded package,
+and it cannot be changed after upload.
 
 From a clean checkout of the accepted release commit, in a development environment:
 
@@ -34,5 +36,5 @@ uvx --python 3.11 stay-safe@0.3.1 --save
 Record the version, source commit, platform, selected Python, output and exit
 status. Review the saved page and source links. For a reproducible diagnostic,
 select a non-private fixture using `--config FILE`; incomplete inspection exits 2.
-Once that succeeds, update the README with the verified pinned command. Keep the
-clone and ZIP routes.
+If it fails, fix the problem and publish a new version; do not point the README at
+a version that did not verify.
