@@ -8,7 +8,7 @@ Check your Codex settings and saved approvals with three questions in mind.
 - **Which actions do my settings let Codex take on its own, and which need my approval?**
 - **What should I change if that’s more access than I want?**
 
-stay-safe is a pre-1.0 tool for Unix. Version 0.2.4 checks Codex settings and saved approvals. Starting in 0.3.0, it also reads Claude Code user settings. The report names defaults and incomplete checks. It can’t confirm live connections or what the agent will allow. See the [full scope](docs/report.md#full-scope).
+stay-safe is a pre-1.0 tool for Unix. Version 0.3.1 checks Codex settings and saved approvals, and Claude Code user and project settings, including hooks and helper commands. The report names defaults and incomplete checks. It can’t confirm live connections or what the agent will allow. See the [full scope](docs/report.md#full-scope).
 
 Each finding names its rule and setting and links to evidence. You can [challenge a finding](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml). Coding agents help write and review changes using [Wirth](https://github.com/chalkbadger/wirth). The maintainer decides what to merge.
 
@@ -20,44 +20,12 @@ Here’s an excerpt from a finding on a [test configuration](tests/runs_without_
 
 [Read the full finding and what to change.](docs/report.md#example-finding) [See a sample report.](https://github.com/chalkbadger/stay-safe/issues/208#issuecomment-7147713051)
 
-Use Python 3.11 or newer. If your Python is older or missing,
-follow [Python setup](docs/usage.md#python-setup), then use that interpreter in
-the commands below. No agent is needed:
-
-```sh
-git clone --branch v0.3.0 https://github.com/chalkbadger/stay-safe.git
-cd stay-safe
-python3 -m stay_safe
-```
-
-Without Git, [download the v0.3.0 ZIP](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.0.zip) and extract it. Open a terminal in the folder containing the extracted `stay-safe-0.3.0` folder, then run:
-
-```sh
-cd stay-safe-0.3.0
-python3 -m stay_safe
-```
-
-By default, stay-safe reads `~/.codex/config.toml`. See [Usage](docs/usage.md) for other file locations and options.
-
-## Run with uv
-
-If you already use [uv](https://docs.astral.sh/uv/), run the
-[published 0.3.0 package](https://pypi.org/project/stay-safe/0.3.0/):
-
-```sh
-uvx --python 3.11 stay-safe@0.3.0
-```
-
-The command asks uv for Python 3.11, downloading it if needed; your system Python
-stays unchanged. Add `--save` to save the HTML report in your current directory.
-The clone and ZIP routes above do not require uv.
-
 ## Ask Codex
 
 Paste this into Codex in the ChatGPT app or the CLI:
 
 ```text
-Download stay-safe at tag v0.3.0 from https://github.com/chalkbadger/stay-safe into
+Download stay-safe at tag v0.3.1 from https://github.com/chalkbadger/stay-safe into
 a new temporary folder and run `python3 -m stay_safe` there. First identify where
 your execution tools run and which environment you will inspect. If my intended
 configuration is unavailable there, stop and explain. If Python is too old or missing,
@@ -70,6 +38,20 @@ tell me.
 
 In "Ask for approval" mode, approve the one internet request; never choose "don't ask
 again". If Codex can't download, see [Usage](docs/usage.md#if-codex-cant-download).
+
+## Run it yourself
+
+Use Python 3.11 or newer. If your Python is older or missing,
+follow [Python setup](docs/usage.md#python-setup), then use that interpreter in
+the commands below. No agent is needed:
+
+```sh
+git clone --branch v0.3.1 https://github.com/chalkbadger/stay-safe.git
+cd stay-safe
+python3 -m stay_safe
+```
+
+By default, stay-safe reads `~/.codex/config.toml`. See [Usage](docs/usage.md) for other file locations and options, and for [running without Git or with uv](docs/usage.md#other-ways-to-run).
 
 ## What it checks and what it can't see
 
