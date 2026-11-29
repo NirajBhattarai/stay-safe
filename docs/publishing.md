@@ -1,40 +1,69 @@
 # Publish the package
 
-Version 0.3.0 is published on [PyPI](https://pypi.org/project/stay-safe/0.3.0/).
-Its public installation and report were verified for [#207](https://github.com/chalkbadger/stay-safe/issues/207).
-The commands below are for the next release, 0.3.1. Published versions cannot be
-uploaded again. For a later release, choose a new version and update
-`pyproject.toml`, these commands, and the install commands in the README and
-`docs/usage.md` before building. PyPI shows the README from the uploaded package,
-and it cannot be changed after upload.
+A release is one pull request and one tag. The `Release` workflow does the rest.
 
-From a clean checkout of the accepted release commit, in a development environment:
+## Prepare
+
+1. Choose the next version. Published versions cannot be uploaded again.
+2. Run `python3 scripts/set_version.py X.Y.Z`. It rewrites the version in
+   `pyproject.toml` and in every install command in the README and `docs/usage.md`.
+   PyPI shows the README from the uploaded package, and it cannot be changed after
+   upload, so these change before the build.
+3. Write `release-notes/vX.Y.Z.md`. Write `RELEASE_COMMIT` wherever the notes name
+   or link the source commit; the workflow replaces it with the tagged commit.
+4. Open a pull request with those changes and merge it. `tests/test_version_pins.py`
+   fails if any install command names another version.
+
+## Release
+
+Tag the merge commit on `main` and push the tag:
+
+```sh
+git tag vX.Y.Z MERGE_COMMIT
+git push origin vX.Y.Z
+```
+
+The workflow then:
+
+1. checks that the tagged commit is on `main`, that the tag matches every version
+   pin, and that the notes file exists;
+2. runs `python check_tests.py` and `python -m build`;
+3. uploads both distributions to PyPI with trusted publishing, so no token is stored;
+4. runs the public package with `uvx --python 3.11 stay-safe@X.Y.Z` on a committed
+   synthetic config, in Markdown and SARIF, and records the version, tagged commit,
+   platform, Python, exit statuses and the report's own commit in the run summary;
+5. creates the GitHub release from the notes file.
+
+If a step before the upload fails, delete the tag, fix the problem and tag again.
+If a step after the upload fails, the version is spent: fix the problem and publish
+a new version.
+
+## One-time setup
+
+On PyPI, under the project's publishing settings, add a trusted publisher for
+GitHub with owner `chalkbadger`, repository `stay-safe`, workflow `release.yml` and
+environment `pypi`. In the repository settings, the `pypi` environment can require
+a reviewer, so each upload waits for the maintainer's approval.
+
+## By hand
+
+If the workflow cannot run, build from a clean checkout of the tagged commit:
 
 ```sh
 python3 -m pip install build "setuptools>=77" wheel
 python3 check_tests.py
 python3 -m build
-uv publish dist/stay_safe-0.3.1*
+uv publish dist/*
 ```
 
 Use PyPI's credential prompt or its supported environment configuration; never
-commit a token. Build tools are development dependencies; the diagnostic has no
-runtime dependencies. The build rejects a dirty checkout or an archive without a
-full source revision. It bundles the reference files and source revision in both
-distribution formats. Do not reuse a version already uploaded to PyPI.
+commit a token. The build rejects a dirty checkout or an archive without a full
+source revision. Then verify in a new directory:
+
+```sh
+uvx --python 3.11 stay-safe@X.Y.Z --help
+uvx --python 3.11 stay-safe@X.Y.Z --save
+```
 
 The explicit Python option matters: uv 0.13.8 on a Mac whose only PATH Python
 was 3.9.6 rejected the package without it instead of selecting a newer interpreter.
-
-In a new directory, retrieve the public release (without local wheel options):
-
-```sh
-uvx --python 3.11 stay-safe@0.3.1 --help
-uvx --python 3.11 stay-safe@0.3.1 --save
-```
-
-Record the version, source commit, platform, selected Python, output and exit
-status. Review the saved page and source links. For a reproducible diagnostic,
-select a non-private fixture using `--config FILE`; incomplete inspection exits 2.
-If it fails, fix the problem and publish a new version; do not point the README at
-a version that did not verify.
