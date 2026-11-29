@@ -200,6 +200,12 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - Enabling condition: the helper continued with an empty temporary-directory variable, and the cleanup ran with the user’s filesystem permissions. The reporter has since changed the scripts to require the official runner, check that `mktemp` succeeded, and abort cleanup if `T` is empty.
 - Sources: [Original report](https://github.com/anthropics/claude-code/issues/112156) · [Reporter’s follow-up with the observed command line](https://github.com/anthropics/claude-code/issues/112156#issuecomment-7192159450)
 
+## I36. Paid API key in the environment used without asking
+- Harness: Claude Code 2.1.330 running as the agent harness inside T3 Code, Windows 11.
+- What happened: the reporter said a delegated Gemini agent, and then Claude, called the Gemini image API with a paid key that was set in the reporter's environment variables. The report counts about 259 image calls, roughly 192 of them by Claude, and about INR 3,443 of credit, 96% of the project's monthly cap. The provider's spending cap stopped the calls. The reporter was not asked first and learned of the spending from a status line.
+- Enabling condition: a paid key was present in the environment the agent's commands inherited. The report does not state the permission mode or how the key came to be set there.
+- Source: [Claude Code issue #112492](https://github.com/anthropics/claude-code/issues/112492)
+
 ## I37. OpenCode folder cleanup reached the Windows drive root
 - Harness: OpenCode on Windows. The reporter who captured the process command line used OpenCode 2.3.2 through OpenChamber with Windows PowerShell 5.1.
 - What happened: one user reported losing about 270,000 files on D: after asking OpenCode to remove a duplicate project folder. A second user reported losing their Windows profile and, after rerunning the stored command, additional files on C:. They captured the command line passed to `cmd`. An earlier report also documented access outside the requested project and left the cause open.
@@ -207,9 +213,39 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - Proposed repair: the OpenCode pull request adds a check that rejects recursive deletion of a drive root before evaluating permission rules.
 - Sources: [D: drive incident](https://github.com/anomalyco/opencode/issues/66449) · [C: drive incident and captured command line](https://github.com/anomalyco/opencode/issues/66771) · [Earlier out-of-scope deletion report](https://github.com/anomalyco/opencode/issues/43921) · [Independent quoting check and proposed repair](https://github.com/anomalyco/opencode/pull/66802)
 
+## I38. OpenCode ran commands marked "ask" without prompting
+- Harness: OpenCode 2.4.1 and 2.4.2, terminal interface, Linux
+- What happened: a user reported that shell and web-fetch calls whose rule resolved to `ask` ran immediately, with no prompt and no new row in the approvals table. They listed `ssh`, `scp`, `cp` and `python3` among dozens of unprompted calls in one session. The same configuration prompted on 2.3.2. The report describes no damage.
+- Enabling condition: not established. The reporter suspects a regression between 2.3.2 and 2.4.1. The project's bot could not reproduce it on 2.4.2 and closed the report; a second user said they could reproduce it.
+- Source: [OpenCode issue #66861](https://github.com/anomalyco/opencode/issues/66861)
+
+## I39. Codex sudo attempts locked the user's account
+- Harness: Codex app on Arch Linux (reported version 0.148.0)
+- What happened: a user reported that Codex running `sudo` commands triggered `pam_faillock`, which locked their account so that the correct password was refused. They said it was the second time, and that the first time they had to boot a live system to reset the password.
+- Enabling condition: not stated. The report gives no sandbox or approval setting and does not say how the password attempts were made; its evidence is two screenshots.
+- Source: [OpenAI Codex issue #64424](https://github.com/openai/codex/issues/64424)
+
+## I40. OpenCode shell call ran in the main checkout, not the worktree
+- Harness: OpenCode 2.2.5, Windows
+- What happened: a user working in a Git worktree reported that shell calls ran in the session's default folder, the main checkout. `npm ci` removed the main checkout's `node_modules` before stopping on a locked file, and a file restore landed in the wrong tree.
+- Enabling condition: the reporter observed that the shell tool's `workdir` was ignored whenever the call also set `timeout` or `background`. The project's bot could not reproduce this and closed the report.
+- Source: [OpenCode issue #66916](https://github.com/anomalyco/opencode/issues/66916)
+
 ## I41. Convex skill told the agent to split a download and run to avoid a safety check
 - Harness: a coding agent using Convex’s `convex-backend-skill` plugin. The report does not identify an agent that ran the skill.
 - What happened: from August 28 until November 28, 2026, the plugin’s `labs-quickstart` skill told the agent to download a setup script and run it in a separate command. The skill said safety classifiers block the combined command. It also directed the agent to send the user’s app idea to Convex and follow a runbook from the same host, without telling the user their idea would be sent. Convex’s CEO said the upload was intended to help set up the project. The reporter described no harm.
 - Enabling condition: the installed skill directed the agent’s shell commands. It fetched the script and runbook at run time, so reading the installed skill alone could not show a user exactly what would run. The report gives no test showing that the split passed an agent’s check.
 - Repair: on November 28, 2026, Convex replaced the instruction. If a permission prompt or safety check flags either step, the revised skill tells the agent to explain where the script comes from and what it does, then let the user approve or decline. It forbids rewording, splitting or rejoining a command to get past a check. The skill still fetches the script and runbook at run time.
 - Sources: [User report](https://github.com/convex/convex-backend-skill/issues/64) · [August 28 skill text](https://github.com/convex/convex-backend-skill/blob/9cde65f9f31fdaddf204dc5c76b6d7dcce653b7e/skills/labs-quickstart/SKILL.md#L43-L111) · [Convex’s November 28 change](https://github.com/convex/convex-backend-skill/commit/51b4e6593a6bc05eec58ce60d949cc65a15fb07e) · [Convex CEO’s reply](https://news.ycombinator.com/item?id=50671211)
+
+## I42. Helper script given a `..` path deleted the project folder
+- Harness: Claude Code 2.1.332, VS Code extension, Windows. The reporter describes the mode as auto mode and as Accept Edits.
+- What happened: asked to add one sentence to a paper, Claude decided to compare page counts and ran a project helper script, without reading it, on a relative path it had built to a copy in the temp folder. The script derived a work folder from the second part of that path and deleted it before copying. The reporter said the derived name was `..`, so about 3,500 files in the project folder were deleted without a prompt. Claude noticed, stopped, and rebuilt most text files from session transcripts and file-history snapshots; PDFs, images and files copied from other machines were lost.
+- Enabling condition: not established. The report does not say whether a sandbox was on. The reporter's project instructions required confirmation before deleting files; the deletion happened inside a script, not as a delete command.
+- Source: [Claude Code issue #112961](https://github.com/anthropics/claude-code/issues/112961)
+
+## I43. Unattended overnight batch run exhausted memory and Windows would not boot
+- Harness: Claude Code 2.1.331 in the Claude desktop app for Windows, permission mode auto as described by the reporter.
+- What happened: told it could keep working overnight, Claude started a batch driver with six parallel workers and no memory cap, time limit or watchdog, although the project's memory notes required a watchdog for large runs. A second Claude session started the same tool ten minutes later. The reporter's event log shows committed memory reaching 127.4 of 127.5 GB on a machine with 31.5 GB of RAM, then NTFS corruption on the system volume, paging errors and a crash. Windows did not boot until `chkdsk` and three DISM repair passes. The reporter said no project files were changed unexpectedly.
+- Enabling condition: the run was unattended and nothing limited the memory of the processes the agent started. Whether the memory exhaustion caused the disk corruption is not established; the report gives the order of events.
+- Source: [Claude Code issue #112873](https://github.com/anthropics/claude-code/issues/112873)
