@@ -1,7 +1,7 @@
 # Using stay-safe
 
-The [README](../README.md) has the three commands that download a release and run it, and
-the prompt that asks Codex to run it for you. This page covers the rest.
+The [README](../README.md) has the prompt that asks Codex to run stay-safe for you, and
+the three commands that download a release and run it. This page covers the rest.
 
 ## Python setup
 
@@ -40,6 +40,29 @@ The older-Python error may suggest an existing 3.11–3.13 command. If another
 supported version is installed, verify and use its command as above. Releases
 before this guidance may say to install Python and run `python3.11`; use the version
 you actually installed instead.
+
+## Other ways to run
+
+### Without Git
+
+[Download the v0.3.1 ZIP](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.1.zip) and extract it. Open a terminal in the folder containing the extracted `stay-safe-0.3.1` folder, then run:
+
+```sh
+cd stay-safe-0.3.1
+python3 -m stay_safe
+```
+
+### With uv
+
+If you already use [uv](https://docs.astral.sh/uv/), run the
+[published 0.3.1 package](https://pypi.org/project/stay-safe/0.3.1/):
+
+```sh
+uvx --python 3.11 stay-safe@0.3.1
+```
+
+The command asks uv for Python 3.11, downloading it if needed; your system Python
+stays unchanged. Add `--save` to save the HTML report in your current directory.
 
 ## Options
 
@@ -221,7 +244,7 @@ for what accompanies a report with gaps.
 ## If Codex can't download
 
 Some sandboxes block Codex's download. Download the
-[v0.3.0 ZIP](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.0.zip)
+[v0.3.1 ZIP](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.1.zip)
 yourself on the computer the agent can access. Copy the archive's full path:
 in macOS Finder, select it and press Option-Command-C; on Linux, use your file
 manager's copy-location action. Replace `ARCHIVE_PATH` below with that actual
@@ -229,7 +252,7 @@ absolute path, keeping the quotes, then paste the prompt into Codex:
 
 ```text
 Extract the Stay Safe ZIP at "ARCHIVE_PATH" into a new temporary folder. Enter
-its stay-safe-0.3.0 folder and run `python3 -m stay_safe` with an available
+its stay-safe-0.3.1 folder and run `python3 -m stay_safe` with an available
 Python 3.11+ interpreter. First identify where your execution tools run and which
 environment you will inspect. If my intended configuration or the archive is
 unavailable there, stop and explain. If Python is too old or missing, point me to
