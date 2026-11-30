@@ -46,3 +46,18 @@ class HostedClaudeTests(ConfigCase):
         settings.write_text(json.dumps(data))
         local = run_home(home, *args, "--format", "json", cwd=project, CLAUDE_CODE_REMOTE="false")
         self.assertIn("commands_without_prompts", [r["rule"] for r in json.loads(local.stdout)["risks"]])
+
+    def test_cloud_discovery_reports_an_unreadable_or_linked_project_settings_folder(self):
+        home = agent_home(self.root, claude='{"permissions":{"allow":["Bash"]}}')
+        checkout = self.root / "project"
+        checkout.mkdir()
+        for linked in (False, True):
+            with self.subTest(linked=linked):
+                if linked:
+                    (checkout / ".claude").symlink_to(home / ".claude", target_is_directory=True)
+                run = run_home(home, "--agent", "claude", "--format", "json", cwd=checkout, CLAUDE_CODE_REMOTE="true")
+                self.assertEqual(run.returncode, 2, run.stderr)
+                report = json.loads(run.stdout)
+                self.assertEqual(report["risks"], [])
+                self.assertEqual(report["sources_read"], [])
+                self.assertTrue(report["inspection_gaps"])
