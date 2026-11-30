@@ -50,6 +50,13 @@ from the repository root.
 Contributor test-runner checks live in `tests/test_development_check.py`, outside
 the product-claim folders.
 
+Write each new or reworded contract evidence bullet as “When I [act or encounter
+a condition], I [observe a result].” For example, “When I select an unreadable
+file, I see which file the report skipped.” The development tests print each
+offending file and line. They compare your working tree with the branch point
+from `origin/main`; set `STAY_SAFE_EVIDENCE_BASE` to a local commit to choose
+another base. Editing only a test reference preserves the existing wording.
+
 stay-safe's Python code has no comments or docstrings, and the development tests
 fail on any. Put what a comment would say here instead:
 
