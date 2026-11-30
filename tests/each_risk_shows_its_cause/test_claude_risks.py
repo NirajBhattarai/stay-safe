@@ -2,7 +2,7 @@ import json
 
 import re
 
-from tests.support import ConfigCase, ReportRuns, items, section, without_rule_links
+from tests.support import INCOMPLETE, ConfigCase, ReportRuns, agent_home, items, run_home, section, without_rule_links
 
 SETTINGS = {"permissions": {"defaultMode": "bypassPermissions", "allow": ["Bash", "Bash(git push:*)", "WebFetch"]},
             "sandbox": {"enabled": False}}
@@ -81,3 +81,39 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     self.assertNotIn("outside the sandbox", lead)
                     self.assertIn(lead, overview)
                     self.assertIn(lead, details)
+
+    def test_discovered_allowance_names_competing_rules_in_the_other_file(self):
+        home = agent_home(self.root, claude="{}")
+        user = home / ".claude/settings.json"
+        project = self.root / "project"
+        shared = project / ".claude/settings.json"
+        shared.parent.mkdir(parents=True)
+        for key, rule in (("deny", "Bash(git status)"), ("ask", "WebFetch")):
+            for peer, scope, source in ((user, "user", "settings-1"), (shared, "project", "settings-2")):
+                with self.subTest(key=key, peer=scope):
+                    for path in (user, shared):
+                        permissions = {"defaultMode": "default", key if path == peer else "allow": [rule]}
+                        path.write_text(json.dumps({"permissions": permissions}))
+                    args = ("--agent", "claude")
+                    run = run_home(home, *args, "--format", "json", cwd=project)
+                    self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                    report = json.loads(run.stdout)
+                    self.assertEqual(report["inspection_gaps"], [f"{source}: permissions.{key} contains rules "
+                                                                 "that can take precedence over allow. "
+                                                                 "Their matches were not checked."])
+                    risk, = report["risks"]
+                    lead = risk["explanation"]
+                    self.assertIn(f"{scope} settings ({source})", lead)
+                    self.assertIn(f"{key} rules", lead)
+                    self.assertIn("matches were not checked", lead)
+                    run = run_home(home, *args, cwd=project)
+                    self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                    overview, details = run.stdout.split("## Claude Code findings", 1)
+                    self.assertIn(lead, overview)
+                    self.assertIn(lead, details)
+
+                    selected = run_home(home, *args, "--config", str(user), "--config", str(shared),
+                                        "--format", "json", cwd=project)
+                    self.assertEqual((selected.returncode, selected.stderr), (2, INCOMPLETE))
+                    independent, = json.loads(selected.stdout)["risks"]
+                    self.assertNotIn(f"{key} rules", independent["explanation"])
