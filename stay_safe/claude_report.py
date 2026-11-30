@@ -429,7 +429,7 @@ def finding(risk, path, number, details=None):
             "\n\n".join([f"*What to do:* {what}", change, check]))
 
 
-def gap(text, files):
+def gap(text, files, entries, gaps):
     source, separator, message = text.partition(": ")
     if not (separator and source.startswith("settings-")):
         source, message = None, text
@@ -534,7 +534,8 @@ def markdown(report, files=None):
                   "see what stay-safe didn't check and what this report can't see, below.", ""]
     lines += [f"## {HARNESS} not checked", ""]
     if gaps:
-        lines += [NOT_CHECKED, "", "\n\n---\n\n".join(gap(text, files) for text in gaps), ""]
+        by_id = {entry["id"]: entry for entry in report["catalog"]}
+        lines += [NOT_CHECKED, "", "\n\n---\n\n".join(gap(text, files, by_id, gaps) for text in gaps), ""]
     else:
         lines += ["stay-safe checked every Claude Code setting it supports in the files it read.", ""]
     lines += [f"## {HARNESS} setup", ""]
