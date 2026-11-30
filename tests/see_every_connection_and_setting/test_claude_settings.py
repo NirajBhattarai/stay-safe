@@ -63,6 +63,150 @@ class ClaudeSettingsTests(ConfigCase):
                 self.assertNotIn("permissions.defaultMode", self.catalog(entries))
                 self.assertEqual(gaps, [gap])
 
+    def test_project_mode_resolves_the_missing_mode_only_during_discovery(self):
+        home = agent_home(self.root, claude="{}")
+        project = self.root / "project"
+        folder = project / ".claude"
+        folder.mkdir(parents=True)
+        project_file = folder / "settings.json"
+        user_file = home / ".claude" / "settings.json"
+        project_file.write_text('{"permissions": {"defaultMode": "plan"}}', encoding="utf-8")
+        args = ("--agent", "claude")
+        run = run_home(home, *args, "--format", "json", cwd=project)
+        report = json.loads(run.stdout)
+        modes = [(item["source"], item["observations"]) for item in report["catalog"]
+                 if item["name"] == "permissions.defaultMode"]
+        self.assertEqual(modes, [("settings-2", ["plan"])])
+        self.assertEqual(report["inspection_gaps"], [])
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+
+        markdown = run_home(home, *args, "--format", "markdown", cwd=project)
+        self.assertIn(".claude/settings.json", markdown.stdout)
+        self.assertIn("Permission mode: `plan`", markdown.stdout)
+        self.assertNotIn("which permission mode Claude Code starts in", markdown.stdout)
+        self.assertEqual((markdown.returncode, markdown.stderr), (0, ""))
+
+        for paths in ((user_file,), (user_file, project_file), ()):
+            with self.subTest(paths=paths):
+                if not paths:
+                    project_file.write_text("{}", encoding="utf-8")
+                selected = [arg for path in paths for arg in ("--config", str(path))]
+                run = run_home(home, *args, *selected, "--format", "json", cwd=project)
+                self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                self.assertEqual(len(json.loads(run.stdout)["inspection_gaps"]), 1)
+                self.assertIn("settings-1: permissions.defaultMode is absent", run.stdout)
+
+        for restricted in ("auto", "bypassPermissions"):
+            with self.subTest(project_mode=restricted):
+                project_file.write_text(json.dumps({"permissions": {"defaultMode": restricted}}), encoding="utf-8")
+                run = run_home(home, *args, "--format", "json", cwd=project)
+                self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                self.assertIn("settings-1: permissions.defaultMode is absent", run.stdout)
+
+        project_file.write_text('{"permissions": {"defaultMode": "plan"}, "sandbox": {"enabled": null}}',
+                                encoding="utf-8")
+        run = run_home(home, *args, "--format", "json", cwd=project)
+        self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+        self.assertEqual(json.loads(run.stdout)["inspection_gaps"],
+                         ["settings-2: sandbox.enabled has an invalid boolean; its behavior is unknown."])
+
+    def test_missing_mode_advice_offers_an_edit_when_no_mode_is_set(self):
+        home = agent_home(self.root, claude="{}")
+        folder = self.root / "project" / ".claude"
+        folder.mkdir(parents=True)
+        project = folder / "settings.json"
+        project.write_text("{}", encoding="utf-8")
+        for selected in ((), ("--config", str(project))):
+            with self.subTest(selected=selected):
+                run = run_home(home, "--agent", "claude", *selected, cwd=folder.parent)
+                self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                self.assertIn("set `permissions.defaultmode`", run.stdout.lower())
+                self.assertIn("`default`", run.stdout)
+        project.write_text('{"permissions":{"defaultMode":"plan"}}', encoding="utf-8")
+        run = run_home(home, "--agent", "claude", cwd=folder.parent)
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        self.assertNotIn("set `permissions.defaultmode`", run.stdout.lower())
+
+    def test_absent_discovered_user_file_gets_optional_creation_advice(self):
+        home = agent_home(self.root, claude="{}")
+        user = home / ".claude" / "settings.json"
+        user.unlink()
+        folder = self.root / "project" / ".claude"
+        folder.mkdir(parents=True)
+        project = folder / "settings.json"
+        local = folder / "settings.local.json"
+
+        def reports(*args, status):
+            selected = ("--agent", "claude", *args)
+            data = run_home(home, *selected, "--format", "json", cwd=folder.parent)
+            markdown = run_home(home, *selected, cwd=folder.parent)
+            for result in (data, markdown):
+                self.assertEqual((result.returncode, result.stderr), (status, INCOMPLETE if status else ""))
+            return json.loads(data.stdout), markdown.stdout
+
+        report, markdown = reports(status=2)
+        self.assertEqual(report["sources_read"], [])
+        with self.subTest(missing="json"):
+            gap, = report["inspection_gaps"]
+            self.assertIn("settings file was not found", gap.lower())
+            self.assertIn("mode", gap)
+        with self.subTest(missing="markdown"):
+            self.assertIn("settings file was not found", markdown.lower())
+            self.assertIn("you can create the user settings file", markdown.lower())
+            self.assertIn("~/.claude/settings.json", markdown)
+            self.assertNotIn("This file omits", markdown)
+            self.assertNotIn("mode in this file", markdown)
+
+        local.write_text("{}", encoding="utf-8")
+        report, markdown = reports(status=2)
+        self.assertEqual(len(report["inspection_gaps"]), 2)
+        self.assertIn(".claude/settings.local.json", markdown)
+        self.assertNotIn("create", markdown.lower())
+        project.write_text('{"permissions":{"defaultMode":"plan"}}', encoding="utf-8")
+        local.unlink()
+        report, markdown = reports(status=0)
+        self.assertEqual((report["inspection_gaps"], report["sources_read"]), ([], ["settings-2"]))
+        self.assertIn("Permission mode: `plan`", markdown)
+
+        report, markdown = reports("--config", str(user), status=2)
+        self.assertIn("missing, unreadable", report["inspection_gaps"][0])
+        self.assertNotIn("create", markdown.lower())
+        user.write_text("{}", encoding="utf-8")
+        report, markdown = reports("--config", str(user), status=2)
+        self.assertEqual(report["sources_read"], ["settings-1"])
+        self.assertIn("permissions.defaultMode is absent", report["inspection_gaps"][0])
+        self.assertIn("This file omits", markdown)
+        self.assertIn("set `permissions.defaultMode`", markdown)
+        self.assertNotIn("create", markdown.lower())
+
+    def test_discovery_flags_the_uninspected_project_local_file_above_the_read_mode(self):
+        home = agent_home(self.root, claude="{}")
+        folder = self.root / "project" / ".claude"
+        folder.mkdir(parents=True)
+        project = folder / "settings.json"
+        project.write_text('{"permissions":{"defaultMode":"plan"}}', encoding="utf-8")
+        local = folder / "settings.local.json"
+        local.write_text('{"permissions":{"defaultMode":"dontAsk"},"private-marker":42}', encoding="utf-8")
+        run = run_home(home, "--agent", "claude", "--format", "json", cwd=folder.parent)
+        self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+        report = json.loads(run.stdout)
+        self.assertEqual(report["sources_read"], ["settings-1", "settings-2"])
+        self.assertEqual([(entry["source"], entry["observations"]) for entry in report["catalog"]
+                          if entry["name"] == "permissions.defaultMode"], [("settings-2", ["plan"])])
+        gap, = report["inspection_gaps"]
+        self.assertIn(".claude/settings.local.json", gap)
+        self.assertIn("was not inspected", gap)
+        self.assertIn("override", gap)
+        self.assertNotIn("private-marker", run.stdout)
+        self.assertNotIn("dontAsk", run.stdout)
+        markdown = run_home(home, "--agent", "claude", cwd=folder.parent)
+        unchecked = markdown.stdout.split("## Claude Code not checked")[1].split("## Claude Code setup")[0]
+        self.assertIn("settings.local.json", unchecked)
+        self.assertNotIn("set `permissions.defaultmode`", markdown.stdout.lower())
+        explicit = run_home(home, "--agent", "claude", "--config", str(project), "--format", "json", cwd=folder.parent)
+        self.assertEqual((explicit.returncode, explicit.stderr), (0, ""))
+        self.assertEqual(json.loads(explicit.stdout)["inspection_gaps"], [])
+
     def test_allow_rules_for_shell_commands_and_web_fetches(self):
         entries, gaps = self.read({"permissions": {"defaultMode": "default", "allow": ALLOW + ["Read(./src/**)"]},
                                    "sandbox": {"enabled": False}})

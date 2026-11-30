@@ -1,12 +1,14 @@
 import json
 import os
+import subprocess
+import sys
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
 from stay_safe.cli import main
-from tests.support import FEEDBACK, INCOMPLETE, ConfigCase, agent_home, run_home
+from tests.support import FEEDBACK, INCOMPLETE, ROOT, ConfigCase, agent_home, run_home
 
 CODEX = 'approval_policy = "never"\nsandbox_mode = "read-only"\n'
 CLAUDE = '{"permissions": {"defaultMode": "bypassPermissions"}, "sandbox": {"enabled": false}}'
@@ -21,6 +23,36 @@ class AgentSelectionTests(ConfigCase):
         run = run_home(home, "--format", "json", *args, **env)
         self.assertEqual(run.stderr, INCOMPLETE if run.returncode == 2 else "")
         return run.returncode, json.loads(run.stdout)
+
+    def test_default_run_names_a_project_local_only_file_without_opening_it(self):
+        home = agent_home(self.root)
+        project = self.root / "project"
+        folder = project / ".claude"
+        folder.mkdir(parents=True)
+        (folder / "settings.local.json").write_text('{"permissions":{"defaultMode":"auto"}}')
+        script = """
+import os
+import sys
+from stay_safe.cli import main
+
+def guard(event, args):
+    if event == "open" and isinstance(args[0], (str, bytes)):
+        if os.path.basename(os.fsdecode(args[0])) == "settings.local.json":
+            raise AssertionError("opened project-local settings")
+
+sys.addaudithook(guard)
+raise SystemExit(main(["--format", "json"]))
+"""
+        run = subprocess.run([sys.executable, "-B", "-c", script], cwd=project,
+                             env={"HOME": str(home), "PYTHONPATH": str(ROOT)},
+                             capture_output=True, text=True, timeout=10)
+        self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+        report = json.loads(run.stdout)
+        self.assertEqual(report["harness"], "Claude Code")
+        self.assertEqual((report["catalog"], report["sources_read"]), ([], []))
+        gap, = report["inspection_gaps"]
+        self.assertIn(".claude/settings.local.json", gap)
+        self.assertIn("was not inspected", gap)
 
     def test_default_run_reports_every_installed_agent(self):
         home = agent_home(self.root, codex=CODEX, claude=CLAUDE)

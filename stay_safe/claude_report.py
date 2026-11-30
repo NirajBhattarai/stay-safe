@@ -2,11 +2,13 @@ import re
 
 from .claude import (RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, UNKNOWN_EVENT, UNREAD_ENABLE, decides, read_file,
-                     WORKSPACE_COMMANDS, resolve, runs)
+                     MISSING_FILE_MODE, MISSING_MODE, WORKSPACE_COMMANDS, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link
 from .rules import evaluate
 
 HARNESS = "Claude Code"
+PROJECT_LOCAL_GAP = (".claude/settings.local.json is present and was not inspected. "
+                     "It can override settings in the user and shared project files.")
 SCOPE = [
     "Discovery reads the user settings file and `.claude/settings.json` in the current folder. It does not read "
     "`.claude/settings.local.json`, account files, `.mcp.json`, managed settings, extension folders or "
@@ -74,13 +76,22 @@ NOTE = ("*Before you change anything:* Claude Code combines settings from severa
         "flag or managed settings can override yours. If you change a setting, run stay-safe again.")
 NOT_CHECKED = ("stay-safe reads only Claude Code settings whose meaning it has checked against Claude Code's docs, and "
                "it skips anything it can't read or check rather than guess. Each item says what to do.")
+CHECK_MODE = "Check your other settings files and any permission mode selected at startup."
 GAPS = {
-    "permissions.defaultMode is absent; Claude Code's built-in mode depends on how it starts and its version, so it "
-    "was not inferred.": (
-        "**Not checked: which permission mode Claude Code starts in.** Your settings don't set "
-        "`permissions.defaultMode`, so Claude Code uses its built-in mode, which depends on its version and how you "
-        "start it.",
-        "Set `permissions.defaultMode` to the mode you want, such as `default`, so the report can check it."),
+    MISSING_FILE_MODE: (
+        "**Not checked: which permission mode Claude Code starts in.** The settings file was not found. "
+        "The built-in mode depends on the version and how you start Claude Code.",
+        CHECK_MODE + " If you want to choose a startup mode, you can create the user settings file and set "
+        "`permissions.defaultMode` to the mode you want, such as `default`."),
+    MISSING_MODE: (
+        "**Not checked: which permission mode Claude Code starts in.** This file omits `permissions.defaultMode`. "
+        "The built-in mode depends on the version and how you start Claude Code.",
+        CHECK_MODE + " If you want to choose a "
+        "mode in this file, set `permissions.defaultMode` to the mode you want, such as `default`."),
+    PROJECT_LOCAL_GAP: (
+        "**Not checked: `.claude/settings.local.json`.** This project-local file can override the user and "
+        "shared project settings.",
+        "Check the project-local file before relying on the settings listed here."),
     AUTO_MODE_GAP: (
         "**Not checked: auto mode.** Claude Code accepts `auto` in user settings (usually `~/.claude/settings.json`) "
         "and ignores `auto` in project and project-local settings. When this mode applies, a classifier decides "
@@ -206,6 +217,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             project_unread = True
         entries.extend(found)
         gaps.extend(missing)
+    if discovered and any(entry["name"] == "permissions.defaultMode" and
+                          entry["observations"][0] not in ("auto", "bypassPermissions") for entry in entries):
+        gaps = [gap for gap in gaps if gap.partition(": ")[2] not in (MISSING_MODE, MISSING_FILE_MODE)]
     gaps.extend(resolve(entries, discovered))
     risks = evaluate(entries)
     revision = provenance["source_revision"]
@@ -486,6 +500,9 @@ def gap(text, files, entries, gaps):
         diagnosis, repair = message.split(". ", 1)
         diagnosis = re.sub(r"\b(sshHostCommands|sshConfigs|id|name|command)\b", r"`\1`", diagnosis)
         lead_step = (f"**{diagnosis}.**", repair)
+    elif message in (MISSING_MODE, MISSING_FILE_MODE) and files and (
+            PROJECT_LOCAL_GAP in gaps or any(entry["name"] == "permissions.defaultMode" for entry in entries.values())):
+        lead_step = (GAPS[message][0], CHECK_MODE)
     if lead_step is None and message.startswith("Settings outside reader coverage were not evaluated: "):
         names = message.removeprefix("Settings outside reader coverage were not evaluated: ").removesuffix(".")
         lead_step = (f"**Not checked: other settings.** stay-safe doesn't yet read these settings: {names}.",
