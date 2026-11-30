@@ -217,6 +217,8 @@ Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 Issue: https://github.com/chalkbadger/stay-safe/issues/3
 Tests: [tests/runs_without_a_coding_agent/](../tests/runs_without_a_coding_agent/)
 
+- When I run the cloud quickstart, I can distinguish a missing checkout or scanner from an inspection gap in a returned report. `test_readme.py::test_cloud_quickstart_distinguishes_stopped_setup_from_scanner_status`
+
 - When I follow the Git or ZIP quickstart from my project, I see its Claude Code hook attributed to the project settings file. `test_readme.py::test_git_and_zip_quickstarts_report_the_hook_in_my_project`
 - I use an older Python and see an available supported command. `test_python_entry.py::test_too_old_python_names_the_newest_python_on_the_path_and_exits_2`
 - I have no supported Python command and get setup guidance. `test_python_entry.py::test_too_old_python_without_a_recognized_command_links_setup_and_exits_2`

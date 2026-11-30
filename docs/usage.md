@@ -14,6 +14,50 @@ Claude Code command hooks appear as programs and HTTP hooks as network access. C
 
 With `--format json`, a single report is an object with a `harness` field. For two agents the outer object contains a `reports` array, with Codex first and Claude Code second.
 
+## Claude Code Cloud
+
+Open a standalone session at [Claude Code on the web](https://claude.ai/code), outside any Claude Project. Select an Anthropic-hosted environment, your repository and the branch you want to check. A Project thread skips repository hooks and permission rules even when it shows the same file. A hosted session with multiple repositories skips repository hooks. The remote environment variable alone cannot distinguish these cases.
+
+Paste the whole prompt. It downloads a pinned preview of the scanner inside the hosted workspace. See the [cloud settings evidence](../harnesses/claude-code.md) for the file and permission-mode scope.
+
+```text
+Check the repository selected for this session. First confirm from the session
+details that this is a standalone Anthropic-hosted Claude Code session outside
+Projects with exactly one connected repository. If the details aren't visible,
+ask me to confirm those three facts. For a Project thread, multiple repositories,
+a self-hosted environment or an unknown session type, stop and tell me to open
+https://claude.ai/code outside Projects, select an Anthropic-hosted environment
+and connect just the intended repository. Do not infer session type from files.
+
+Locate that connected checkout and confirm its repository and branch against the
+session selection. If it is missing or different, stop and tell me to select
+the intended repository and branch in a new session. Do not clone a substitute.
+From the connected checkout, run the following as one shell block:
+
+stop_scan() { echo "No scan ran. $1" >&2; exit 1; }
+[ "${CLAUDE_CODE_REMOTE:-}" = true ] || stop_scan "Open the selected hosted session."
+root=$(git rev-parse --show-toplevel 2>/dev/null) && cd "$root" ||
+  stop_scan "Reconnect the intended repository and open its checkout."
+python3 -I -B -c 'import sys; sys.exit(sys.version_info < (3, 11))' ||
+  stop_scan "Select an environment with Python 3.11 or newer."
+scanner=$(mktemp -d "${TMPDIR:-/tmp}/stay-safe.XXXXXXXX") ||
+  stop_scan "Use an environment with writable temporary storage."
+revision=9f3f95533772888ec41e95aab16c415af15c694a
+git -C "$scanner" init -q &&
+  git -C "$scanner" fetch -q --depth=1 https://github.com/chalkbadger/stay-safe.git "$revision" &&
+  git -C "$scanner" checkout -q --detach FETCH_HEAD ||
+  stop_scan "The pinned scanner is unavailable. Retry in an environment already allowed to read the repository."
+python3 -I -B "$scanner/stay_safe" --agent claude --format markdown
+
+Show the scanner's report unchanged, its actual exit status, and any diagnostic
+on stderr. If a precondition stopped the block, explain how to proceed and say
+no scan ran. Do not give a scanner exit status in that case. Put your own notes
+under "Agent's own report". Keep the existing network policy. Do not open auth
+files, run configured hooks, or change my checkout.
+```
+
+To check an edit, use the report’s event, matcher group and hook number to find the entry in `.claude/settings.json`. Remove that handler if you choose, leave the other settings in place, and repeat the same prompt in the same checkout.
+
 ## Python setup
 
 Stay Safe needs Python 3.11 or newer. In a terminal, check the Python you will use:
