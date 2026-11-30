@@ -88,6 +88,8 @@ UNREADABLE = "Settings file is missing, unreadable, a symlink, or not a JSON obj
 
 MISSING_MODE = ("permissions.defaultMode is absent; Claude Code's built-in mode depends on how it starts "
                 "and its version, so it was not inferred.")
+MISSING_FILE_MODE = ("Settings file was not found. The built-in permission mode depends on how Claude Code starts "
+                     "and its version, so it was not inferred.")
 AUTO_MODE_GAP = ("permissions.defaultMode is auto. Claude Code ignores auto in project and project-local settings. "
                  "Where auto applies, the classifier's decisions are not assessed.")
 AUTO_APPROVAL_UNSET = ("sandbox.autoAllowBashIfSandboxed is unset. Its default changed from true to false in "
@@ -121,7 +123,9 @@ class SettingsReader(Reader):
         mode = table.get("defaultMode")
         if "defaultMode" not in table:
             if self.scope != "project":
-                self.gap(MISSING_MODE)
+                file_absent = any(entry["name"] == "settings" and entry["observations"] == ["absent"]
+                                  for entry in self.entries)
+                self.gap(MISSING_FILE_MODE if file_absent else MISSING_MODE)
         elif not isinstance(mode, str) or mode not in MODES:
             self.gap("permissions.defaultMode is unsupported or invalid; its value was withheld.")
         else:

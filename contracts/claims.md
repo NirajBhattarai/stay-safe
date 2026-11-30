@@ -39,6 +39,7 @@ Tests: [tests/see_every_connection_and_setting/](../tests/see_every_connection_a
 - I leave Claude Code's permission mode out or give it an invalid value and see that under "Not checked", not a guessed mode. `test_claude_settings.py::test_absent_and_invalid_modes_are_gaps_not_guesses`
 - When my project sets plan mode and my user file leaves the mode unset, discovery shows the project mode without a missing-mode warning. `test_claude_settings.py::test_project_mode_resolves_the_missing_mode_only_during_discovery`
 - When my Claude settings omit the permission mode, the report tells me how to set one. `test_claude_settings.py::test_missing_mode_advice_offers_an_edit_when_no_mode_is_set`
+- When discovery finds no user settings file, I see why the startup mode is unknown and when I can create the file. `test_claude_settings.py::test_absent_discovered_user_file_gets_optional_creation_advice`
 - I see the project mode alongside a warning when an unread project-local settings file could override it. `test_claude_settings.py::test_discovery_flags_the_uninspected_project_local_file_above_the_read_mode`
 - I allow shell commands and web fetches in Claude Code and see each rule and the sandbox setting, without the rules' contents. `test_claude_settings.py::test_allow_rules_for_shell_commands_and_web_fetches`
 - I add Claude Code ask or deny rules and settings stay-safe doesn't read, and see them under "Not checked" without their values. `test_claude_settings.py::test_ask_and_deny_rules_and_uncovered_settings_are_gaps`
