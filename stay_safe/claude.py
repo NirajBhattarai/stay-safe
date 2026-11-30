@@ -82,7 +82,7 @@ MCP_GAP = ("hooks contains MCP tool hooks, which call a tool on an MCP server wi
            "evaluated.")
 UNKNOWN_EVENT = ("hooks contains an event Claude Code doesn't document; its name was withheld and its hooks were not "
                  "evaluated.")
-RULE = re.compile(r"([A-Za-z][A-Za-z0-9_]*)(?:\((.*)\))?", re.DOTALL)
+RULE = re.compile(r"([^\s()]+)(?:\((.*)\))?", re.DOTALL)
 UNREADABLE = "Settings file is missing, unreadable, a symlink, or not a JSON object; raw errors were withheld."
 
 
@@ -137,9 +137,11 @@ class SettingsReader(Reader):
             has_rule = False
             for position, item in enumerate(value, 1):
                 if not isinstance(item, str):
-                    self.gap(f"Rule {position} in permissions.{key} must be a permission rule written as text.")
+                    self.gap(f"Rule {position} in permissions.{key} must be written as text.")
                 elif not item.strip():
                     self.gap(f"Rule {position} in permissions.{key} cannot be blank.")
+                elif not RULE.fullmatch(item):
+                    self.gap(f"Rule {position} in permissions.{key} must use Tool or Tool(specifier).")
                 else:
                     has_rule = True
             if has_rule:
