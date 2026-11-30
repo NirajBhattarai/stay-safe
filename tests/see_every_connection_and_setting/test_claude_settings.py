@@ -96,6 +96,20 @@ class ClaudeSettingsTests(ConfigCase):
                 self.assertEqual(len(json.loads(run.stdout)["inspection_gaps"]), 1)
                 self.assertIn("settings-1: permissions.defaultMode is absent", run.stdout)
 
+        for restricted in ("auto", "bypassPermissions"):
+            with self.subTest(project_mode=restricted):
+                project_file.write_text(json.dumps({"permissions": {"defaultMode": restricted}}), encoding="utf-8")
+                run = run_home(home, *args, "--format", "json", cwd=project)
+                self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                self.assertIn("settings-1: permissions.defaultMode is absent", run.stdout)
+
+        project_file.write_text('{"permissions": {"defaultMode": "plan"}, "sandbox": {"enabled": null}}',
+                                encoding="utf-8")
+        run = run_home(home, *args, "--format", "json", cwd=project)
+        self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+        self.assertEqual(json.loads(run.stdout)["inspection_gaps"],
+                         ["settings-2: sandbox.enabled has an invalid boolean; its behavior is unknown."])
+
     def test_allow_rules_for_shell_commands_and_web_fetches(self):
         entries, gaps = self.read({"permissions": {"defaultMode": "default", "allow": ALLOW + ["Read(./src/**)"]},
                                    "sandbox": {"enabled": False}})
