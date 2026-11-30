@@ -145,7 +145,10 @@ class SettingsReader(Reader):
             self.allow(number, rule, overrides)
 
     def allow(self, number, rule, overrides):
-        found = RULE.fullmatch(rule) if isinstance(rule, str) else None
+        if not isinstance(rule, str):
+            self.gap(f"Entry {number} in permissions.allow must be a permission rule written as text.")
+            return
+        found = RULE.fullmatch(rule)
         keys = ["permissions", "allow", str(number)]
         if found and found[1] == "Bash":
             spec = (found[2] or "").strip()
