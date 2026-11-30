@@ -127,6 +127,58 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         self.assertNotIn("set `permissions.defaultmode`", run.stdout.lower())
 
+    def test_absent_discovered_user_file_gets_optional_creation_advice(self):
+        home = agent_home(self.root, claude="{}")
+        user = home / ".claude" / "settings.json"
+        user.unlink()
+        folder = self.root / "project" / ".claude"
+        folder.mkdir(parents=True)
+        project = folder / "settings.json"
+        local = folder / "settings.local.json"
+
+        def reports(*args, status):
+            selected = ("--agent", "claude", *args)
+            data = run_home(home, *selected, "--format", "json", cwd=folder.parent)
+            markdown = run_home(home, *selected, cwd=folder.parent)
+            for result in (data, markdown):
+                self.assertEqual((result.returncode, result.stderr), (status, INCOMPLETE if status else ""))
+            return json.loads(data.stdout), markdown.stdout
+
+        report, markdown = reports(status=2)
+        self.assertEqual(report["sources_read"], [])
+        with self.subTest(missing="json"):
+            gap, = report["inspection_gaps"]
+            self.assertIn("settings file was not found", gap.lower())
+            self.assertIn("mode", gap)
+        with self.subTest(missing="markdown"):
+            self.assertIn("settings file was not found", markdown.lower())
+            self.assertIn("create", markdown.lower())
+            self.assertIn("~/.claude/settings.json", markdown)
+            self.assertNotIn("This file omits", markdown)
+            self.assertNotIn("mode in this file", markdown)
+
+        local.write_text("{}", encoding="utf-8")
+        report, markdown = reports(status=2)
+        self.assertEqual(len(report["inspection_gaps"]), 2)
+        self.assertIn(".claude/settings.local.json", markdown)
+        self.assertNotIn("create", markdown.lower())
+        project.write_text('{"permissions":{"defaultMode":"plan"}}', encoding="utf-8")
+        local.unlink()
+        report, markdown = reports(status=0)
+        self.assertEqual((report["inspection_gaps"], report["sources_read"]), ([], ["settings-2"]))
+        self.assertIn("Permission mode: `plan`", markdown)
+
+        report, markdown = reports("--config", str(user), status=2)
+        self.assertIn("missing, unreadable", report["inspection_gaps"][0])
+        self.assertNotIn("create", markdown.lower())
+        user.write_text("{}", encoding="utf-8")
+        report, markdown = reports("--config", str(user), status=2)
+        self.assertEqual(report["sources_read"], ["settings-1"])
+        self.assertIn("permissions.defaultMode is absent", report["inspection_gaps"][0])
+        self.assertIn("This file omits", markdown)
+        self.assertIn("set `permissions.defaultMode`", markdown)
+        self.assertNotIn("create", markdown.lower())
+
     def test_discovery_flags_the_uninspected_project_local_file_above_the_read_mode(self):
         home = agent_home(self.root, claude="{}")
         folder = self.root / "project" / ".claude"
