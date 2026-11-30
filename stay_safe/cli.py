@@ -170,7 +170,7 @@ def claude_home(chosen):
 
 def claude_project(home):
     folder = Path(".claude")
-    unchecked = "The project's .claude folder could not be checked; its settings were not inspected."
+    unchecked = claude_report.PROJECT_FOLDER_GAP
     try:
         names = os.listdir(folder)
     except (FileNotFoundError, NotADirectoryError):
@@ -208,7 +208,7 @@ def claude_run(home, label, status, project, required):
         files[f"settings-{len(paths)}"] = ".claude/settings.json"
     if project_gap:
         gaps.append(project_gap)
-    return claude_report.inspect(paths, discovered=True, scopes=scopes, gaps=gaps), files
+    return claude_report.inspect(paths, discovered=True, scopes=scopes, gaps=gaps, discovered_files=files), files
 
 
 def discover_runs(args, agents):
