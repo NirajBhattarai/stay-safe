@@ -164,17 +164,29 @@ class ClaudeAdviceTests(ConfigCase):
             self.assertEqual((run.returncode, data["inspection_gaps"]), (0, []))
             self.assertIn(f"in {origin}", data["risks"][0]["explanation"])
 
+        user.write_text(json.dumps(mode))
+        settings.write_text(json.dumps({"sandbox": {"enabled": True}}))
+        data, run = report()
+        self.assertEqual(run.returncode, 2)
+        missing, = data["inspection_gaps"]
+        for text in (missing, data["risks"][0]["explanation"]):
+            self.assertIn("autoAllowBashIfSandboxed", text)
+            self.assertIn("v2.1.324", text)
+        self.assertIn("settings-2", missing)
+
         user.write_text(json.dumps({**mode, "sandbox": sandbox}))
         for override in ({"enabled": False}, {"autoAllowBashIfSandboxed": False}):
             settings.write_text(json.dumps({"sandbox": override}))
             data, _ = report()
             self.assertNotIn("without a prompt", data["risks"][0]["explanation"])
 
-        for field in ("enabled", "autoAllowBashIfSandboxed"):
-            settings.write_text(json.dumps({"sandbox": {field: "invalid"}}))
+        for override, problem in (({"enabled": "invalid"}, "sandbox.enabled"),
+                                  ({"autoAllowBashIfSandboxed": "invalid"}, "sandbox.autoAllowBashIfSandboxed"),
+                                  ("invalid", "sandbox must be a table")):
+            settings.write_text(json.dumps({"sandbox": override}))
             data, run = report()
             self.assertEqual(run.returncode, 2)
-            self.assertTrue(any(f"sandbox.{field}" in gap for gap in data["inspection_gaps"]))
+            self.assertTrue(any(problem in gap for gap in data["inspection_gaps"]))
             self.assertNotIn("without a prompt", data["risks"][0]["explanation"])
 
     def test_auto_mode_advice_identifies_bash_auto_approval_that_survives_the_edit(self):
