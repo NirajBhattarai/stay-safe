@@ -8,11 +8,12 @@ from .rules import evaluate
 
 HARNESS = "Claude Code"
 SCOPE = [
-    "Discovery reads the user settings file and `.claude/settings.json` in the current folder. You can also select "
-    "settings files with --config. Account files, `.claude/settings.local.json`, `.mcp.json`, managed settings, "
-    "extension folders and command-line flags are outside this check.",
-    "Files are independent snapshots; Claude Code combines allow rules from every settings file it loads.",
-    "Ask and deny rules, which Claude Code checks before allow rules, are not inspected.",
+    "Discovery reads the user settings file and `.claude/settings.json` in the current folder. It does not read "
+    "`.claude/settings.local.json`, account files, `.mcp.json`, managed settings, extension folders or "
+    "command-line flags. You can also select settings files with --config.",
+    "Discovery checks user and project settings together. Files selected with --config are independent snapshots.",
+    "Claude Code combines permission rules across its settings files. Stay-safe reports where ask and deny rules "
+    "are configured. Their matches were not checked.",
     "Commands, addresses, paths and other values in rules and settings are withheld, except a first word on "
     "stay-safe's program list.",
 ]
@@ -187,11 +188,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None):
     hashes = fingerprints()
     provenance = identify(hashes=hashes)
     repo_locations = {}
+    competing_rules = {}
     for index, path in enumerate(paths, 1):
         source = f"settings-{index}"
         selected = (repo_files or {}).get(path)
         found, missing = read_file(path, source, discovered=discovered, sources_read=sources_read,
-                                   scope=scopes[index - 1], location=selected)
+                                   scope=scopes[index - 1], location=selected, competing_rules=competing_rules)
         if selected and selected.lines:
             repo_locations[source] = (selected.uri, selected.lines)
         entries.extend(found)
@@ -204,6 +206,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None):
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
         risk["explanation"] = hook_headline(risk["rule"], entry["facts"]) if entry["kind"] == "hook" else headline(risk, entry["facts"])
+        if entry["kind"] == "allow rule":
+            risk["explanation"] += competing_rule_note(entry["source"], competing_rules, discovered)
         if risk["rule"] == "commands_without_prompts":
             risk["explanation"] += sandbox_mode_change(entry["source"], by_id, gaps)
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
@@ -312,13 +316,22 @@ def headline(risk, facts):
             lead += (" Claude Code can use this helper without a trust prompt in `claude -p` or when a parent "
                      "folder's trust extends to this folder.")
         return lead
-    lead = HEADLINES[risk["rule"], scope(risk)]
-    overrides = [key for key in ("deny", "ask") if f"{key} rules present" in observations]
-    if overrides:
-        effect = {"deny": "block this action", "ask": "require approval"}
-        effects = " or ".join(effect[key] for key in overrides)
-        lead += f" This file also has {' and '.join(overrides)} rules that could {effects}. Their matches were not checked."
-    return lead
+    return HEADLINES[risk["rule"], scope(risk)]
+
+
+def competing_rule_note(source, competing_rules, discovered):
+    effects = {"deny": "block this action", "ask": "require approval"}
+    notes = []
+    for other, (file_scope, kinds) in competing_rules.items():
+        if other == source:
+            subject = "This file also has"
+        elif discovered:
+            subject = f"Your {file_scope} settings ({other}) have" if file_scope else f"{other} has"
+        else:
+            continue
+        consequence = " or ".join(effects[key] for key in kinds)
+        notes.append(f" {subject} {' and '.join(kinds)} rules that could {consequence}.")
+    return "".join(notes) + " Their matches were not checked." if notes else ""
 
 
 def sandbox_mode_change(source, entries, gaps):

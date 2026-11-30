@@ -2,7 +2,7 @@ import json
 
 import re
 
-from tests.support import ConfigCase, ReportRuns, items, section, without_rule_links
+from tests.support import INCOMPLETE, ConfigCase, ReportRuns, agent_home, items, run_home, section, without_rule_links
 
 SETTINGS = {"permissions": {"defaultMode": "bypassPermissions", "allow": ["Bash", "Bash(git push:*)", "WebFetch"]},
             "sandbox": {"enabled": False}}
@@ -81,3 +81,77 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     self.assertNotIn("outside the sandbox", lead)
                     self.assertIn(lead, overview)
                     self.assertIn(lead, details)
+
+    def test_discovered_allowance_names_competing_rules_in_the_other_file(self):
+        home = agent_home(self.root, claude="{}")
+        user = home / ".claude/settings.json"
+        project = self.root / "project"
+        shared = project / ".claude/settings.json"
+        shared.parent.mkdir(parents=True)
+        for key, rule, effect in (("deny", "Bash(git status)", "block this action"),
+                                  ("ask", "WebFetch", "require approval")):
+            for peer, scope, source in ((user, "user", "settings-1"), (shared, "project", "settings-2")):
+                with self.subTest(key=key, peer=scope):
+                    for path in (user, shared):
+                        permissions = {"defaultMode": "default", key if path == peer else "allow": [rule]}
+                        path.write_text(json.dumps({"permissions": permissions}))
+                    args = ("--agent", "claude")
+                    run = run_home(home, *args, "--format", "json", cwd=project)
+                    self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                    report = json.loads(run.stdout)
+                    self.assertEqual(report["inspection_gaps"], [f"{source}: permissions.{key} contains rules "
+                                                                 "that can take precedence over allow. "
+                                                                 "Their matches were not checked."])
+                    risk, = report["risks"]
+                    lead = risk["explanation"]
+                    self.assertIn(f"{scope} settings ({source})", lead)
+                    self.assertIn(f"{key} rules that could {effect}", lead)
+                    self.assertIn("matches were not checked", lead)
+                    run = run_home(home, *args, cwd=project)
+                    self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                    overview, details = run.stdout.split("## Claude Code findings", 1)
+                    self.assertIn(lead, overview)
+                    self.assertIn(lead, details)
+
+                    selected = run_home(home, *args, "--config", str(user), "--config", str(shared),
+                                        "--format", "json", cwd=project)
+                    self.assertEqual((selected.returncode, selected.stderr), (2, INCOMPLETE))
+                    independent, = json.loads(selected.stdout)["risks"]
+                    self.assertNotIn(f"{key} rules", independent["explanation"])
+
+    def test_malformed_ask_and_deny_entries_keep_valid_competitors_visible(self):
+        home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default","allow":["Bash"]}}')
+        project = self.root / "project"
+        shared = project / ".claude/settings.json"
+        shared.parent.mkdir(parents=True)
+        args = ("--agent", "claude")
+        for kind, effect in (("ask", "require approval"), ("deny", "block this action")):
+            for valid_rule in (None, "Read(private-competitor)", "mcp__private-competitor__*"):
+                with self.subTest(kind=kind, valid_rule=valid_rule):
+                    values = [{"private-competitor": 1}, "  ", "private-competitor(", None]
+                    if valid_rule:
+                        values.insert(3, valid_rule)
+                    shared.write_text(json.dumps({"permissions": {kind: values}}))
+                    run = run_home(home, *args, "--format", "json", cwd=project)
+                    self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                    report = json.loads(run.stdout)
+                    risk, = report["risks"]
+                    gaps = [f"settings-2: Rule {n} in permissions.{kind} must be written as text."
+                            for n in (1, len(values))]
+                    gaps.append(f"settings-2: Rule 2 in permissions.{kind} cannot be blank.")
+                    gaps.append(f"settings-2: Rule 3 in permissions.{kind} must use Tool or Tool(specifier).")
+                    if valid_rule:
+                        gaps.append(f"settings-2: permissions.{kind} contains rules that can take precedence over "
+                                    "allow. Their matches were not checked.")
+                        self.assertIn(f"project settings (settings-2) have {kind} rules that could {effect}",
+                                      risk["explanation"])
+                    else:
+                        self.assertNotIn(f"{kind} rules", risk["explanation"])
+                    self.assertCountEqual(report["inspection_gaps"], gaps)
+                    self.assertNotIn("private-competitor", run.stdout)
+                    markdown = run_home(home, *args, cwd=project)
+                    self.assertEqual((markdown.returncode, markdown.stderr), (2, INCOMPLETE))
+                    self.assertNotIn("private-competitor", markdown.stdout)
+                    overview, details = markdown.stdout.split("## Claude Code findings", 1)
+                    self.assertIn(risk["explanation"], overview)
+                    self.assertIn(risk["explanation"], details)

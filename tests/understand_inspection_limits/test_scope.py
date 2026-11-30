@@ -1,5 +1,7 @@
+import json
+
 from stay_safe.report import inspect, render
-from tests.support import ConfigCase, copy_checkout, full_scope, run_checkout, section
+from tests.support import ConfigCase, agent_home, copy_checkout, full_scope, run_checkout, run_home, section
 
 
 class ScopeTests(ConfigCase):
@@ -13,6 +15,18 @@ class ScopeTests(ConfigCase):
                                        "`tool_revision` and `rules_revision` fingerprints identify the files that ran."]:
             with self.subTest(limit=line):
                 self.assertIn(" ".join(line.split()), full)
+
+    def test_permission_scope_distinguishes_discovery_from_explicit_files(self):
+        home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}')
+        expected = ("Discovery checks user and project settings together. Files selected with --config are "
+                    "independent snapshots.")
+        for selection in ((), ("--config", str(home / ".claude/settings.json"))):
+            with self.subTest(selection=selection):
+                args = ("--agent", "claude", *selection)
+                data = run_home(home, *args, "--format", "json")
+                self.assertIn(expected, json.loads(data.stdout)["scope"])
+                markdown = run_home(home, *args, "--format", "markdown").stdout
+                self.assertIn("- " + expected, markdown)
 
     def test_selected_rules_file_is_named_when_it_has_no_saved_approvals(self):
         checkout = copy_checkout(self.root / "checkout")
