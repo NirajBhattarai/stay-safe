@@ -118,3 +118,49 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     self.assertEqual((selected.returncode, selected.stderr), (2, INCOMPLETE))
                     independent, = json.loads(selected.stdout)["risks"]
                     self.assertNotIn(f"{key} rules", independent["explanation"])
+
+    def test_malformed_ask_and_deny_entries_keep_valid_competitors_visible(self):
+        home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default","allow":["Bash"]}}')
+        project = self.root / "project"
+        shared = project / ".claude/settings.json"
+        shared.parent.mkdir(parents=True)
+        args = ("--agent", "claude")
+        for kind, effect in (("ask", "require approval"), ("deny", "block this action")):
+            for has_rule in (True, False):
+                with self.subTest(kind=kind, has_rule=has_rule):
+                    values = [{"private-competitor": 1}, None]
+                    if has_rule:
+                        values.insert(1, "Bash(private-competitor)")
+                    shared.write_text(json.dumps({"permissions": {kind: values}}))
+                    run = run_home(home, *args, "--format", "json", cwd=project)
+                    self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                    report = json.loads(run.stdout)
+                    risk, = report["risks"]
+                    gaps = [f"settings-2: Rule {n} in permissions.{kind} must be a permission rule written as text."
+                            for n in (1, len(values))]
+                    if has_rule:
+                        gaps.append(f"settings-2: permissions.{kind} contains rules that can take precedence over "
+                                    "allow. Their matches were not checked.")
+                        self.assertIn(f"project settings (settings-2) have {kind} rules that could {effect}",
+                                      risk["explanation"])
+                    else:
+                        self.assertNotIn(f"{kind} rules", risk["explanation"])
+                    self.assertCountEqual(report["inspection_gaps"], gaps)
+                    self.assertNotIn("private-competitor", run.stdout)
+                    markdown = run_home(home, *args, cwd=project)
+                    self.assertEqual((markdown.returncode, markdown.stderr), (2, INCOMPLETE))
+                    self.assertNotIn("private-competitor", markdown.stdout)
+                    overview, details = markdown.stdout.split("## Claude Code findings", 1)
+                    self.assertIn(risk["explanation"], overview)
+                    self.assertIn(risk["explanation"], details)
+
+    def test_permission_scope_distinguishes_discovery_from_explicit_files(self):
+        path = self.config(json.dumps({"permissions": {"defaultMode": "default"}}))
+        args = ("--agent", "claude", "--config", str(path))
+        run = self.run_cli(*args, "--format", "json")
+        scope = json.loads(run.stdout)["scope"]
+        expected = ("Discovery checks user and project settings together. Files selected with --config are "
+                    "independent snapshots.")
+        self.assertIn(expected, scope)
+        markdown = self.run_cli(*args, "--format", "markdown").stdout
+        self.assertIn("- " + expected, markdown)
