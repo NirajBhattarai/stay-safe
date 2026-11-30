@@ -37,10 +37,10 @@ Tests: [tests/see_every_connection_and_setting/](../tests/see_every_connection_a
 - I give `apps._default` an invalid value and see that the ChatGPT Apps connection says unknown for apps my file doesn't name, next to the invalid-value gap. `test_chatgpt_apps.py::test_invalid_template_leaves_apps_not_named_unknown_and_keeps_its_gap`
 - I set each Claude Code permission mode and see it listed, with `auto` under "Not checked". `test_claude_settings.py::test_each_permission_mode_is_listed_and_only_bypass_runs_without_asking`
 - I leave Claude Code's permission mode out or give it an invalid value and see that under "Not checked", not a guessed mode. `test_claude_settings.py::test_absent_and_invalid_modes_are_gaps_not_guesses`
-- When my project sets plan mode and my user file leaves the mode unset, discovery shows the project mode without a missing-mode warning. `test_claude_settings.py::test_project_mode_resolves_the_missing_mode_only_during_discovery`
-- When my Claude settings omit the permission mode, the report tells me how to set one. `test_claude_settings.py::test_missing_mode_advice_offers_an_edit_when_no_mode_is_set`
-- When discovery finds no user settings file, I see why the startup mode is unknown and when I can create the file. `test_claude_settings.py::test_absent_discovered_user_file_gets_optional_creation_advice`
-- I see the project mode alongside a warning when an unread project-local settings file could override it. `test_claude_settings.py::test_discovery_flags_the_uninspected_project_local_file_above_the_read_mode`
+- When I set plan mode only in my shared project settings, I see that mode in discovery without a missing-mode warning. `test_claude_settings.py::test_project_mode_resolves_the_missing_mode_only_during_discovery`
+- When I leave the permission mode unset in my Claude settings, I see how to set it. `test_claude_settings.py::test_missing_mode_advice_offers_an_edit_when_no_mode_is_set`
+- When I run discovery without a user settings file or a project override, I see why the startup mode is unknown and that I can create the user file if I want one. `test_claude_settings.py::test_absent_discovered_user_file_gets_optional_creation_advice`
+- When I set a shared project mode and have a project-local settings file, I see the configured mode and a warning that the unread file could override it. `test_claude_settings.py::test_discovery_flags_the_uninspected_project_local_file_above_the_read_mode`
 - I allow shell commands and web fetches in Claude Code and see each rule and the sandbox setting, without the rules' contents. `test_claude_settings.py::test_allow_rules_for_shell_commands_and_web_fetches`
 - I add Claude Code ask or deny rules and settings stay-safe doesn't read, and see them under "Not checked" without their values. `test_claude_settings.py::test_ask_and_deny_rules_and_uncovered_settings_are_gaps`
 - My Claude Code settings file is invalid, a symlink or missing, and I see that under "Not checked". `test_claude_settings.py::test_unreadable_files_give_a_gap_and_no_entries`
@@ -274,7 +274,7 @@ Tests: [tests/follow_rule_evidence/](../tests/follow_rule_evidence/)
 Issue: https://github.com/chalkbadger/stay-safe/issues/163
 Tests: [tests/check_every_installed_agent/](../tests/check_every_installed_agent/)
 
-- With only the project's `.claude/settings.local.json`, default discovery names it as unchecked without opening it. `test_agents.py::test_default_run_names_a_project_local_only_file_without_opening_it`
+- When I run default discovery in a project with only `.claude/settings.local.json`, I see that the file was left unread. `test_agents.py::test_default_run_names_a_project_local_only_file_without_opening_it`
 - I have Codex and Claude Code folders and one run reports both. `test_agents.py::test_default_run_reports_every_installed_agent`
 - I have only a Claude Code home and get only its report, even with account and extension files present. `test_agents.py::test_claude_only_home_keeps_just_its_report_even_with_account_and_extensions`
 - I configure a missing or invalid Claude folder and still see my Codex findings beside the Claude gap. `test_agents.py::test_bad_configured_claude_home_keeps_codex_findings_and_reports_gap`
