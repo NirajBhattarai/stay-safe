@@ -308,6 +308,8 @@ def hook_headline(rule, facts):
     for record in records:
         if decides(record):
             lead += f" {subject(record)} can also approve tool calls without asking you and change what they do."
+        if record["event"] == "PreSkillShellCommand" and runs(record):
+            lead += f" {subject(record)} needs Claude Code v2.1.332 or later."
         if record["background"]:
             lead += f" {subject(record)} runs in the background, so it can't block, approve or rewrite the call."
         if record["if_state"] == "filters":

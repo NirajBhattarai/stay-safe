@@ -210,7 +210,7 @@ class ClaudeProgramRiskTests(ConfigCase):
         cases = {("prompt", "PreToolUse"): "can block the call or let it continue",
                  ("agent", "PreToolUse"): "can block the call or let it continue; can read and search files",
                  ("prompt", "PermissionRequest"): "leaves the decision to the normal flow",
-                 ("agent", "PermissionRequest"): "skipped: Claude Code doesn't run agent hooks on PermissionRequest"}
+                 ("agent", "PermissionRequest"): "agent hook isn't supported on PermissionRequest, so Claude Code skips it"}
         for (kind, event), effect in cases.items():
             with self.subTest(kind=kind, event=event):
                 hooks = {"hooks": {event: [{"hooks": [{"type": kind, "prompt": "seed prompt"}]}]}}
