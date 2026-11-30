@@ -131,9 +131,18 @@ class SettingsReader(Reader):
         self.competing_kinds = []
         for key in ("deny", "ask"):
             value = table.get(key, [])
-            if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+            if not isinstance(value, list):
                 self.gap(f"permissions.{key} must be a list of rule strings. Its rules were not evaluated.")
-            elif value:
+                continue
+            has_rule = False
+            for position, item in enumerate(value, 1):
+                if not isinstance(item, str):
+                    self.gap(f"Rule {position} in permissions.{key} must be a permission rule written as text.")
+                elif not item.strip():
+                    self.gap(f"Rule {position} in permissions.{key} cannot be blank.")
+                else:
+                    has_rule = True
+            if has_rule:
                 self.competing_kinds.append(key)
                 self.gap(f"permissions.{key} contains rules that can take precedence over allow. "
                          "Their matches were not checked.")

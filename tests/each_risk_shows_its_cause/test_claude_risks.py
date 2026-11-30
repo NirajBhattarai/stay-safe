@@ -128,9 +128,9 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
         for kind, effect in (("ask", "require approval"), ("deny", "block this action")):
             for has_rule in (True, False):
                 with self.subTest(kind=kind, has_rule=has_rule):
-                    values = [{"private-competitor": 1}, None]
+                    values = [{"private-competitor": 1}, "  ", None]
                     if has_rule:
-                        values.insert(1, "Bash(private-competitor)")
+                        values.insert(2, "Read(private-competitor)")
                     shared.write_text(json.dumps({"permissions": {kind: values}}))
                     run = run_home(home, *args, "--format", "json", cwd=project)
                     self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
@@ -138,6 +138,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     risk, = report["risks"]
                     gaps = [f"settings-2: Rule {n} in permissions.{kind} must be a permission rule written as text."
                             for n in (1, len(values))]
+                    gaps.append(f"settings-2: Rule 2 in permissions.{kind} cannot be blank.")
                     if has_rule:
                         gaps.append(f"settings-2: permissions.{kind} contains rules that can take precedence over "
                                     "allow. Their matches were not checked.")

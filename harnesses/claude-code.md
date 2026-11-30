@@ -1,6 +1,6 @@
 # Claude Code configuration meanings
 
-Each report describes a settings file. Claude Code combines rules across its settings files and can apply session overrides. See [settings precedence] and [permission modes].
+Claude Code combines rules across its settings files and can apply session overrides. See [settings precedence] and [permission modes].
 
 | Input | What the report can establish | Evidence |
 |---|---|---|
@@ -10,7 +10,7 @@ Each report describes a settings file. Claude Code combines rules across its set
 | `permissions.allow` with `Bash` or `Bash(*)` | Both match all Bash commands. A more specific rule matches the commands covered by its pattern. A Bash allowance does not lift sandbox restrictions. | [Tool-wide rules], [Bash patterns], [sandbox and permissions] |
 | Bare `WebFetch` | Covers all fetch requests. A bare allowance leaves the sandbox domain list unchanged. | [WebFetch rules] |
 | `WebFetch(domain:…)` | Matches the specified domain pattern. `domain:*` covers every fetch domain from v2.1.172 and adds every host to the sandbox network allowlist from v2.1.186. Only the scope is shown. | [WebFetch rules], [sandbox network isolation] |
-| `permissions.ask` and `permissions.deny` | A matching deny rule can block an allowed action. A matching ask rule can require approval. The report identifies the lists and leaves their matches unchecked. | [Rule order], [sandbox exceptions] |
+| `permissions.ask` and `permissions.deny` | A matching deny rule can block an allowed action. A matching ask rule can require approval. During discovery, allowance findings identify competing lists in the user or project file and leave their matches unchecked. | [Rule order], [sandbox exceptions] |
 | `sandbox.enabled` | A boolean configures Bash sandboxing. When omitted, the documented default is off. | [Sandbox default] |
 | `sandbox.autoAllowBashIfSandboxed` | With sandboxing enabled, true requests automatic approval for eligible sandboxed Bash commands. False selects the regular permission flow. The omitted default changed from true to false in v2.1.324. | [Sandbox Bash approval] |
 | Project settings file | Discovery also reads `.claude/settings.json` in the current folder, which Claude Code reads from the session's working directory. Its findings name that file. It is read even when the Claude Code folder is missing, and then a default run includes Claude Code. A project file that leaves out `permissions.defaultMode` or `sandbox.enabled` takes them from other files, so neither is reported for it. | [Project file location] |

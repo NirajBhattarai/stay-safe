@@ -11,8 +11,9 @@ SCOPE = [
     "Discovery reads the user settings file and `.claude/settings.json` in the current folder. You can also select "
     "settings files with --config. Account files, `.claude/settings.local.json`, `.mcp.json`, managed settings, "
     "extension folders and command-line flags are outside this check.",
-    "Files are independent snapshots; Claude Code combines allow rules from every settings file it loads.",
-    "Ask and deny rules, which Claude Code checks before allow rules, are not inspected.",
+    "Discovery checks user and project settings together. Files selected with --config are independent snapshots.",
+    "Claude Code combines permission rules across its settings files. Stay-safe reports where ask and deny rules "
+    "are configured. Their matches were not checked.",
     "Commands, addresses, paths and other values in rules and settings are withheld, except a first word on "
     "stay-safe's program list.",
 ]
