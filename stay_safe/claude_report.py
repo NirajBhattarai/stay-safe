@@ -63,12 +63,12 @@ WHY = {
     ("network_access", HTTP): "Claude Code sends each matching event's details, such as commands, file paths and "
                               "prompts, to that address without asking you.",
 }
+PROJECT_FOLDER_GAP = "The project's .claude folder could not be checked; its settings were not inspected."
 GROUP_LABELS = ("Shell commands and permission mode", "Network access", "Programs Claude Code starts")
 NOTE = ("*Before you change anything:* Claude Code combines settings from several files, and a `--permission-mode` "
         "flag or managed settings can override yours. Change the file named in each finding, then run stay-safe again.")
 NOT_CHECKED = ("stay-safe reads only Claude Code settings whose meaning it has checked against Claude Code's docs, and "
                "it skips anything it can't read or check rather than guess. Each item says what to do.")
-PROJECT_FOLDER_GAP = "The project's .claude folder could not be checked; its settings were not inspected."
 GAPS = {
     "permissions.defaultMode is absent; Claude Code's built-in mode depends on how it starts and its version, so it "
     "was not inferred.": (
@@ -192,15 +192,14 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     for index, path in enumerate(paths, 1):
         source = f"settings-{index}"
         selected = (repo_files or {}).get(path)
-        scope = scopes[index - 1]
         found, missing = read_file(path, source, discovered=discovered, sources_read=sources_read,
-                                   scope=scope, location=selected)
-        if scope == "project" and source not in sources_read and not found:
-            project_unread = True
+                                   scope=scopes[index - 1], location=selected)
         if selected and selected.lines:
             repo_locations[source] = (selected.uri, selected.lines)
         entries.extend(found)
         gaps.extend(missing)
+        if scopes[index - 1] == "project" and source not in sources_read and not found:
+            project_unread = True
     gaps.extend(resolve(entries, discovered))
     risks = evaluate(entries)
     revision = provenance["source_revision"]
