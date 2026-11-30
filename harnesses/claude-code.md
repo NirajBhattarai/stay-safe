@@ -32,6 +32,8 @@ Each report describes a settings file. Claude Code combines rules across its set
 | Other fields | Settings that change only how Claude Code looks or which model it uses are skipped without a gap. Other unsupported settings are inspection gaps. Only documented field names appear in the report; other names are withheld. | [Settings index] |
 | File format | Settings files are JSON. `NaN`, `Infinity` and `-Infinity`, which Python's JSON reader accepts, are invalid values. | [JSON settings] |
 
+**Checking a project bypass request.** Before v2.1.257, Claude Code could take `bypassPermissions` from any settings file. On newer versions, check user settings, managed settings and any `--settings`, `--permission-mode` or `--dangerously-skip-permissions` flags used at startup. [Default mode]
+
 **Sandbox approval by version.** With sandboxing enabled and `sandbox.autoAllowBashIfSandboxed` omitted, Claude Code automatically approved eligible sandboxed Bash commands before v2.1.324. From v2.1.324, it uses regular permission checks. [Sandbox Bash approval] · [Enable sandboxing alone]
 
 [Settings locations]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/settings.md#L21-L65

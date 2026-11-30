@@ -64,9 +64,13 @@ WHY = {
                               "prompts, to that address without asking you.",
 }
 PROJECT_FOLDER_GAP = "The project's .claude folder could not be checked; its settings were not inspected."
+PROJECT_BYPASS = ("This project file requests bypassPermissions. From v2.1.257, project and project-local settings "
+                  "cannot enable this mode. Earlier versions could use this file to select bypass. Check your "
+                  "Claude Code version, user settings, managed settings and any --settings or --permission-mode "
+                  "flags used to start the session.")
 GROUP_LABELS = ("Shell commands and permission mode", "Network access", "Programs Claude Code starts")
 NOTE = ("*Before you change anything:* Claude Code combines settings from several files, and a `--permission-mode` "
-        "flag or managed settings can override yours. Change the file named in each finding, then run stay-safe again.")
+        "flag or managed settings can override yours. If you change a setting, run stay-safe again.")
 NOT_CHECKED = ("stay-safe reads only Claude Code settings whose meaning it has checked against Claude Code's docs, and "
                "it skips anything it can't read or check rather than guess. Each item says what to do.")
 GAPS = {
@@ -204,6 +208,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     risks = evaluate(entries)
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
+    source_scopes = {f"settings-{index}": scope for index, scope in enumerate(scopes, 1) if scope}
     if discovered_files:
         enabled, source = sandbox_setting("enabled", discovered_files, by_id, gaps)
         auto, _ = sandbox_setting("autoAllowBashIfSandboxed", discovered_files, by_id, gaps)
@@ -218,7 +223,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         risk["configured_evidence"] = list(entry["observations"])
         risk["explanation"] = hook_headline(risk["rule"], entry["facts"]) if entry["kind"] == "hook" else headline(risk, entry["facts"])
         if risk["rule"] == "commands_without_prompts":
-            risk["explanation"] += sandbox_mode_change(entry["source"], by_id, gaps, discovered_files, project_unread)
+            source = entry["source"]
+            if source_scopes.get(source) == "project":
+                risk["explanation"] = PROJECT_BYPASS
+            else:
+                risk["explanation"] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
     from .report import INCIDENT_STATUS, incident_links
@@ -236,6 +245,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             "format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": list(SCOPE),
             "file_inspection": "incomplete" if gaps else "complete for supported fields", "sources_read": sources_read,
             "catalog": [{k: v for k, v in entry.items() if k != "facts"} for entry in entries],
+            "_source_scopes": source_scopes,
             "_hooks": {entry["id"]: {key: entry["facts"][key] for key in ("handlers", "allowlist", "project")}
                        for entry in entries if entry["kind"] == "hook"},
             "risks": risks, "incident_status": INCIDENT_STATUS,
@@ -405,11 +415,15 @@ def hook_advice(rule, details, path):
     return what, change, check, why
 
 
-def finding(risk, path, number, details=None):
+def finding(risk, path, number, details=None, source_scope=None):
     from .report import FINDINGS
     rule = risk["rule"]
     what = WHAT[rule, scope(risk)]
     why = WHY.get((rule, scope(risk)), WHY[rule])
+    if rule == "commands_without_prompts" and source_scope == "project":
+        return (f"**{risk['explanation']}** {why}", FINDINGS[rule]["how"],
+                "*What to do:* Run `claude --version`. If the session uses bypass, change the setting or startup "
+                "flag that selects it for that version.")
     if details is not None:
         what, change, check, why = hook_advice(rule, details, path)
     elif rule == "configured_program":
@@ -427,6 +441,11 @@ def finding(risk, path, number, details=None):
     elif rule == "commands_without_prompts":
         change = (f"*Change it:* `permissions.defaultMode` in {path}, or ask Claude Code: \"Edit {path} to set "
                   f"`permissions.defaultMode` to `default`; show only what you change.\"")
+        if source_scope is None:
+            what = ("Check which settings file this snapshot represents and which Claude Code version you use. "
+                    "If this file can select bypass mode, set `permissions.defaultMode` to `default` here "
+                    "to stop requesting bypass.")
+            change = "*Change it:* If another setting or startup flag selects bypass, change that source."
         check = (f"*Check:* Look for `defaultMode` under `permissions` in {path}. A `--permission-mode` flag or "
                  "managed settings can still choose another mode.")
     else:
@@ -509,7 +528,8 @@ def markdown(report, files=None):
     for number, risk in enumerate(risks, 1):
         source, _, name = risk["entry"].partition(":")
         path = f"`{files[source]}`" if source in files else f"`<{source}>`"
-        lead, how, step = finding(risk, path, name.rsplit(".", 1)[-1], report.get("_hooks", {}).get(risk["entry"]))
+        lead, how, step = finding(risk, path, name.rsplit(".", 1)[-1], report.get("_hooks", {}).get(risk["entry"]),
+                                  report.get("_source_scopes", {}).get(source))
         titles.append(f"`{name}`" if name in HELPER_USE or name in WORKSPACE_COMMANDS or name in LOCAL_COMMAND_SCOPE else lead[2:].split("**", 1)[0])
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i
                               for i in risk["incidents"])

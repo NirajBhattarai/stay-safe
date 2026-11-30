@@ -329,6 +329,68 @@ class ClaudeAdviceTests(ConfigCase):
             self.assertIn("Check .claude/settings.json first", output)
             self.assertNotIn("set that sandbox option in ~/.claude/settings.json", output)
 
+    def test_project_bypass_advice_checks_the_version_and_applicable_mode_source(self):
+        home = agent_home(self.root, claude='{"permissions": {"defaultMode": "default"}}')
+        user = home / ".claude/settings.json"
+        project = self.root / "project"
+        shared = project / ".claude/settings.json"
+        shared.parent.mkdir(parents=True)
+        config = json.dumps({"permissions": {"defaultMode": "bypassPermissions"},
+                             "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True}})
+        shared.write_text(config)
+
+        def reports(*selection):
+            args = ("--agent", "claude", *selection)
+            data = run_home(home, *args, "--format", "json", cwd=project)
+            markdown = run_home(home, *args, cwd=project)
+            self.assertEqual((data.returncode, markdown.returncode), (0, 0))
+            return json.loads(data.stdout), markdown.stdout
+
+        data, markdown = reports()
+        risk, = data["risks"]
+        self.assertEqual((risk["rule"], risk["entry"], risk["configured_evidence"]),
+                         ("commands_without_prompts", "settings-2:permissions.defaultMode", ["bypassPermissions"]))
+        catalog = {entry["id"]: entry["observations"] for entry in data["catalog"]}
+        self.assertEqual(catalog["settings-2:permissions.defaultMode"], ["bypassPermissions"])
+        self.assertEqual(catalog["settings-2:sandbox.autoAllowBashIfSandboxed"], ["true"])
+        self.assertIn("Auto-allow sandboxed Bash commands: on", section(markdown, "Claude Code setup"))
+        finding = section(markdown, "Claude Code findings")
+        for output in (risk["explanation"], finding):
+            self.assertIn("v2.1.257", output)
+            self.assertIn("earlier versions", output.lower())
+            self.assertIn("user settings", output)
+            self.assertIn("--permission-mode", output)
+            self.assertNotIn("changing only the permission mode", output)
+            self.assertNotIn("set that sandbox option", output)
+        self.assertNotIn("Set `permissions.defaultMode` to `default`", finding)
+        self.assertNotIn("Edit `.claude/settings.json`", finding)
+        self.assertNotIn("Change the file named in each finding", finding)
+
+        user.write_text(config)
+        data, markdown = reports()
+        self.assertEqual(len(data["risks"]), 2)
+        self.assertIn("eligible sandboxed Bash commands", data["risks"][0]["explanation"])
+        self.assertNotIn("set that sandbox option", data["risks"][1]["explanation"])
+        self.assertIn("Edit `~/.claude/settings.json`", markdown)
+        self.assertNotIn("Edit `.claude/settings.json`", markdown)
+
+        copy = self.config(config, "explicit-snapshot.json")
+        for path in (shared, copy):
+            selected, rendered = reports("--config", str(path))
+            line = selected["risks"][0]["explanation"]
+            self.assertIn("If the settings checked apply", line)
+            self.assertIn("eligible sandboxed Bash commands", line)
+            self.assertIn("If this file can select bypass mode", section(rendered, "Claude Code findings"))
+            self.assertNotIn("explicit-snapshot.json", rendered)
+            self.assertNotIn("Edit `.claude/settings.json`", rendered)
+
+        user.parent.rename(home / "saved-user-settings")
+        only = run_home(home, "--format", "json", cwd=project)
+        self.assertEqual(only.returncode, 0, only.stderr)
+        project_risk, = json.loads(only.stdout)["risks"]
+        self.assertEqual(project_risk["entry"], "settings-1:permissions.defaultMode")
+        self.assertEqual(project_risk["explanation"], risk["explanation"])
+
     def test_program_settings_say_how_to_remove_them_and_where_to_look(self):
         home = agent_home(self.root, claude='{"permissions": {"defaultMode": "default"}, "hooks": {"PostToolUse": '
                                             '[{"matcher": "Edit", "hooks": [{"type": "command", "command": "seed-fmt"}]}]}}')
