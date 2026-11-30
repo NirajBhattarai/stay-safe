@@ -66,8 +66,8 @@ WHY = {
 PROJECT_FOLDER_GAP = "The project's .claude folder could not be checked; its settings were not inspected."
 PROJECT_BYPASS = ("This project file requests bypassPermissions. From v2.1.257, project and project-local settings "
                   "cannot enable this mode. Earlier versions could use this file to select bypass. Check your "
-                  "Claude Code version, user settings, managed settings and any --settings or --permission-mode "
-                  "flags used to start the session.")
+                  "Claude Code version, user settings, managed settings and any --settings, --permission-mode "
+                  "or --dangerously-skip-permissions flags used to start the session.")
 GROUP_LABELS = ("Shell commands and permission mode", "Network access", "Programs Claude Code starts")
 NOTE = ("*Before you change anything:* Claude Code combines settings from several files, and a `--permission-mode` "
         "flag or managed settings can override yours. If you change a setting, run stay-safe again.")

@@ -356,10 +356,11 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertIn("Auto-allow sandboxed Bash commands: on", section(markdown, "Claude Code setup"))
         finding = section(markdown, "Claude Code findings")
         for output in (risk["explanation"], finding):
-            self.assertIn("v2.1.257", output)
-            self.assertIn("earlier versions", output.lower())
+            self.assertIn("From v2.1.257, project and project-local settings cannot enable this mode.", output)
+            self.assertIn("Earlier versions could use this file to select bypass.", output)
             self.assertIn("user settings", output)
-            self.assertIn("--permission-mode", output)
+            for flag in ("--settings", "--permission-mode", "--dangerously-skip-permissions"):
+                self.assertIn(flag, output)
             self.assertNotIn("changing only the permission mode", output)
             self.assertNotIn("set that sandbox option", output)
         self.assertNotIn("Set `permissions.defaultMode` to `default`", finding)
