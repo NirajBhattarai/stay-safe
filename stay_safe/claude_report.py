@@ -1,8 +1,9 @@
 import re
+from itertools import groupby
 
 from .claude import (AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, UNKNOWN_EVENT, UNREAD_ENABLE, decides, read_file,
-                     WORKSPACE_COMMANDS, resolve, runs)
+                     RULE_GAP, WORKSPACE_COMMANDS, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link
 from .rules import evaluate
 
@@ -432,6 +433,28 @@ def gap(text, files, entries, gaps):
     return f"{lead}\n\n*What to do:* {step}" + (f"\n\n*File `{files.get(source, source)}`*" if source else "")
 
 
+def gap_blocks(gaps, files, entries):
+    blocks = []
+    rule_lists = {}
+    for text in gaps:
+        match = RULE_GAP.fullmatch(text)
+        if match:
+            source, number, field, reason = match.groups()
+            rule_lists.setdefault((source, field), []).append((reason, number))
+        else:
+            blocks.append(gap(text, files, entries, gaps))
+    for (source, field), rules in rule_lists.items():
+        lines = [f"**Not checked: invalid rules in `{field}`.**", ""]
+        for reason, group in groupby(rules, key=lambda rule: rule[0]):
+            numbers = [number for _, number in group]
+            subject = "Rule" if len(numbers) == 1 else "Rules"
+            lines.append(f"- {subject} {series(numbers, ' and ')} {reason}")
+        lines += ["", f"*What to do:* In `{field}`, replace each listed rule with a string in the form "
+                  "`Tool` or `Tool(specifier)`, or remove it.", "", f"*File `{files.get(source, source)}`*"]
+        blocks.append("\n".join(lines))
+    return blocks
+
+
 def setup_line(entry, files):
     if entry["name"] in WORKSPACE_COMMANDS:
         name = entry["name"]
@@ -508,7 +531,7 @@ def markdown(report, files=None):
     lines += [f"## {HARNESS} not checked", ""]
     if gaps:
         by_id = {entry["id"]: entry for entry in report["catalog"]}
-        lines += [NOT_CHECKED, "", "\n\n---\n\n".join(gap(text, files, by_id, gaps) for text in gaps), ""]
+        lines += [NOT_CHECKED, "", "\n\n---\n\n".join(gap_blocks(gaps, files, by_id)), ""]
     else:
         lines += ["stay-safe checked every Claude Code setting it supports in the files it read.", ""]
     lines += [f"## {HARNESS} setup", ""]

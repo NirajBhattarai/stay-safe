@@ -137,6 +137,8 @@ class ClaudeSettingsTests(ConfigCase):
             (["Bash(git status)", None], 1, malformed.format(2), repair),
             ([{"command": "private-rule-marker"}, "Bash(git status)"], 2, malformed.format(1), repair),
             (["Bash(git status)", "Read(example.txt)"], 1, unsupported, "Rules for tools other than"),
+            (["Bash(git status)", "mcp__plugin_my-plugin_database-tools__*"],
+             1, unsupported, "Rules for tools other than"),
         ):
             with self.subTest(rules=rules):
                 path = self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": rules}}))
