@@ -23,6 +23,10 @@ NAMED = {"additionalDirectories", "agent", "allowedMcpServers", "apiKeyHelper",
 HOOK_FIELDS = {"command": ("command",), "http": ("url",), "mcp_tool": ("server", "tool"), "prompt": ("prompt",),
                "agent": ("prompt",)}
 DECISION_EVENTS = {"PreToolUse", "PermissionRequest"}
+EFFECTS = {"Stop": "can block stopping and keep Claude working",
+           "SubagentStop": "can block the subagent from stopping",
+           "TeammateIdle": "can keep the teammate working", "TaskCompleted": "can keep the task open",
+           "TaskCreated": "can cancel the task"}
 TOOL_EVENTS = {"PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest", "PermissionDenied",
                "PreSkillShellCommand"}
 ALL_TYPES = ("command", "http", "mcp_tool", "prompt", "agent")
@@ -431,6 +435,12 @@ def decides(record):
             and record["event"] in DECISION_EVENTS)
 
 
+def effect(record):
+    if runs(record) and record["kind"] in FACTS and not record["background"]:
+        return EFFECTS.get(record["event"])
+    return None
+
+
 def handler_note(record):
     notes = [f"{record['event']}: matcher group {record['group']}, hook {record['position']}"]
     notes += [EXEC] if record["exec"] else []
@@ -438,6 +448,7 @@ def handler_note(record):
     notes += [BACKGROUND] if record["background"] else []
     notes += [SKILL_VERSION] if record["event"] == "PreSkillShellCommand" else []
     notes += [DECIDES] if decides(record) else []
+    notes += [effect(record)] if effect(record) else []
     if not supported(record):
         notes.append(UNSUPPORTED.format(HEADS[record["kind"]][0].split(";")[0], record["event"]))
         if record["event"] == "PreSkillShellCommand" and record["kind"] in ("prompt", "agent"):

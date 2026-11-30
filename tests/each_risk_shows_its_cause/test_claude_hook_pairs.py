@@ -101,3 +101,27 @@ class ClaudeHookPairTests(ConfigCase):
                                  note is not None)
                 self.assertNotIn("never runs", run.stdout)
                 self.assertNotIn("seed", run.stdout)
+
+    def test_a_stop_command_hook_says_it_can_block_stopping_and_a_notification_one_does_not(self):
+        effect = "can block stopping and keep Claude working"
+        cases = (("Stop", {}, True), ("Notification", {}, False), ("Stop", {"async": True}, False))
+        for position, (event, flags, applies) in enumerate(cases):
+            with self.subTest(event=event, flags=flags):
+                hook = {"type": "command", "command": "seed-command", "matcher": "seed-matcher", **flags}
+                run, report = self.run_hooks(f"effect-{position}", {event: [{"hooks": [hook]}]})
+                self.assertEqual([risk["rule"] for risk in report["risks"]], ["configured_program"])
+                self.assertEqual(any(effect in note for note in self.notes(report)), applies)
+                self.assertEqual(effect in report["risks"][0]["explanation"], applies)
+                self.assertIn(f"{event}: matcher group 1, hook 1", " ".join(self.notes(report)))
+                self.assertNotIn("seed", run.stdout)
+
+    def test_each_documented_blocking_event_names_its_own_effect(self):
+        from stay_safe.claude import EFFECTS
+        for event, effect in EFFECTS.items():
+            with self.subTest(event=event):
+                run, report = self.run_hooks(f"each-{event}", {
+                    event: [{"hooks": [{"type": "command", "command": "seed-command"}]}],
+                    "Notification": [{"hooks": [{"type": "command", "command": "seed-other"}]}]})
+                notes = self.notes(report)
+                self.assertIn(effect, " ".join(note for note in notes if note.startswith(event)))
+                self.assertFalse(any(effect in note for note in notes if note.startswith("Notification")))
