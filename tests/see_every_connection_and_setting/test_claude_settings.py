@@ -152,7 +152,7 @@ class ClaudeSettingsTests(ConfigCase):
             self.assertIn("mode", gap)
         with self.subTest(missing="markdown"):
             self.assertIn("settings file was not found", markdown.lower())
-            self.assertIn("create", markdown.lower())
+            self.assertIn("you can create the user settings file", markdown.lower())
             self.assertIn("~/.claude/settings.json", markdown)
             self.assertNotIn("This file omits", markdown)
             self.assertNotIn("mode in this file", markdown)
