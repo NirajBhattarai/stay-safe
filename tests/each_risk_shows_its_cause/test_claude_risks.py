@@ -126,20 +126,21 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
         shared.parent.mkdir(parents=True)
         args = ("--agent", "claude")
         for kind, effect in (("ask", "require approval"), ("deny", "block this action")):
-            for has_rule in (True, False):
-                with self.subTest(kind=kind, has_rule=has_rule):
-                    values = [{"private-competitor": 1}, "  ", None]
-                    if has_rule:
-                        values.insert(2, "Read(private-competitor)")
+            for valid_rule in (None, "Read(private-competitor)", "mcp__private-competitor__*"):
+                with self.subTest(kind=kind, valid_rule=valid_rule):
+                    values = [{"private-competitor": 1}, "  ", "private-competitor(", None]
+                    if valid_rule:
+                        values.insert(3, valid_rule)
                     shared.write_text(json.dumps({"permissions": {kind: values}}))
                     run = run_home(home, *args, "--format", "json", cwd=project)
                     self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
                     report = json.loads(run.stdout)
                     risk, = report["risks"]
-                    gaps = [f"settings-2: Rule {n} in permissions.{kind} must be a permission rule written as text."
+                    gaps = [f"settings-2: Rule {n} in permissions.{kind} must be written as text."
                             for n in (1, len(values))]
                     gaps.append(f"settings-2: Rule 2 in permissions.{kind} cannot be blank.")
-                    if has_rule:
+                    gaps.append(f"settings-2: Rule 3 in permissions.{kind} must use Tool or Tool(specifier).")
+                    if valid_rule:
                         gaps.append(f"settings-2: permissions.{kind} contains rules that can take precedence over "
                                     "allow. Their matches were not checked.")
                         self.assertIn(f"project settings (settings-2) have {kind} rules that could {effect}",
