@@ -22,6 +22,27 @@ class AgentSelectionTests(ConfigCase):
         self.assertEqual(run.stderr, INCOMPLETE if run.returncode == 2 else "")
         return run.returncode, json.loads(run.stdout)
 
+    def test_default_run_names_a_project_local_only_file_without_opening_it(self):
+        home = agent_home(self.root)
+        project = self.root / "project"
+        folder = project / ".claude"
+        folder.mkdir(parents=True)
+        (folder / "settings.local.json").write_text('{"permissions":{"defaultMode":"auto"}}')
+        previous = os.getcwd()
+        self.addCleanup(os.chdir, previous)
+        os.chdir(project)
+        with patch.dict(os.environ, {"HOME": str(home)}, clear=True), \
+                patch("stay_safe.claude.open_input", side_effect=AssertionError("local settings opened")), \
+                redirect_stdout(StringIO()) as output, redirect_stderr(StringIO()) as errors:
+            status = main(["--format", "json"])
+        self.assertEqual((status, errors.getvalue()), (2, INCOMPLETE))
+        report = json.loads(output.getvalue())
+        self.assertEqual(report["harness"], "Claude Code")
+        self.assertEqual((report["catalog"], report["sources_read"]), ([], []))
+        gap, = report["inspection_gaps"]
+        self.assertIn(".claude/settings.local.json", gap)
+        self.assertIn("was not inspected", gap)
+
     def test_default_run_reports_every_installed_agent(self):
         home = agent_home(self.root, codex=CODEX, claude=CLAUDE)
         status, report = self.json_run(home)
