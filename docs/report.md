@@ -43,6 +43,14 @@ change suggested for that configuration.
 >
 > *Rule `commands_without_prompts` · setting `config-1:approval_policy` = `never`*
 
+## Claude Code project hook
+
+Suppose your project's `.claude/settings.json` defines a single `SessionStart` command hook. Run the [quickstart](../README.md#run-it-yourself) from that project. The report names the file in its introduction and identifies the hook by event and position. It withholds the command. Here is the edit from that finding:
+
+> *Change it:* in `.claude/settings.json`, remove hook 1 of matcher group 1 under `hooks.SessionStart` using a text editor.
+
+If you intend to keep the hook, read its command and any script it calls before deciding whether to trust it.
+
 ## The order of findings
 
 Each rule belongs to one group, fixed by what the rule's condition removes, as its

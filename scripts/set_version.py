@@ -14,7 +14,7 @@ PINS = (
     re.compile(r"\bVersion " + NUMBER + r" checks\b"),
 )
 FILES = {"pyproject.toml": (PROJECT,), "README.md": PINS, "docs/usage.md": PINS}
-EXPECTED = {"pyproject.toml": 1, "README.md": 3, "docs/usage.md": 10}
+EXPECTED = {"pyproject.toml": 1, "README.md": 2, "docs/usage.md": 6}
 
 
 def pins(root=ROOT):

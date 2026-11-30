@@ -216,7 +216,7 @@ Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 Issue: https://github.com/chalkbadger/stay-safe/issues/3
 Tests: [tests/runs_without_a_coding_agent/](../tests/runs_without_a_coding_agent/)
 
-- I run the README's documented command and get the expected report. `test_readme.py::test_documented_clone_commands_run_the_diagnostic`
+- When I follow the Git or ZIP quickstart from my project, I see its Claude Code hook attributed to the project settings file. `test_readme.py::test_git_and_zip_quickstarts_report_the_hook_in_my_project`
 - I use an older Python and see an available supported command. `test_python_entry.py::test_too_old_python_names_the_newest_python_on_the_path_and_exits_2`
 - I have no supported Python command and get setup guidance. `test_python_entry.py::test_too_old_python_without_a_recognized_command_links_setup_and_exits_2`
 - I run the installed package and get the checkout's report, with saving in my working directory. `test_package.py::test_wheel_and_sdist_keep_report_resources_revision_and_safe_current_directory_save`

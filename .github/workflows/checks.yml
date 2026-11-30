@@ -27,6 +27,22 @@ jobs:
       - run: python check_tests.py
         env:
           STAY_SAFE_EVIDENCE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      - name: Run the README uv command from a project using the wheel under review
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.11'
+        run: |
+          python -m pip install uv
+          python -m build --wheel --no-isolation --outdir "$RUNNER_TEMP/wheels"
+          command=$(grep '^uvx ' README.md)
+          project="$RUNNER_TEMP/Claude project"
+          mkdir -p "$project/.claude" "$RUNNER_TEMP/empty-home"
+          echo '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"true"}]}]}}' > "$project/.claude/settings.json"
+          cd "$project"
+          unset CODEX_HOME CLAUDE_CONFIG_DIR
+          export HOME="$RUNNER_TEMP/empty-home" UV_NO_INDEX=1 UV_OFFLINE=1 UV_PYTHON_DOWNLOADS=never
+          export UV_FIND_LINKS="$RUNNER_TEMP/wheels"
+          bash -ec "$command" > "$RUNNER_TEMP/quickstart.md"
+          grep -F 'stay-safe read your Claude Code settings (`.claude/settings.json`)' "$RUNNER_TEMP/quickstart.md"
+          grep -F 'hook 1 of matcher group 1 under `hooks.SessionStart`' "$RUNNER_TEMP/quickstart.md"
       - run: python -m pip install git+https://github.com/chalkbadger/wirth@df613c93fdff0f51c1e36a9549cbc607965fe7f1
       - run: wirth validate
   old-python:

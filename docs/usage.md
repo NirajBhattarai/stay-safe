@@ -1,7 +1,18 @@
 # Using stay-safe
 
-The [README](../README.md) has the prompt that asks Codex to run stay-safe for you, and
-the three commands that download a release and run it. This page covers the rest.
+Start in the project where you use your agent. The [README](../README.md#run-it-yourself) gives the uv command and a [prompt for either agent](../README.md#ask-codex-or-claude-code).
+
+## Choose what to scan
+
+From the project where you use your agent, run the quickstart with no flags to check the agents stay-safe finds. Codex discovery looks in its user folder. Claude Code discovery looks for `settings.json` under `$CLAUDE_CONFIG_DIR` or `~/.claude`, and for `.claude/settings.json` in the current directory. A project settings file alone is enough for a Claude Code report.
+
+Append `--agent codex` or `--agent claude` to choose one agent. Append `--agent codex --agent claude` to request both. A requested agent with an unavailable settings folder gets an inspection gap alongside the other agent’s report. With neither agent detected and no flags, stay-safe assesses Codex defaults. A nonempty, decodable `CODEX_HOME` or a nonempty `CLAUDE_CONFIG_DIR` selects that folder even when it cannot be inspected.
+
+To scan a particular Claude file, append `--agent claude --config /path/to/settings.json`. Bare `--config` selects Codex. Each selected file is an independent snapshot. Only Codex accepts `--rules`. Both file options skip `.claude.json` and `.credentials.json` and report a gap.
+
+Claude Code command hooks appear as programs and HTTP hooks as network access. Commands and addresses are withheld. Account data, managed settings and plugin contents are outside discovery. The 0.3.1 release skips `.claude/settings.local.json`. Starting with the [project-local discovery change](https://github.com/chalkbadger/stay-safe/commit/a807b2b60223c22d1aae6852f32663b1d0c830bb), a project containing that file gets a Claude Code report naming it as unchecked and exit status 2. See the [Claude Code meanings table](../harnesses/claude-code.md) for supported settings and sources.
+
+With `--format json`, a single report is an object with a `harness` field. For two agents the outer object contains a `reports` array, with Codex first and Claude Code second.
 
 ## Python setup
 
@@ -11,7 +22,7 @@ Stay Safe needs Python 3.11 or newer. In a terminal, check the Python you will u
 python3 --version
 ```
 
-If it reports 3.11 or newer, continue with the README's run command. If the command
+If it reports 3.11 or newer, continue with the Git or ZIP instructions below. If the command
 is missing or the version is older, use a supported Python already installed, or
 install one yourself:
 
@@ -27,11 +38,9 @@ Python 3.15:
 
 ```sh
 python3.15 --version
-python3.15 -m stay_safe
 ```
 
-Run the second command from the extracted Stay Safe folder (the folder containing
-`stay_safe`). Replace `python3.15` with your installed version's command, or its
+Replace `python3.15` with your installed version's command, or its
 quoted absolute executable path. Use that same interpreter wherever these
 instructions say `python3`. Installing a newer version does not necessarily change
 what `python3` launches. No pip install or uv is needed for the clone/ZIP flow.
@@ -43,26 +52,25 @@ you actually installed instead.
 
 ## Other ways to run
 
+Keep your terminal in the project you want to scan. The last command in each example runs the scanner by its path. You can append the same options as in the README.
+
+### With Git
+
+```sh
+scanner_dir=$(mktemp -d) &&
+  git clone --quiet --branch v0.3.1 https://github.com/chalkbadger/stay-safe.git "$scanner_dir/stay-safe" &&
+  python3 -I -B "$scanner_dir/stay-safe/stay_safe"
+```
+
 ### Without Git
 
-[Download the v0.3.1 ZIP](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.1.zip) and extract it. Open a terminal in the folder containing the extracted `stay-safe-0.3.1` folder, then run:
+[Download the v0.3.1 ZIP](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.1.zip) and extract it in your Downloads folder. From your project, run:
 
 ```sh
-cd stay-safe-0.3.1
-python3 -m stay_safe
+python3 -I -B "$HOME/Downloads/stay-safe-0.3.1/stay_safe"
 ```
 
-### With uv
-
-If you already use [uv](https://docs.astral.sh/uv/), run the
-[published 0.3.1 package](https://pypi.org/project/stay-safe/0.3.1/):
-
-```sh
-uvx --python 3.11 stay-safe@0.3.1
-```
-
-The command asks uv for Python 3.11, downloading it if needed; your system Python
-stays unchanged. Add `--save` to save the HTML report in your current directory.
+If you extracted the ZIP elsewhere, use the absolute path to its `stay_safe` folder.
 
 ## Options
 
@@ -117,40 +125,6 @@ When automatic discovery finds no default configuration file, the report identif
 its absence and assesses documented defaults (shell environment, the ChatGPT Apps connection). Approval and sandbox
 settings remain unknown, so this assessment still exits `2`. See the
 [inspection contract](../contracts/claims.md#see_every_connection_and_setting-i-see-supported-settings-and-saved-approvals-from-my-files-with-defaults-identified) for the behavior and checks.
-
-## Claude Code: `--agent`
-
-With no file or agent selected, stay-safe checks each agent whose settings folder it
-finds. A Claude-only home gets a Claude Code report. If neither folder exists, you
-get the usual Codex default assessment. A nonempty, decodable `CODEX_HOME` or a nonempty
-`CLAUDE_CONFIG_DIR` selects that folder even when it cannot be inspected. That report names the gap and
-the command exits 2, alongside any findings for the other agent.
-
-With `--format json`, a single report is an object with a `harness` field. For two
-agents the outer object contains a `reports` array, with Codex first and Claude Code
-second.
-
-```sh
-python3 -m stay_safe --agent claude
-python3 -m stay_safe --agent codex
-python3 -m stay_safe --agent claude --config /path/to/settings.json
-```
-
-Claude Code discovery reads `settings.json` under `$CLAUDE_CONFIG_DIR` or
-`~/.claude`, and the project's `.claude/settings.json` in the current folder. Run
-stay-safe from the folder where you start Claude Code to include that project file.
-Command hooks are reported as programs Claude Code starts and HTTP hooks as network
-access, with commands and addresses withheld. A project file is read even without
-`~/.claude`. When the project also has `.claude/settings.local.json`, discovery
-names it as unchecked and exits 2. A project with only that file also gets a
-Claude Code report. To inspect another settings file, pass `--agent claude --config FILE`.
-Each selected file is a separate snapshot. Account data, managed settings and
-extension folders are outside discovery. The [Claude Code meanings table](../harnesses/claude-code.md)
-lists the supported settings and their sources.
-
-Without `--agent`, `--config` and `--rules` select Codex. Select one agent when
-passing `--config`. Only Codex accepts `--rules`. Both options skip files named
-`.claude.json` or `.credentials.json` and report an inspection gap.
 
 ## Export findings as SARIF
 
@@ -242,26 +216,22 @@ it is not a safety score. Status `2` means the report names inspection gaps (lis
 See [the inspection-limits contract](../contracts/claims.md#understand_inspection_limits-i-can-tell-what-the-report-establishes-and-what-needs-further-checking)
 for what accompanies a report with gaps.
 
-## If Codex can't download
+## If the agent cannot download
 
-Some sandboxes block Codex's download. Download the
-[v0.3.1 ZIP](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.1.zip)
-yourself on the computer the agent can access. Copy the archive's full path:
-in macOS Finder, select it and press Option-Command-C; on Linux, use your file
-manager's copy-location action. Replace `ARCHIVE_PATH` below with that actual
-absolute path, keeping the quotes, then paste the prompt into Codex:
+[Download the v0.3.1 ZIP](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.1.zip) on the computer where you use the agent. The ZIP supplies the scanner. The session also needs access to the project and home settings you want to inspect.
+
+In your local project session, replace `ARCHIVE_PATH` with the ZIP’s full path and paste this prompt:
 
 ```text
-Extract the Stay Safe ZIP at "ARCHIVE_PATH" into a new temporary folder. Enter
-its stay-safe-0.3.1 folder and run `python3 -m stay_safe` with an available
-Python 3.11+ interpreter. First identify where your execution tools run and which
-environment you will inspect. If my intended configuration or the archive is
-unavailable there, stop and explain. If Python is too old or missing, point me to
-https://github.com/chalkbadger/stay-safe/blob/main/docs/usage.md#python-setup
-and let me install it myself. Show the report exactly as printed, with its exit
-status, then your notes under "Agent's own report". Don't open auth files or change
-files outside the new temporary folder.
+First identify where your tools run and confirm you can see my intended project,
+environment, and the ZIP at "ARCHIVE_PATH". If any is unavailable, stop and explain.
+Extract the ZIP into a new temporary folder outside my project. From my project's
+working directory, run python3 -I -B "/absolute/path/to/extracted/stay_safe",
+substituting the actual path to the stay_safe package folder. Use Python 3.11 or
+newer. If Python is missing or too old, point me to https://github.com/chalkbadger/stay-safe/blob/main/docs/usage.md#python-setup
+and let me install it. Show the report exactly as printed and its exit status,
+then your notes under "Agent's own report". Don't open auth files, run configured
+commands, or change files outside the temporary folder.
 ```
 
-The report then marks its commit "(release archive)"; see
-[the commit and release archives](report.md#the-commit-and-release-archives).
+The report marks its commit “(release archive)”. See [release provenance](report.md#the-commit-and-release-archives).

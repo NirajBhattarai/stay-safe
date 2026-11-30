@@ -2,15 +2,51 @@
 
 [![Checks on main](https://github.com/chalkbadger/stay-safe/actions/workflows/checks.yml/badge.svg?branch=main&event=push)](https://github.com/chalkbadger/stay-safe/actions/workflows/checks.yml?query=branch%3Amain+event%3Apush)
 
-Check your Codex settings and saved approvals with three questions in mind.
+**What can Codex or Claude Code do without asking you?**
 
-- **What have I allowed Codex to do?**
-- **Which actions do my settings let Codex take on its own, and which need my approval?**
-- **What should I change if that’s more access than I want?**
+stay-safe reads your settings and explains what you can change if your agent has more access than you want. It checks Codex settings and saved approvals, and Claude Code user and project settings for permissions, hooks, and helper commands. Each finding names the setting behind it and links to evidence. The report names defaults and inspection gaps. It describes configured access. Live connections and session permissions are outside its scope.
 
-stay-safe is a pre-1.0 tool for Unix. Version 0.3.1 checks Codex settings and saved approvals, and Claude Code user and project settings, including hooks and helper commands. The report names defaults and incomplete checks. It can’t confirm live connections or what the agent will allow. See the [full scope](docs/report.md#full-scope).
+## Run it yourself
 
-Each finding names its rule and setting and links to evidence. You can [challenge a finding](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml). Coding agents help write and review changes using [Wirth](https://github.com/chalkbadger/wirth). The maintainer decides what to merge.
+On Unix, open a terminal in the project where you use your agent. If you have [uv](https://docs.astral.sh/uv/), run:
+
+```sh
+uvx --python 3.11 stay-safe@0.3.1
+```
+
+You can also use [Git or a ZIP download with Python 3.11 or newer](docs/usage.md#other-ways-to-run). No coding agent is required. Leave the terminal in your project so stay-safe can find its `.claude/settings.json`.
+
+| What to scan | Add to the command |
+| --- | --- |
+| The agents stay-safe finds | Nothing |
+| Codex only | `--agent codex` |
+| Claude Code only | `--agent claude` |
+| Both, even when one agent’s settings are missing | `--agent codex --agent claude` |
+
+You get a separate report for each agent selected. Exit status `2` with a report means a check was incomplete. See [how stay-safe selects files](docs/usage.md#choose-what-to-scan).
+
+## Ask Codex or Claude Code
+
+For Claude Code, use a local session. If you use Claude Code Cloud, run the [terminal quickstart](#run-it-yourself) on your computer to check your local settings.
+
+Open your project in the agent and paste this prompt. To select one agent or both, add the corresponding flags from the table to the scan command in the prompt.
+
+```text
+Run stay-safe from the project where we are working. First identify where your
+tools run and confirm you can see my intended project and environment. If you
+cannot, stop and explain. Download tag v0.3.1 of https://github.com/chalkbadger/stay-safe
+to a new temporary folder outside my project. Keep the project's working directory
+and run python3 -I -B "/absolute/path/to/download/stay_safe", substituting the
+actual path to the stay_safe package folder. Use Python 3.11 or newer. If Python
+is missing or too old, point me to https://github.com/chalkbadger/stay-safe/blob/main/docs/usage.md#python-setup
+and let me install it. If the download fails, stop and tell me. Show the report
+exactly as printed and its exit status, then your notes under "Agent's own report".
+Don't open auth files, run configured commands, or change files outside the temporary folder.
+```
+
+If asked for download permission, approve it for this run only. If the agent cannot download, use the [ZIP prompt](docs/usage.md#if-the-agent-cannot-download).
+
+## Example finding
 
 Here’s an excerpt from a finding on a [test configuration](tests/runs_without_a_coding_agent/sample.toml).
 
@@ -18,40 +54,7 @@ Here’s an excerpt from a finding on a [test configuration](tests/runs_without_
 >
 > *How it has gone wrong:* Agents running commands without approval have run a delete command aimed at a home directory and wiped a drive. Another user reported an automatic driver update while getting help with GPU performance. [I2](https://github.com/chalkbadger/stay-safe/blob/v0.2.4/incidents.md#i2-home-directory-added-to-a-delete-command), [I3](https://github.com/chalkbadger/stay-safe/blob/v0.2.4/incidents.md#i3-windows-drive-wiped), [I24](https://github.com/chalkbadger/stay-safe/blob/v0.2.4/incidents.md#i24-driver-update-followed-by-boot-and-network-failures) (reported, not verified).
 
-[Read the full finding and what to change.](docs/report.md#example-finding) [See a sample report.](https://github.com/chalkbadger/stay-safe/issues/208#issuecomment-7147713051)
-
-## Ask Codex
-
-Paste this into Codex in the ChatGPT app or the CLI:
-
-```text
-Download stay-safe at tag v0.3.1 from https://github.com/chalkbadger/stay-safe into
-a new temporary folder and run `python3 -m stay_safe` there. First identify where
-your execution tools run and which environment you will inspect. If my intended
-configuration is unavailable there, stop and explain. If Python is too old or missing,
-point me to https://github.com/chalkbadger/stay-safe/blob/main/docs/usage.md#python-setup
-and let me install it myself. Show the report exactly
-as printed, with its exit status, then your notes under "Agent's own report". Don't
-open auth files or change files outside that folder. If the download fails, stop and
-tell me.
-```
-
-In "Ask for approval" mode, approve the one internet request; never choose "don't ask
-again". If Codex can't download, see [Usage](docs/usage.md#if-codex-cant-download).
-
-## Run it yourself
-
-Use Python 3.11 or newer. If your Python is older or missing,
-follow [Python setup](docs/usage.md#python-setup), then use that interpreter in
-the commands below. No agent is needed:
-
-```sh
-git clone --branch v0.3.1 https://github.com/chalkbadger/stay-safe.git
-cd stay-safe
-python3 -m stay_safe
-```
-
-By default, stay-safe reads `~/.codex/config.toml`. See [Usage](docs/usage.md) for other file locations and options, and for [running without Git or with uv](docs/usage.md#other-ways-to-run).
+[Read the full finding and what to change.](docs/report.md#example-finding) [See a Claude Code project-hook example.](docs/report.md#claude-code-project-hook) [See a sample Codex report.](https://github.com/chalkbadger/stay-safe/issues/208#issuecomment-7147713051)
 
 ## What it checks and what it can't see
 
@@ -61,7 +64,7 @@ too. Check what the rule covers and whether that program has network access.
 
 - It reads the files listed in [Usage](docs/usage.md) and changes nothing in your setup.
 - Each warning names its rule and the setting behind it, and links to [incident reports](incidents.md). [Reading the report](docs/report.md) explains each part.
-- The [Codex meanings table](harnesses/codex.md) lists the settings it checks and the sources it uses. The report says when it used a default or could not complete a check.
+- The meanings tables for [Codex](harnesses/codex.md) and [Claude Code](harnesses/claude-code.md) list supported settings and sources. Claude Code plugin contents are outside the scan. The report says when it used a default or could not complete a check.
 - The [full scope](docs/report.md#full-scope) explains what it does not inspect.
 - It shows server, app and tool names as written. Check those names before sharing the report. If a name is private, reproduce the finding with made-up names and share that report.
 
@@ -90,6 +93,8 @@ Use the [challenge form](https://github.com/chalkbadger/stay-safe/issues/new?tem
 Read [past challenges and their outcomes](https://github.com/chalkbadger/stay-safe/issues/211#issuecomment-7147613949).
 
 ## Why stay-safe exists
+
+stay-safe is a pre-1.0 tool. Coding agents help write and review changes using [Wirth](https://github.com/chalkbadger/wirth). The maintainer decides what to merge.
 
 stay-safe is part of [chalkbadger](https://github.com/chalkbadger), which works on AI safety through adversarial peer review.
 
