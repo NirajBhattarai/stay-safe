@@ -1,7 +1,7 @@
 import re
 
 from .claude import (RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
-                     COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, UNKNOWN_EVENT, UNREAD_ENABLE, decides, read_file,
+                     COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, read_file,
                      MISSING_FILE_MODE, MISSING_MODE, WORKSPACE_COMMANDS, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link
 from .rules import evaluate
@@ -187,6 +187,11 @@ GAPS = {
         "may not have been inspected.",
         "Check that `.claude/settings.json` is readable, or pass it with `--config`."),
 }
+FIELD_STEPS = {"matcher": 'Set `matcher` to text such as `"Bash"`, or remove it.',
+               "timeout": "Set `timeout` to a number of seconds, or remove it.",
+               "async": "Set `async` to `true` or `false`, or remove it.",
+               "asyncRewake": "Set `asyncRewake` to `true` or `false`, or remove it.",
+               "onFailure": 'Set `onFailure` to `"continue"` or `"block"`, or remove it.'}
 UNKNOWN = ("**Not checked:** {}", "Review this part of your setup yourself.")
 WORDS = {"default": "`default` (asks before most actions)", "manual": "`manual` (asks before most actions)",
          "acceptEdits": "`acceptEdits` (accepts file edits without asking)", "plan": "`plan` (doesn't edit files)",
@@ -308,6 +313,10 @@ def hook_headline(rule, facts):
     for record in records:
         if decides(record):
             lead += f" {subject(record)} can also approve tool calls without asking you and change what they do."
+        if record["wait_unknown"]:
+            lead += f" {subject(record)} configures a command, and stay-safe can't determine whether Claude Code waits for it."
+        if record["match_unknown"]:
+            lead += f" {subject(record)} has a match unknown: its matcher group's `matcher` is not text."
         if record["background"]:
             lead += f" {subject(record)} runs in the background, so it can't block, approve or rewrite the call."
         if record["if_state"] == "filters":
@@ -512,6 +521,12 @@ def gap(text, files, entries, gaps):
             ("no Claude Code files were inspected.", "only the project's .claude/settings.json was inspected.")):
         lead_step = (f"**Not checked: Claude Code.** {message.removeprefix('Claude Code home: ')}",
                      "Check that Claude Code is installed, or select a settings file with `--config`.")
+    field_gap = FIELD_GAP.fullmatch(message)
+    if field_gap:
+        field, event, group, hooks, reason = field_gap.groups()
+        place = f"in `hooks.{event}`, matcher group {group}" + (f", hook{'s' if ' ' in hooks else ''} {hooks}" if hooks else "")
+        lead_step = (f"**Not checked: `{field}`.** `{field}` {place} {reason}",
+                     FIELD_STEPS[field] + " Use a text editor.")
     lead, step = lead_step or (UNKNOWN[0].format(message), UNKNOWN[1])
     return f"{lead}\n\n*What to do:* {step}" + (f"\n\n*File `{files.get(source, source)}`*" if source else "")
 

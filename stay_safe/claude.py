@@ -23,6 +23,16 @@ NAMED = {"additionalDirectories", "agent", "allowedMcpServers", "apiKeyHelper",
 HOOK_FIELDS = {"command": ("command",), "http": ("url",), "mcp_tool": ("server", "tool"), "prompt": ("prompt",),
                "agent": ("prompt",)}
 DECISION_EVENTS = {"PreToolUse", "PermissionRequest"}
+BACKGROUND_FIELDS = ("async", "asyncRewake")
+FAILURE_KINDS = ("command", "http", "mcp_tool")
+FIELD_REASONS = {
+    "matcher": "is not text; stay-safe can't tell which tool calls the group matches.",
+    "timeout": "is not a number of seconds.",
+    "async": "is not true or false; stay-safe can't tell whether Claude Code waits for a hook with this value.",
+    "asyncRewake": "is not true or false; stay-safe can't tell whether Claude Code waits for a hook with this value.",
+    "onFailure": 'is not "continue" or "block".'}
+FIELD_GAP = re.compile(r"(matcher|timeout|async|asyncRewake|onFailure) under hooks\.([A-Za-z]+) in matcher group "
+                       r"([0-9]+)(?:, hooks? ([0-9, and]+))? (is .+)")
 TOOL_EVENTS = {"PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest", "PermissionDenied"}
 HOOK_EVENTS = {"SessionStart", "Setup", "UserPromptSubmit", "UserPromptExpansion", "PreToolUse", "PermissionRequest",
                "PermissionDenied", "PostToolUse", "PostToolUseFailure", "PostToolBatch", "Notification",
@@ -72,6 +82,8 @@ EXEC = "exec form; arguments withheld"
 FILTERED = "runs only for matching tool calls; if rule withheld"
 NEVER = "never runs: if is set on an event without tool calls"
 BACKGROUND = "runs in the background; can't approve or block"
+WAIT_UNKNOWN = "stay-safe can't tell whether Claude Code waits for it"
+MATCH_UNKNOWN = "match unknown: the matcher group's matcher is not text"
 BLOCKS = "can block the call or let it continue"
 READS = "can read and search files"
 NORMAL_FLOW = "leaves the decision to the normal flow"
@@ -337,7 +349,7 @@ class SettingsReader(Reader):
         if not isinstance(value, dict):
             self.gap("hooks is not an object of hook events; its hooks were not evaluated.")
             return []
-        found = []
+        found, problems = [], {}
         for event, groups in value.items():
             if event not in HOOK_EVENTS:
                 self.gap(UNKNOWN_EVENT)
@@ -350,11 +362,24 @@ class SettingsReader(Reader):
                 if not isinstance(handlers, list):
                     self.gap("hooks contains a matcher group without a list of handlers; it was not evaluated.")
                     continue
+                matcher_bad = "matcher" in entry and not isinstance(entry["matcher"], str)
+                if matcher_bad:
+                    problems.setdefault((event, group, "matcher"), [])
                 for position, handler in enumerate(handlers, 1):
                     if valid_handler(handler):
-                        found.append(handler_record(event, group, position, handler))
+                        bad = malformed_fields(handler)
+                        for field in bad:
+                            problems.setdefault((event, group, field), []).append(position)
+                        found.append(handler_record(event, group, position, handler, bad, matcher_bad))
                     else:
                         self.gap("hooks contains a handler that is not a valid hook; it was not evaluated.")
+        for (event, group, field), positions in problems.items():
+            where = ""
+            if positions:
+                numbers = [str(position) for position in positions]
+                where = (", hooks " + ", ".join(numbers[:-1]) + " and " + numbers[-1]) if len(numbers) > 1 else (
+                    f", hook {numbers[0]}")
+            self.gap(f"{field} under hooks.{event} in matcher group {group}{where} {FIELD_REASONS[field]}")
         return found
 
     def sandbox(self, value):
@@ -396,15 +421,30 @@ def valid_handler(handler):
     return kind == "command" and isinstance(args, list) and all(isinstance(item, str) for item in args)
 
 
-def handler_record(event, group, position, handler):
+def malformed_fields(handler):
+    kind = handler["type"]
+    bad = []
+    timeout = handler.get("timeout")
+    if "timeout" in handler and (isinstance(timeout, bool) or not isinstance(timeout, (int, float))):
+        bad.append("timeout")
+    if kind == "command":
+        bad += [field for field in BACKGROUND_FIELDS if field in handler and not isinstance(handler[field], bool)]
+    if kind in FAILURE_KINDS and "onFailure" in handler and handler["onFailure"] not in ("continue", "block"):
+        bad.append("onFailure")
+    return bad
+
+
+def handler_record(event, group, position, handler, bad, matcher_bad):
     kind = handler["type"]
     if "if" not in handler:
         condition = "none"
     else:
         condition = "filters" if event in TOOL_EVENTS else "never_runs"
     background = kind == "command" and (handler.get("async") is True or handler.get("asyncRewake") is True)
+    waits_unknown = kind == "command" and not background and any(field in bad for field in BACKGROUND_FIELDS)
     return {"event": event, "group": group, "position": position, "kind": kind, "background": background,
-            "if_state": condition, "exec": "args" in handler}
+            "if_state": condition, "exec": "args" in handler, "wait_unknown": waits_unknown,
+            "match_unknown": matcher_bad}
 
 
 def runs(record):
@@ -413,7 +453,7 @@ def runs(record):
 
 
 def decides(record):
-    return (runs(record) and record["kind"] in FACTS and not record["background"]
+    return (runs(record) and record["kind"] in FACTS and not record["background"] and not record["wait_unknown"]
             and record["event"] in DECISION_EVENTS)
 
 
@@ -422,6 +462,8 @@ def handler_note(record):
     notes += [EXEC] if record["exec"] else []
     notes += {"filters": [FILTERED], "never_runs": [NEVER]}.get(record["if_state"], [])
     notes += [BACKGROUND] if record["background"] else []
+    notes += [WAIT_UNKNOWN] if record["wait_unknown"] else []
+    notes += [MATCH_UNKNOWN] if record["match_unknown"] else []
     notes += [DECIDES] if decides(record) else []
     if record["kind"] in ("prompt", "agent"):
         if record["event"] == "PermissionRequest":
