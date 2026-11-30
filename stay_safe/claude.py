@@ -128,19 +128,20 @@ class SettingsReader(Reader):
                      {"commands_without_prompts": mode == "bypassPermissions"})
             if mode == "auto":
                 self.gap(AUTO_MODE_GAP)
-        overrides = []
+        self.competing_kinds = []
         for key in ("deny", "ask"):
             value = table.get(key, [])
             if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
                 self.gap(f"permissions.{key} must be a list of rule strings. Its rules were not evaluated.")
             elif value:
-                overrides.append(f"{key} rules present")
+                self.competing_kinds.append(key)
                 self.gap(f"permissions.{key} contains rules that can take precedence over allow. "
                          "Their matches were not checked.")
         rules = table.get("allow", [])
         if not isinstance(rules, list):
             self.gap("permissions.allow is not a list; its rules were not evaluated.")
             rules = []
+        overrides = [f"{key} rules present" for key in self.competing_kinds]
         for number, rule in enumerate(rules, 1):
             self.allow(number, rule, overrides)
 
@@ -453,7 +454,7 @@ def resolve(entries, discovered):
 
 
 @exclude_account_files
-def read_file(path, source, *, discovered=False, sources_read=None, scope=None, location=None):
+def read_file(path, source, *, discovered=False, sources_read=None, scope=None, location=None, competing_rules=None):
     reader = SettingsReader(source)
     reader.scope = scope
     try:
@@ -482,4 +483,7 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
         sources_read.append(source)
     if location:
         location.capture(info, content, "Claude Code")
-    return reader.read(data)
+    result = reader.read(data)
+    if competing_rules is not None and reader.competing_kinds:
+        competing_rules[source] = (scope, reader.competing_kinds)
+    return result
