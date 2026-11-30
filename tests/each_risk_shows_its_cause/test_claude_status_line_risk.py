@@ -36,6 +36,8 @@ class ClaudeStatusLineRiskTests(ConfigCase):
         self.assertEqual(entries["statusLine"], ["command withheld", "disableAllHooks is true in settings-2"])
         self.assertEqual(report["risks"], [])
         self.assertEqual(report["inspection_gaps"], [
+            ".claude/settings.local.json is present and was not inspected. It can override settings in the user "
+            "and shared project files.",
             "The settings checked set disableAllHooks to true. The statusLine command can still run if a "
             "higher-priority setting changes disableAllHooks to false. Check .claude/settings.local.json, "
             "any --settings used to start Claude Code, and your organization's managed settings. "
@@ -47,7 +49,7 @@ class ClaudeStatusLineRiskTests(ConfigCase):
         self.assertIn("Check `.claude/settings.local.json`, any `--settings` used to start Claude Code, and your organization's managed settings.", markdown)
         settings.write_text(json.dumps({"disableAllHooks": False}), encoding="utf-8")
         run = run_home(home, "--agent", "claude", "--format", "json", cwd=project)
-        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.returncode, 2, run.stderr)
         self.assertEqual([risk["entry"] for risk in json.loads(run.stdout)["risks"]], ["settings-1:statusLine"])
 
     def test_precedence_fallback_trust_and_independent_files(self):

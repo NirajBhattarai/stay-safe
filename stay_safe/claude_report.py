@@ -7,10 +7,12 @@ from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link
 from .rules import evaluate
 
 HARNESS = "Claude Code"
+PROJECT_LOCAL_GAP = (".claude/settings.local.json is present and was not inspected. "
+                     "It can override settings in the user and shared project files.")
 SCOPE = [
-    "Discovery reads the user settings file and `.claude/settings.json` in the current folder. You can also select "
-    "settings files with --config. Account files, `.claude/settings.local.json`, `.mcp.json`, managed settings, "
-    "extension folders and command-line flags are outside this check.",
+    "Discovery reads the user settings file and `.claude/settings.json` in the current folder. It checks for "
+    "`.claude/settings.local.json` without reading it. You can also select settings files with --config. Account "
+    "files, `.mcp.json`, managed settings, extension folders and command-line flags are outside this check.",
     "Files are independent snapshots; Claude Code combines allow rules from every settings file it loads.",
     "Ask and deny rules, which Claude Code checks before allow rules, are not inspected.",
     "Commands, addresses, paths and other values in rules and settings are withheld, except a first word on "
@@ -72,7 +74,12 @@ GAPS = {
     MISSING_MODE: (
         "**Not checked: which permission mode Claude Code starts in.** This file omits `permissions.defaultMode`. "
         "The built-in mode depends on the version and how you start Claude Code.",
-        "Check your other settings files and any permission mode selected at startup."),
+        "Check your other settings files and any permission mode selected at startup. If you want to choose a "
+        "mode in this file, set `permissions.defaultMode` to the mode you want, such as `default`."),
+    PROJECT_LOCAL_GAP: (
+        "**Not checked: `.claude/settings.local.json`.** This project-local file can override the user and "
+        "shared project settings.",
+        "Check the project-local file before relying on the settings listed here."),
     AUTO_MODE_GAP: (
         "**Not checked: auto mode.** Claude Code accepts `auto` in user settings (usually `~/.claude/settings.json`) "
         "and ignores `auto` in project and project-local settings. When this mode applies, a classifier decides "
@@ -428,6 +435,9 @@ def gap(text, files, entries, gaps):
         lead_step = (f"**Not checked: Claude Code.** {message.removeprefix('Claude Code home: ')}",
                      "Check that Claude Code is installed, or select a settings file with `--config`.")
     lead, step = lead_step or (UNKNOWN[0].format(message), UNKNOWN[1])
+    if message == MISSING_MODE and files and (
+            PROJECT_LOCAL_GAP in gaps or any(entry["name"] == "permissions.defaultMode" for entry in entries.values())):
+        step = "Check your other settings files and any permission mode selected at startup."
     if message == AUTO_MODE_GAP:
         step += sandbox_mode_change(source, entries, gaps)
     return f"{lead}\n\n*What to do:* {step}" + (f"\n\n*File `{files.get(source, source)}`*" if source else "")

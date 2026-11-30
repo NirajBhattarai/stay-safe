@@ -174,26 +174,27 @@ def claude_project(home):
     try:
         names = os.listdir(folder)
     except (FileNotFoundError, NotADirectoryError):
-        return None, None
+        return None, False, None
     except OSError:
-        return None, unchecked
+        return None, False, unchecked
+    has_local = "settings.local.json" in names
     if "settings.json" not in names:
-        return None, None
+        return None, has_local, None
     if home is not None:
         try:
             here, user = folder.stat(), home.stat()
         except (FileNotFoundError, NotADirectoryError):
-            return folder / "settings.json", None
+            return folder / "settings.json", has_local, None
         except OSError:
-            return None, unchecked
+            return None, has_local, unchecked
         if (here.st_dev, here.st_ino) == (user.st_dev, user.st_ino):
-            return None, None
-    return folder / "settings.json", None
+            return None, has_local, None
+    return folder / "settings.json", has_local, None
 
 
 def claude_run(home, label, status, project, required):
     paths, scopes, files, gaps = [], [], {}, []
-    path, project_gap = project
+    path, has_local, project_gap = project
     if status == "directory":
         paths, scopes, files = [home / "settings.json"], ["user"], {"settings-1": f"{label}/settings.json"}
     elif required:
@@ -206,6 +207,8 @@ def claude_run(home, label, status, project, required):
         paths.append(path)
         scopes.append("project")
         files[f"settings-{len(paths)}"] = ".claude/settings.json"
+    if has_local:
+        gaps.append(claude_report.PROJECT_LOCAL_GAP)
     if project_gap:
         gaps.append(project_gap)
     return claude_report.inspect(paths, discovered=True, scopes=scopes, gaps=gaps), files
@@ -220,9 +223,10 @@ def discover_runs(args, agents):
     if agents:
         include_claude, include_codex = "claude" in agents, "codex" in agents
     else:
-        include_claude = status != "missing" or configured or project != (None, None)
+        path, has_local, project_gap = project
+        include_claude = status != "missing" or configured or path is not None or has_local or project_gap is not None
         include_codex = True
-        if (status == "directory" or project[0] is not None) and not codex_home_override():
+        if (status == "directory" or path is not None or has_local) and not codex_home_override():
             codex, _ = codex_home()
             include_codex = codex is not None and directory_status(codex) != "missing"
     runs = [codex_run(args)] if include_codex else []

@@ -148,7 +148,8 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertNotIn("private-marker", run.stdout)
         self.assertNotIn("dontAsk", run.stdout)
         markdown = run_home(home, "--agent", "claude", cwd=folder.parent)
-        self.assertIn("settings.local.json", markdown.stdout.split("## Claude Code not checked")[1].split("## Claude Code setup")[0])
+        unchecked = markdown.stdout.split("## Claude Code not checked")[1].split("## Claude Code setup")[0]
+        self.assertIn("settings.local.json", unchecked)
         self.assertNotIn("set `permissions.defaultmode`", markdown.stdout.lower())
         explicit = run_home(home, "--agent", "claude", "--config", str(project), "--format", "json", cwd=folder.parent)
         self.assertEqual((explicit.returncode, explicit.stderr), (0, ""))
