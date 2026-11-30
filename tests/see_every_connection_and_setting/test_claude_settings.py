@@ -1,6 +1,6 @@
 import json
 
-from tests.support import ConfigCase, agent_home, run_home
+from tests.support import INCOMPLETE, ConfigCase, agent_home, run_home
 
 
 def read_file(*args, **kwargs):
@@ -126,6 +126,32 @@ class ClaudeSettingsTests(ConfigCase):
                 self.assertEqual(len(gaps), 1)
                 self.assertIn(f"{group}.{key}", gaps[0])
                 self.assertNotIn(f"{group}.{key}", self.catalog(entries))
+
+    def test_allow_list_reports_non_text_positions_and_keeps_valid_rules(self):
+        home = agent_home(self.root)
+        malformed = "Entry {} in permissions.allow must be a permission rule written as text."
+        unsupported = "permissions.allow contains rules for tools outside reader coverage; they were not evaluated."
+        for rules, position, diagnosis, markdown in (
+            (["Bash(git status)", 7], 1, malformed.format(2), malformed.format(2)),
+            ([{"command": "private-rule-marker"}, "Bash(git status)"], 2, malformed.format(1), malformed.format(1)),
+            (["Bash(git status)", "Read(example.txt)"], 1, unsupported, "Rules for tools other than"),
+        ):
+            with self.subTest(rules=rules):
+                path = self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": rules}}))
+                args = ("--agent", "claude", "--config", str(path), "--format")
+                data = run_home(home, *args, "json")
+                rendered = run_home(home, *args, "markdown")
+                for run in (data, rendered):
+                    self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                    self.assertNotIn("private-rule-marker", run.stdout)
+                report = json.loads(data.stdout)
+                self.assertEqual(report["inspection_gaps"], ["settings-1: " + diagnosis])
+                self.assertEqual([(risk["rule"], risk["entry"]) for risk in report["risks"]],
+                                 [("saved_approval", f"settings-1:permissions.allow.{position}")])
+                self.assertIn(markdown, rendered.stdout)
+                self.assertIn("an allow rule for matching Bash commands", rendered.stdout)
+                if diagnosis != unsupported:
+                    self.assertNotIn("Rules for tools other than", rendered.stdout)
 
     def test_sandbox_approval_is_version_dependent_only_when_enabled_and_unset(self):
         for value in (None, True, False):
