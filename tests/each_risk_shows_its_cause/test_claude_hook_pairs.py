@@ -8,6 +8,16 @@ FIELDS = {"command": {"command": "seed-command"}, "http": {"url": "https://seed-
 SKIP = "{} isn't supported on {}, so Claude Code skips it"
 NAMES = {"command": "command hook", "http": "HTTP hook", "mcp_tool": "MCP tool hook", "prompt": "prompt hook",
          "agent": "agent hook"}
+TYPES = ("command", "http", "mcp_tool", "prompt", "agent")
+EVERY_TYPE = {"PermissionDenied", "PostToolBatch", "PostToolUse", "PostToolUseFailure", "PreToolUse", "Stop",
+              "SubagentStop", "TaskCompleted", "TaskCreated", "TeammateIdle", "UserPromptExpansion",
+              "UserPromptSubmit"}
+THREE_TYPES = {"ConfigChange", "CwdChanged", "DirectoryAdded", "Elicitation", "ElicitationResult", "FileChanged",
+               "InstructionsLoaded", "MessageDisplay", "Notification", "PostCompact", "PostModelSwitch", "PreCompact",
+               "PreModelSwitch", "PreSkillShellCommand", "SessionEnd", "StopFailure", "SubagentStart",
+               "WorktreeCreate", "WorktreeRemove"}
+PINNED = {**dict.fromkeys(EVERY_TYPE, set(TYPES)), "PermissionRequest": set(TYPES[:4]),
+          **dict.fromkeys(THREE_TYPES, set(TYPES[:3])), "Setup": {"command"}, "SessionStart": {"command", "mcp_tool"}}
 SKILL = "Claude Code can't run it and blocks each injected shell command it matches"
 READS = "can read and search files"
 
@@ -29,24 +39,55 @@ class ClaudeHookPairTests(ConfigCase):
 
     def test_the_table_lists_all_34_events(self):
         from stay_safe.claude import ALL_TYPES, EVENT_TYPES
-        self.assertEqual(len(EVENT_TYPES), 34)
-        self.assertEqual(set(ALL_TYPES), {"command", "http", "mcp_tool", "prompt", "agent"})
+        self.assertEqual(len(PINNED), 34)
+        self.assertEqual(set(EVENT_TYPES), set(PINNED))
+        self.assertEqual(set(ALL_TYPES), set(TYPES))
+        self.assertEqual({event: set(allowed) for event, allowed in EVENT_TYPES.items()}, PINNED)
 
-    def test_each_event_and_type_pair_is_checked_against_the_table(self):
-        from stay_safe.claude import ALL_TYPES, EVENT_TYPES
-        for event, allowed in EVENT_TYPES.items():
-            for kind in ALL_TYPES:
+    def test_each_event_and_type_pair_is_checked_against_the_pinned_table(self):
+        for event, allowed in PINNED.items():
+            for kind in TYPES:
                 with self.subTest(event=event, kind=kind):
                     run, report = self.run_hooks(f"{event}-{kind}", {event: [{"hooks": [self.hook(kind)]}]})
+                    notes = self.notes(report)
                     skip = SKIP.format(NAMES[kind], event)
-                    skipped = any(skip in note for note in self.notes(report))
-                    self.assertEqual(skipped, kind not in allowed)
-                    self.assertTrue(any(event in note for note in self.notes(report)))
-                    if kind not in allowed:
-                        self.assertEqual([risk["rule"] for risk in report["risks"]], [])
-                        self.assertEqual(report["inspection_gaps"], [])
-                        self.assertFalse(any(READS in note for note in self.notes(report)))
+                    self.assertEqual(any(skip in note for note in notes), kind not in allowed)
+                    self.assertTrue(any(event in note for note in notes))
+                    rules = [risk["rule"] for risk in report["risks"]]
+                    gaps = [gap for gap in report["inspection_gaps"] if "MCP tool hooks" in gap]
+                    expected = {"command": ["configured_program"], "http": ["network_access"]}
+                    self.assertEqual(rules, expected.get(kind, []) if kind in allowed else [])
+                    self.assertEqual(len(gaps), 1 if kind == "mcp_tool" and kind in allowed else 0)
+                    self.assertEqual(any(READS in note for note in notes), kind == "agent" and kind in allowed)
                     self.assertNotIn("seed", run.stdout)
+
+    def test_a_disabled_prompt_or_agent_skill_hook_keeps_its_version_note_and_drops_the_blocking_effect(self):
+        for kind in ("prompt", "agent"):
+            for name, hooks in (("explicit", {"disableAllHooks": True}), ("enabled", {"disableAllHooks": False})):
+                with self.subTest(kind=kind, setting=name):
+                    root = self.root / f"disabled-{kind}-{name}"
+                    root.mkdir()
+                    settings = {"permissions": {"defaultMode": "default"}, **hooks,
+                                "hooks": {"PreSkillShellCommand": [{"hooks": [self.hook(kind)]}]}}
+                    home = agent_home(root, claude=json.dumps(settings))
+                    run = run_home(home, "--format", "json", cwd=root)
+                    notes = self.notes(json.loads(run.stdout))
+                    self.assertTrue(any("needs Claude Code v2.1.332 or later" in note for note in notes))
+                    self.assertEqual(any(SKILL in note for note in notes), name == "enabled")
+                    self.assertEqual(any("turned off by disableAllHooks" in note for note in notes), name == "explicit")
+
+    def test_a_project_setting_that_disables_a_user_skill_hook_drops_the_blocking_effect(self):
+        root = self.root / "project-disables-user"
+        folder = root / "work"
+        (folder / ".claude").mkdir(parents=True)
+        user = {"permissions": {"defaultMode": "default"},
+                "hooks": {"PreSkillShellCommand": [{"hooks": [self.hook("prompt")]}]}}
+        (folder / ".claude" / "settings.json").write_text(json.dumps({"disableAllHooks": True}), encoding="utf-8")
+        home = agent_home(root, claude=json.dumps(user))
+        report = json.loads(run_home(home, "--format", "json", cwd=folder).stdout)
+        notes = self.notes(report)
+        self.assertTrue(any("PreSkillShellCommand" in note for note in notes))
+        self.assertFalse(any(SKILL in note for note in notes))
 
     def test_an_http_hook_on_session_start_keeps_its_place_without_a_network_finding(self):
         run, report = self.run_hooks("session-start", {"SessionStart": [{"hooks": [self.hook("http")]}]})

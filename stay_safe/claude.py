@@ -431,7 +431,7 @@ def decides(record):
             and record["event"] in DECISION_EVENTS)
 
 
-def handler_note(record):
+def handler_note(record, disabled):
     notes = [f"{record['event']}: matcher group {record['group']}, hook {record['position']}"]
     notes += [EXEC] if record["exec"] else []
     notes += {"filters": [FILTERED], "never_runs": [NEVER]}.get(record["if_state"], [])
@@ -440,7 +440,7 @@ def handler_note(record):
     notes += [DECIDES] if decides(record) else []
     if not supported(record):
         notes.append(UNSUPPORTED.format(HEADS[record["kind"]][0].split(";")[0], record["event"]))
-        if record["event"] == "PreSkillShellCommand" and record["kind"] in ("prompt", "agent"):
+        if record["event"] == "PreSkillShellCommand" and record["kind"] in ("prompt", "agent") and not disabled:
             notes.append(SKILL_BLOCK)
     if record["kind"] in ("prompt", "agent"):
         if record["event"] == "PermissionRequest" and supported(record):
@@ -493,7 +493,7 @@ def resolve(entries, discovered):
             facts[FACTS[facts["kind"]]] = active
         facts["allowlist"] = facts["kind"] == "http" and bool(entry["source"] in lists or discovered and lists)
         observations = list(HEADS[facts["kind"]]) + ([ALLOWLIST] if facts["allowlist"] else [])
-        observations += [handler_note(record) for record in facts["handlers"]]
+        observations += [handler_note(record, disabled) for record in facts["handlers"]]
         if disabled:
             disabled_any = True
             observations.append(DISABLED if winner["source"] == entry["source"]
