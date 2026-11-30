@@ -1,6 +1,6 @@
 # Claude Code configuration meanings
 
-Claude Code combines rules across its settings files and can apply session overrides. See [settings precedence] and [permission modes].
+Claude Code combines rules across its settings files and can apply session overrides. See [settings precedence] and [permission modes]. For differences between the current report and the pinned docs, see [What changed at `cd01e4e`](#what-changed-at-cd01e4e).
 
 | Input | What the report can establish | Evidence |
 |---|---|---|
@@ -15,12 +15,12 @@ Claude Code combines rules across its settings files and can apply session overr
 | `sandbox.enabled` | A boolean configures Bash sandboxing. When omitted, the documented default is off. | [Sandbox default] |
 | `sandbox.autoAllowBashIfSandboxed` | With sandboxing enabled, `true` requests automatic approval for eligible Bash commands and `false` requests regular permission checks. When the setting is omitted, the default depends on the Claude Code version. | [Sandbox Bash approval], [Enable sandboxing alone] |
 | Project settings file | Discovery also reads `.claude/settings.json` in the current folder, which Claude Code reads from the session's working directory. Its findings name that file. It is read even when the Claude Code folder is missing, and then a default run includes Claude Code. A project file that leaves out `permissions.defaultMode` or `sandbox.enabled` takes them from other files, so neither is reported for it. | [Project file location] |
-| `hooks` | **Defined in:** any settings file; hooks merge across files. **Applies when:** the `disableAllHooks` value left after precedence across the files read isn't `true`, and the event is one Claude Code documents. **Can do:** a `command` hook runs a command, an `http` hook posts event data to a URL, an `mcp_tool` hook calls an MCP tool, and `prompt` and `agent` hooks ask a model. The catalog has one entry per kind per file (`hooks`, `hooks.http`, `hooks.prompt`, `hooks.agent`, `hooks.mcp_tool`), and each entry and finding names every handler by event, matcher group and position. Commands, `args`, URLs, prompts, `if` rules, matchers and undocumented event names are withheld; an undocumented event is a gap. MCP servers are outside reader coverage, so an `mcp_tool` hook that can run is a gap. | [hooks setting], [Hook events], [Hook handler types], [HTTP hooks] |
+| `hooks` | **Defined in:** any settings file; hooks merge across files. **Applies when:** the `disableAllHooks` value left after precedence across the files read isn't `true`, and stay-safe recognizes the event. For known errors in event recognition and handler support, see [the snapshot comparison](#what-changed-at-cd01e4e). **Can do:** a `command` hook runs a command, an `http` hook posts event data to a URL, an `mcp_tool` hook calls an MCP tool, and `prompt` and `agent` hooks ask a model. The catalog has one entry per kind per file (`hooks`, `hooks.http`, `hooks.prompt`, `hooks.agent`, `hooks.mcp_tool`), and each entry and finding names every handler by event, matcher group and position. Commands, `args`, URLs, prompts, `if` rules, matchers and undocumented event names are withheld; an unrecognized event produces a gap. MCP servers are outside reader coverage, so an `mcp_tool` hook that can run is a gap. | [hooks setting], [Hook events], [Hook handler types], [HTTP hooks] |
 | Hooks on `PreToolUse` and `PermissionRequest` | **Defined in:** any settings file. **Applies to:** synchronous `command` and `http` handlers on these events. **Can do:** a `PreToolUse` hook can approve a call without a prompt and replace its input. A `PermissionRequest` hook can grant a permission, replace the input, add rules or change the mode. | [PreToolUse decisions], [PermissionRequest decisions] |
 | Background command hooks | **Defined in:** a `command` handler's `async` or `asyncRewake` set to `true`, in any settings file. **Can do:** it runs in the background, and Claude Code doesn't wait for it, so its `decision`, `permissionDecision` and `continue` have no effect. It can't block, approve or rewrite the call it was triggered by. `asyncRewake` also runs in the background and wakes Claude on exit code 2. The finding is kept, without the decision capability. `async` applies only to `command` hooks. | [async field], [asyncRewake field], [Background hooks] |
-| `if` on a hook | The rule is evaluated only on `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PermissionRequest` and `PermissionDenied`. On other events a hook with `if` never runs, so it is listed as not running and gives no finding or gap. On tool events the finding says it runs only for matching tool calls. | [if field] |
+| `if` on a hook | The reader reports a conditional hook on `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PermissionRequest` and `PermissionDenied`. On other recognized events it lists a hook with `if` as not running. For the additional documented event, see [the snapshot comparison](#what-changed-at-cd01e4e). | [if field] |
 | Exec form | With `args`, Claude Code spawns `command` directly with `args` as its arguments, so the Check names both. `args` must be a list of strings on a command hook; otherwise the handler is a gap. | [Command hook fields], [Exec form] |
-| `prompt` and `agent` hooks | **Defined in:** any settings file. **Can do:** on `PreToolUse`, either can block the call or let normal processing continue. An agent hook can read, search and inspect files. On `PermissionRequest`, a prompt hook's `ok: false` has no effect, so the decision follows the normal flow. Claude Code skips agent hooks on that event. They are listed by kind and event, with no finding. | [Prompt hook events], [Prompt hook decisions], [Agent hooks] |
+| `prompt` and `agent` hooks | **Defined in:** any settings file. **Can do:** on `PreToolUse`, either can block the call or let normal processing continue. An agent hook can read, search and inspect files. On `PermissionRequest`, a prompt hook’s `ok: false` does not deny the request. Claude Code skips agent hooks on that event. They are listed by kind and event, with no finding. | [Prompt hook events], [Prompt hook decisions], [Agent hooks] |
 | `allowedHttpHookUrls` | Limits the URLs HTTP hooks can send to; arrays merge across settings files. It is listed with its patterns withheld. When a file read sets it, an HTTP hook's finding says the match wasn't checked; discovery applies this across the user and project files, and a `--config` file only to itself. | [allowedHttpHookUrls setting], [Limit HTTP hooks] |
 | Project hooks before trust | Claude Code uses hooks from a repository's settings in a `claude -p` run, and when you trusted a parent folder whose trust extends to this folder. A nested repository needs its own trust in an interactive session. | [What runs before trust] |
 | `disableAllHooks` | **Defined in:** any settings file. **Decided by:** the value left after precedence: the project's `.claude/settings.json` beats user settings, and `.claude/settings.local.json`, `--settings` and managed settings beat both. Discovery resolves it once across the user and project files and names the file that won. When the result is `true`, the hooks stay in the catalog with their source, have no active finding, and one gap names the unread higher-priority sources. When the winning value isn't a boolean, it is a gap and the hooks still count. Each `--config` file is resolved on its own. Reading `settings.local.json` is a separate alpha follow-up. | [disableAllHooks setting], [Disable hooks], [Local settings] |
@@ -28,72 +28,101 @@ Claude Code combines rules across its settings files and can apply session overr
 | `awsAuthRefresh`, `awsCredentialExport`, `gcpAuthRefresh`, `otelHeadersHelper` | For AWS, Claude Code runs `awsAuthRefresh` only if its credential check fails and `awsCredentialExport` at session start and on each credential reload. It runs `gcpAuthRefresh` when Google Cloud credentials expire or cannot be loaded, and `otelHeadersHelper` at startup and periodically for telemetry headers. Project helpers can run without a trust prompt in `claude -p` or when a parent folder's trust extends to this folder. Discovery marks a user command overridden when the project sets the same helper command. Explicit files are separate snapshots. Commands are withheld. Empty or non-text values are named gaps. | [AWS credential timing], [Local settings], [awsAuthRefresh setting], [awsCredentialExport setting], [gcpAuthRefresh setting], [otelHeadersHelper setting], [What runs before trust] |
 | `processWrapper` | On macOS and Linux, Claude Code 2.1.210 or later can use `processWrapper` when it starts another Claude Code process, including a background session or a split-pane teammate. If you set `CLAUDE_CODE_PROCESS_WRAPPER`, Claude Code uses that launcher instead. Claude Code uses `processWrapper` only in user or managed settings. Project values are ignored. | [processWrapper setting], [Launcher coverage] |
 | `sshHostCommands` | When you select a configured SSH connection to create a machine, Claude Desktop can run the connection’s `command` on your computer. Desktop connects to the host the command prints. Creating another machine for the same connection can run the command again. Claude Desktop reads `sshHostCommands` from your user settings or from a managed file or policy on your computer. Project values are ignored. Desktop requires a signed-in Claude account and version 3.6556.0 or later on macOS/Linux, or 4.16336.0 or later with OpenSSH on Windows. Stay-safe checks for duplicate IDs within the list and against `sshConfigs` in the same file. A malformed connection can affect whether other connections appear in Desktop’s environment selector. Desktop also checks command syntax and organization policy. | [sshHostCommands setting], [Desktop SSH limits] |
-| `statusLine` | Claude Code can draw the status line by running a command after workspace trust. During discovery, the project command overrides the user command. When the files checked set `disableAllHooks` to `true`, discovery reports a gap. Project-local, command-line or managed settings can set it back to `false`. If it stays `true` through precedence outside managed settings, only a managed command can run. Explicit files are checked independently. | [statusLine setting], [Status line and file suggestion gates], [settings precedence] |
+| `statusLine` | Claude Code can draw the status line by running a command after workspace trust. During discovery, the project command overrides the user command. When the files checked set `disableAllHooks` to `true`, discovery reports a gap. Project-local, command-line or managed settings can set it back to `false`. If it stays `true` through precedence outside managed settings, only a managed command can run. Explicit files are checked independently. | [statusLine setting], [Status line workspace trust], [Status line and file suggestion gates], [settings precedence] |
 | `fileSuggestion` | Claude Code can suggest files when you type `@` by running a command after workspace trust. During discovery, the project command overrides the user command. When the files checked set `disableAllHooks` to `true`, discovery reports a gap. Project-local, command-line or managed settings can set it back to `false`. If it stays `true` through precedence outside managed settings, only a managed command can run. Explicit files are checked independently. | [fileSuggestion setting], [Status line and file suggestion gates], [settings precedence] |
-| Other fields | Settings that change only how Claude Code looks or which model it uses are skipped without a gap. Other unsupported settings are inspection gaps. Only documented field names appear in the report; other names are withheld. | [Settings index] |
+| Other fields | The reader skips a fixed set of preferences, including model and appearance settings. Other unsupported settings produce inspection gaps. The reader withholds names outside its list of known fields. | [Settings index] |
 | File format | Settings files are JSON. `NaN`, `Infinity` and `-Infinity`, which Python's JSON reader accepts, are invalid values. | [JSON settings] |
 
 **Checking a project bypass request.** Before v2.1.257, Claude Code could take `bypassPermissions` from any settings file. On newer versions, check user settings, managed settings and any `--settings`, `--permission-mode` or `--dangerously-skip-permissions` flags used at startup. [Default mode]
 
 **Sandbox approval by version.** With sandboxing enabled and `sandbox.autoAllowBashIfSandboxed` omitted, Claude Code automatically approved eligible sandboxed Bash commands before v2.1.324. From v2.1.324, it uses regular permission checks. [Sandbox Bash approval] · [Enable sandboxing alone]
 
-[Settings locations]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/settings.md#L21-L65
-[account and credential files]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/sandboxing.md#L556
-[settings precedence]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/settings.md#L211-L231
-[permission modes]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/settings-reference.md#L1144-L1168
-[Modes]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/permissions.md#L70-L84
-[starting mode]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/permission-modes.md#L63-L87
-[Default mode]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/settings-reference.md#L1144-L1168
-[mode exceptions]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/permission-modes.md#L32-L46
-[Allow rule list]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/settings-reference.md#L944-L952
-[Rule form]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/permissions.md#L92-L104
-[MCP tool names]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/permissions.md#L587-L599
-[Tool-wide rules]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/permissions.md#L95-L105
-[Bash patterns]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/permissions.md#L155-L183
-[sandbox and permissions]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/sandboxing.md#L673-L705
-[WebFetch rules]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/permissions.md#L544-L567
-[sandbox network isolation]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/sandboxing.md#network-isolation
-[Rule order]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/permissions.md#L52-L60
-[sandbox exceptions]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/permissions.md#L764-L775
-[Sandbox default]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/sandboxing.md#L21-L27
-[Enable sandboxing alone]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/sandboxing.md#L1101-L1111
-[Sandbox Bash approval]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/settings-reference.md#L1359-L1371
-[Settings index]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/settings-reference.md
-[JSON settings]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/settings.md#L132
-[Project file location]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/settings.md#L94
-[hooks setting]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/settings-reference.md#L3720-L3725
-[What runs before trust]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/permissions.md#L824-L844
-[disableAllHooks setting]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/settings-reference.md#L3642-L3663
-[Disable hooks]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/hooks.md#L731-L737
-[Hook handler types]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/hooks.md#L399-L407
-[HTTP hooks]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/hooks.md#L501-L512
-[Limit HTTP hooks]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/hooks.md#L268-L273
-[PreToolUse decisions]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/hooks.md#L2009-L2017
-[PermissionRequest decisions]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/hooks.md#L2204-L2214
-[Hook events]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/hooks.md#L31-L65
-[if field]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/hooks.md#L424
-[Command hook fields]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/hooks.md#L447-L456
-[Exec form]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/hooks.md#L460-L466
-[Background hooks]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/hooks.md#L4172-L4178
-[Prompt hook events]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/hooks.md#L3988-L4008
-[Prompt hook decisions]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/hooks.md#L4073-L4103
-[Agent hooks]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/hooks.md#L4127-L4144
-[allowedHttpHookUrls setting]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/settings-reference.md#L3592-L3598
-[async field]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/hooks.md#L455
-[asyncRewake field]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/hooks.md#L456
-[Local settings]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/settings.md#L80-L94
-[apiKeyHelper setting]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/settings-reference.md#L5231-L5254
-[apiKeyHelper trust]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/settings-reference.md#L5254
-[awsAuthRefresh setting]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/settings-reference.md#L5256-L5263
-[awsCredentialExport setting]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/settings-reference.md#L5274-L5279
-[gcpAuthRefresh setting]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/settings-reference.md#L5390-L5397
-[otelHeadersHelper setting]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/settings-reference.md#L5408-L5413
-[AWS credential timing]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/amazon-bedrock.md#L144-L148
-[Launcher coverage]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/corporate-launcher.md#what-the-launcher-covers
-[processWrapper setting]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/settings-reference.md#L4716-L4731
-[Desktop SSH limits]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/desktop.md#create-an-ssh-connection-from-a-command
-[sshHostCommands setting]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/settings-reference.md#L5157-L5165
-[statusLine setting]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/settings-reference.md#L3160-L3165
-[Status line and file suggestion gates]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/settings-reference.md#L3675-L3681
-[Status line workspace trust]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/statusline.md#L1149-L1153
-[fileSuggestion setting]: https://github.com/pleaseai/claude-code-docs/blob/161fdcbca8a503b16dbdc4e326dba95c8a5325dd/docs/settings-reference.md#L2833-L2838
+## What changed at `cd01e4e`
+
+The previous reference used `161fdcb`. These differences affect how to read a stay-safe report.
+
+| Setting or event | What stay-safe reports today | What the new docs establish |
+|---|---|---|
+| `PreSkillShellCommand`, with or without `if` | An undocumented-event gap. The hook and its filter are skipped. | From Claude Code v2.1.332, the event fires before a skill’s injected shell command. `PreToolUse` does not fire for that command. The new event’s matcher selects the shell tool and its `if` rule filters qualifying calls. Earlier versions run the injected command without calling this hook. [Event and version] · [if field] · [Reader fix #258](https://github.com/chalkbadger/stay-safe/issues/258) |
+| Handler types for that event | The same gap hides the effect of the configured handler. The reader also reports network access for an HTTP hook on `SessionStart`. | `PreSkillShellCommand` supports `command`, `http` and `mcp_tool`. An enabled `prompt` or `agent` handler blocks each matching injected command because Claude Code cannot run that handler. `SessionStart` skips an unsupported HTTP handler. [Event and version] · [Prompt hook events] · [Reader fix #262](https://github.com/chalkbadger/stay-safe/issues/262) |
+| `SubagentStart` and `SubagentStop` for the built-in `web-fetch` agent | A command hook in user settings matched only to `web-fetch` gets a program finding on either event. | For this subagent Claude Code runs hooks on these events only from managed settings. [SubagentStart restriction] · [SubagentStop restriction] · [Reader fix #282](https://github.com/chalkbadger/stay-safe/issues/282) |
+| A broken settings file in a `-p` run | A user file with a string-valued `cleanupPeriodDays` and a valid `PreToolUse` command hook gets a program finding with no gap. | The documented example shows this field error can cause the whole file to be skipped, including its hooks. An invalid permission-rule entry can be skipped individually. [Broken settings in a headless run] · [Reader fix #283](https://github.com/chalkbadger/stay-safe/issues/283) |
+
+### Other changes affecting the interpretation of a report
+
+- **Optional hook fields.** The new event uses the existing hook fields. On a `PreToolUse` command hook, the reader still treats `"async": "true"` as synchronous and can say the hook approves tool calls. [Command hook fields] · [Reader fix #263](https://github.com/chalkbadger/stay-safe/issues/263)
+- **Permission hooks.** In a headless run where nobody can answer a prompt, a `PermissionRequest` hook can still approve the call. The report describes that capability. The docs use the decision object for a grant or denial. [Headless permission requests] · [PermissionRequest decisions]
+- **Permission rules and modes.** Claude Code combines rules across files and the command line. The report identifies competing rules in the files it reads and leaves matching unchecked. The new file-tool wildcard guidance applies to tools outside its Bash and WebFetch allow-rule checks. Planning commands can run without a prompt in an interactive terminal with bypass available. The report identifies the configured mode and leaves the session mode open. [Combined permission rules] · [File-tool allow rules] · [Planning with bypass available]
+- **Desktop SSH.** Desktop can check host allowlists from both server and local managed policy. The finding describes the configured launcher and leaves the host policy unchecked. [Desktop SSH limits] · [Desktop host allowlists]
+- **MCP skills.** The new `disableDirectMcpSkills` setting controls skills supplied by MCP servers. It falls under the existing inspection gap for fields outside reader coverage. [MCP skills setting]
+
+[Settings locations]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L21-L65
+[account and credential files]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/sandboxing.md#L556
+[settings precedence]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L225-L245
+[permission modes]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L1145-L1169
+[Modes]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permissions.md#L70-L84
+[starting mode]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permission-modes.md#L63-L87
+[Default mode]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L1145-L1169
+[mode exceptions]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permission-modes.md#L32-L46
+[Allow rule list]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L945-L953
+[Rule form]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permissions.md#L92-L104
+[MCP tool names]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permissions.md#L595-L607
+[Tool-wide rules]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permissions.md#L95-L105
+[Bash patterns]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permissions.md#L165-L193
+[sandbox and permissions]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/sandboxing.md#L673-L705
+[WebFetch rules]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permissions.md#L552-L575
+[sandbox network isolation]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/sandboxing.md#network-isolation
+[Rule order]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permissions.md#L52-L60
+[sandbox exceptions]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permissions.md#L772-L783
+[Sandbox default]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/sandboxing.md#L21-L27
+[Enable sandboxing alone]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/sandboxing.md#L1101-L1111
+[Sandbox Bash approval]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L1360-L1372
+[Settings index]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#settings-index
+[JSON settings]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L132
+[Project file location]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L94
+[hooks setting]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L3723-L3728
+[What runs before trust]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permissions.md#L832-L852
+[disableAllHooks setting]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L3645-L3666
+[Disable hooks]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L733-L739
+[Hook handler types]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L401-L409
+[HTTP hooks]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L503-L514
+[Limit HTTP hooks]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L269-L274
+[PreToolUse decisions]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L2085-L2093
+[PermissionRequest decisions]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L2282-L2296
+[Hook events]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L31-L66
+[if field]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L426
+[Command hook fields]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L449-L460
+[Exec form]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L462-L468
+[Background hooks]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L4261-L4267
+[Prompt hook events]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L4076-L4119
+[Prompt hook decisions]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L4162-L4192
+[Agent hooks]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L4216-L4233
+[allowedHttpHookUrls setting]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L3595-L3601
+[async field]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L457
+[asyncRewake field]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L458
+[Local settings]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L80-L94
+[apiKeyHelper setting]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L5254-L5277
+[apiKeyHelper trust]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L5277
+[awsAuthRefresh setting]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L5279-L5286
+[awsCredentialExport setting]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L5297-L5302
+[gcpAuthRefresh setting]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L5413-L5420
+[otelHeadersHelper setting]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L5431-L5436
+[AWS credential timing]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/amazon-bedrock.md#L153-L157
+[Launcher coverage]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/corporate-launcher.md#what-the-launcher-covers
+[processWrapper setting]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L4741-L4756
+[Desktop SSH limits]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/desktop.md#create-an-ssh-connection-from-a-command
+[sshHostCommands setting]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L5180-L5188
+[statusLine setting]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L3163-L3168
+[Status line and file suggestion gates]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L3678-L3684
+[Status line workspace trust]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/statusline.md#L1161-L1165
+[fileSuggestion setting]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L2836-L2841
+[Event and version]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L1659-L1670
+[SubagentStart restriction]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L2737-L2745
+[SubagentStop restriction]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L2779-L2786
+[Broken settings in a headless run]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L206-L220
+[Headless permission requests]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L2238-L2243
+[Combined permission rules]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permissions.md#L793-L799
+[File-tool allow rules]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permissions.md#L109-L117
+[Planning with bypass available]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permission-modes.md#L682-L689
+[Desktop host allowlists]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/desktop.md#which-ssh-host-allowlists-apply
+[MCP skills setting]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#disabledirectmcpskills
