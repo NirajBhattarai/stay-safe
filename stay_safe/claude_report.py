@@ -2,7 +2,7 @@ import re
 
 from .claude import (AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, UNKNOWN_EVENT, UNREAD_ENABLE, decides, read_file,
-                     WORKSPACE_COMMANDS, resolve, runs)
+                     MISSING_MODE, WORKSPACE_COMMANDS, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link
 from .rules import evaluate
 
@@ -69,12 +69,10 @@ NOTE = ("*Before you change anything:* Claude Code combines settings from severa
 NOT_CHECKED = ("stay-safe reads only Claude Code settings whose meaning it has checked against Claude Code's docs, and "
                "it skips anything it can't read or check rather than guess. Each item says what to do.")
 GAPS = {
-    "permissions.defaultMode is absent; Claude Code's built-in mode depends on how it starts and its version, so it "
-    "was not inferred.": (
-        "**Not checked: which permission mode Claude Code starts in.** Your settings don't set "
-        "`permissions.defaultMode`, so Claude Code uses its built-in mode, which depends on its version and how you "
-        "start it.",
-        "Set `permissions.defaultMode` to the mode you want, such as `default`, so the report can check it."),
+    MISSING_MODE: (
+        "**Not checked: which permission mode Claude Code starts in.** This file omits `permissions.defaultMode`. "
+        "The built-in mode depends on the version and how you start Claude Code.",
+        "Check your other settings files and any permission mode selected at startup."),
     AUTO_MODE_GAP: (
         "**Not checked: auto mode.** Claude Code accepts `auto` in user settings (usually `~/.claude/settings.json`) "
         "and ignores `auto` in project and project-local settings. When this mode applies, a classifier decides "
@@ -196,6 +194,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None):
             repo_locations[source] = (selected.uri, selected.lines)
         entries.extend(found)
         gaps.extend(missing)
+    if discovered and any(entry["name"] == "permissions.defaultMode" and
+                          entry["observations"][0] not in ("auto", "bypassPermissions") for entry in entries):
+        gaps = [gap for gap in gaps if gap.partition(": ")[2] != MISSING_MODE]
     gaps.extend(resolve(entries, discovered))
     risks = evaluate(entries)
     revision = provenance["source_revision"]
