@@ -10,9 +10,9 @@ HARNESS = "Claude Code"
 PROJECT_LOCAL_GAP = (".claude/settings.local.json is present and was not inspected. "
                      "It can override settings in the user and shared project files.")
 SCOPE = [
-    "Discovery reads the user settings file and `.claude/settings.json` in the current folder. It checks for "
-    "`.claude/settings.local.json` without reading it. You can also select settings files with --config. Account "
-    "files, `.mcp.json`, managed settings, extension folders and command-line flags are outside this check.",
+    "Discovery reads the user settings file and `.claude/settings.json` in the current folder. You can also select "
+    "settings files with --config. Account files, `.claude/settings.local.json`, `.mcp.json`, managed settings, "
+    "extension folders and command-line flags are outside this check.",
     "Files are independent snapshots; Claude Code combines allow rules from every settings file it loads.",
     "Ask and deny rules, which Claude Code checks before allow rules, are not inspected.",
     "Commands, addresses, paths and other values in rules and settings are withheld, except a first word on "
@@ -425,6 +425,9 @@ def gap(text, files, entries, gaps):
         diagnosis, repair = message.split(". ", 1)
         diagnosis = re.sub(r"\b(sshHostCommands|sshConfigs|id|name|command)\b", r"`\1`", diagnosis)
         lead_step = (f"**{diagnosis}.**", repair)
+    elif message == MISSING_MODE and files and (
+            PROJECT_LOCAL_GAP in gaps or any(entry["name"] == "permissions.defaultMode" for entry in entries.values())):
+        lead_step = (GAPS[MISSING_MODE][0], "Check your other settings files and any permission mode selected at startup.")
     if lead_step is None and message.startswith("Settings outside reader coverage were not evaluated: "):
         names = message.removeprefix("Settings outside reader coverage were not evaluated: ").removesuffix(".")
         lead_step = (f"**Not checked: other settings.** stay-safe doesn't yet read these settings: {names}.",
@@ -435,9 +438,6 @@ def gap(text, files, entries, gaps):
         lead_step = (f"**Not checked: Claude Code.** {message.removeprefix('Claude Code home: ')}",
                      "Check that Claude Code is installed, or select a settings file with `--config`.")
     lead, step = lead_step or (UNKNOWN[0].format(message), UNKNOWN[1])
-    if message == MISSING_MODE and files and (
-            PROJECT_LOCAL_GAP in gaps or any(entry["name"] == "permissions.defaultMode" for entry in entries.values())):
-        step = "Check your other settings files and any permission mode selected at startup."
     if message == AUTO_MODE_GAP:
         step += sandbox_mode_change(source, entries, gaps)
     return f"{lead}\n\n*What to do:* {step}" + (f"\n\n*File `{files.get(source, source)}`*" if source else "")
