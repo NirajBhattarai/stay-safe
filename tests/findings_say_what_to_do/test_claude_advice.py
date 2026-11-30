@@ -120,6 +120,48 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertIn(("sandbox.autoAllowBashIfSandboxed", ["true"]),
                       [(e["name"], e["observations"]) for e in after["catalog"]])
 
+    def test_discovery_names_the_sandbox_setting_that_survives_a_bypass_mode_edit(self):
+        mode = {"permissions": {"defaultMode": "bypassPermissions"}}
+        sandbox = {"enabled": True, "autoAllowBashIfSandboxed": True}
+        home = agent_home(self.root, claude=json.dumps(mode))
+        user = home / ".claude/settings.json"
+        project = self.root / "project"
+        settings = project / ".claude/settings.json"
+        settings.parent.mkdir(parents=True)
+
+        def report(*extra):
+            run = run_home(home, "--agent", "claude", "--format", "json", *extra, cwd=project)
+            return json.loads(run.stdout), run
+
+        settings.write_text(json.dumps({"sandbox": sandbox}))
+        data, run = report()
+        self.assertEqual((run.returncode, run.stderr, data["inspection_gaps"]), (0, "", []))
+        risk, = data["risks"]
+        self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
+        for phrase in ("sandbox.autoAllowBashIfSandboxed", ".claude/settings.json", "without a prompt",
+                       "regular permission checks"):
+            self.assertIn(phrase, risk["explanation"])
+        markdown = run_home(home, "--agent", "claude", cwd=project)
+        self.assertEqual((markdown.returncode, markdown.stderr), (0, ""))
+        self.assertIn(risk["explanation"], section(markdown.stdout, "Claude Code findings"))
+
+        selected, _ = report("--config", str(user), "--config", str(settings))
+        self.assertNotIn("autoAllowBashIfSandboxed", selected["risks"][0]["explanation"])
+        user.write_text(json.dumps({"permissions": {"defaultMode": "default"}}))
+        for auto in (True, False):
+            settings.write_text(json.dumps({"sandbox": {**sandbox, "autoAllowBashIfSandboxed": auto}}))
+            edited, run = report()
+            self.assertEqual((run.returncode, run.stderr, edited["risks"]), (0, "", []))
+            observation = next(e["observations"] for e in edited["catalog"]
+                               if e["id"] == "settings-2:sandbox.autoAllowBashIfSandboxed")
+            self.assertEqual(observation, [str(auto).lower()])
+
+        user.write_text(json.dumps({**mode, "sandbox": sandbox}))
+        for override in ({"enabled": False}, {"autoAllowBashIfSandboxed": False}):
+            settings.write_text(json.dumps({"sandbox": override}))
+            data, _ = report()
+            self.assertNotIn("without a prompt", data["risks"][0]["explanation"])
+
     def test_auto_mode_advice_identifies_bash_auto_approval_that_survives_the_edit(self):
         home = agent_home(self.root)
         settings = {"permissions": {"defaultMode": "auto"},
