@@ -1,5 +1,4 @@
 import re
-from itertools import groupby
 
 from .claude import (RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, UNKNOWN_EVENT, UNREAD_ENABLE, decides, read_file,
@@ -440,13 +439,15 @@ def gap_blocks(gaps, files, entries):
         match = RULE_GAP.fullmatch(text)
         if match:
             source, number, field, reason = match.groups()
-            rule_lists.setdefault((source, field), []).append((reason, number))
+            groups = rule_lists.setdefault((source, field), [])
+            if not groups or groups[-1][0] != reason:
+                groups.append((reason, []))
+            groups[-1][1].append(number)
         else:
             blocks.append(gap(text, files, entries, gaps))
-    for (source, field), rules in rule_lists.items():
+    for (source, field), groups in rule_lists.items():
         lines = [f"**Not checked: invalid rules in `{field}`.**", ""]
-        for reason, group in groupby(rules, key=lambda rule: rule[0]):
-            numbers = [number for _, number in group]
+        for reason, numbers in groups:
             subject = "Rule" if len(numbers) == 1 else "Rules"
             lines.append(f"- {subject} {series(numbers, ' and ')} {reason}")
         lines += ["", f"*What to do:* In `{field}`, replace each listed rule with a string in the form "
