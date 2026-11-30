@@ -27,7 +27,9 @@ You get a separate report for each agent selected. Exit status `2` with a report
 
 ## Ask Codex or Claude Code
 
-Open the project you want to check in either agent and paste this prompt. To select an agent explicitly, add its flag from the table to the scan command in the prompt.
+For Claude Code, use a local session. If you use Claude Code Cloud, run the [terminal quickstart](#run-it-yourself) on your computer to check your local settings.
+
+Open your project in the agent and paste this prompt. To select one agent or both, add the corresponding flags from the table to the scan command in the prompt.
 
 ```text
 Run stay-safe from the project where we are working. First identify where your

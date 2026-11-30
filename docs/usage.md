@@ -218,7 +218,9 @@ for what accompanies a report with gaps.
 
 ## If the agent cannot download
 
-[Download the v0.3.1 ZIP](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.1.zip) on a computer the agent can access. Copy the archive’s full path, replace `ARCHIVE_PATH` below, and paste this prompt into either agent in your project:
+[Download the v0.3.1 ZIP](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.1.zip) on the computer where you use the agent. The ZIP supplies the scanner. The session also needs access to the project and home settings you want to inspect.
+
+In your local project session, replace `ARCHIVE_PATH` with the ZIP’s full path and paste this prompt:
 
 ```text
 First identify where your tools run and confirm you can see my intended project,
