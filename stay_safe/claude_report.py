@@ -8,9 +8,9 @@ from .rules import evaluate
 
 HARNESS = "Claude Code"
 SCOPE = [
-    "Discovery reads the user settings file and `.claude/settings.json` in the current folder. You can also select "
-    "settings files with --config. Account files, `.claude/settings.local.json`, `.mcp.json`, managed settings, "
-    "extension folders and command-line flags are outside this check.",
+    "Discovery reads the user settings file and `.claude/settings.json` in the current folder. It does not read "
+    "`.claude/settings.local.json`, account files, `.mcp.json`, managed settings, extension folders or "
+    "command-line flags. You can also select settings files with --config.",
     "Discovery checks user and project settings together. Files selected with --config are independent snapshots.",
     "Claude Code combines permission rules across its settings files. Stay-safe reports where ask and deny rules "
     "are configured. Their matches were not checked.",
