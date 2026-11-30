@@ -196,10 +196,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                                    scope=scopes[index - 1], location=selected)
         if selected and selected.lines:
             repo_locations[source] = (selected.uri, selected.lines)
-        entries.extend(found)
-        gaps.extend(missing)
         if scopes[index - 1] == "project" and source not in sources_read and not found:
             project_unread = True
+        entries.extend(found)
+        gaps.extend(missing)
     gaps.extend(resolve(entries, discovered))
     risks = evaluate(entries)
     revision = provenance["source_revision"]
