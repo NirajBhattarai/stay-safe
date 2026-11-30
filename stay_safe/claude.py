@@ -33,13 +33,22 @@ FIELD_REASONS = {
     "onFailure": 'is not "continue" or "block".'}
 FIELD_GAP = re.compile(r"(matcher|timeout|async|asyncRewake|onFailure) under hooks\.([A-Za-z]+) in matcher group "
                        r"([0-9]+)(?:, hooks? ([0-9, and]+))? (is .+)")
-TOOL_EVENTS = {"PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest", "PermissionDenied"}
-HOOK_EVENTS = {"SessionStart", "Setup", "UserPromptSubmit", "UserPromptExpansion", "PreToolUse", "PermissionRequest",
-               "PermissionDenied", "PostToolUse", "PostToolUseFailure", "PostToolBatch", "Notification",
-               "MessageDisplay", "SubagentStart", "SubagentStop", "TaskCreated", "TaskCompleted", "Stop", "StopFailure",
-               "TeammateIdle", "InstructionsLoaded", "ConfigChange", "CwdChanged", "DirectoryAdded", "FileChanged",
-               "WorktreeCreate", "WorktreeRemove", "PreCompact", "PostCompact", "PreModelSwitch", "PostModelSwitch",
-               "Elicitation", "ElicitationResult", "SessionEnd"}
+TOOL_EVENTS = {"PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest", "PermissionDenied",
+               "PreSkillShellCommand"}
+ALL_TYPES = ("command", "http", "mcp_tool", "prompt", "agent")
+EVENT_TYPES = {
+    **dict.fromkeys(("PermissionDenied", "PostToolBatch", "PostToolUse", "PostToolUseFailure", "PreToolUse", "Stop",
+                     "SubagentStop", "TaskCompleted", "TaskCreated", "TeammateIdle", "UserPromptExpansion",
+                     "UserPromptSubmit"), ALL_TYPES),
+    "PermissionRequest": ALL_TYPES[:4],
+    **dict.fromkeys(("ConfigChange", "CwdChanged", "DirectoryAdded", "Elicitation", "ElicitationResult", "FileChanged",
+                     "InstructionsLoaded", "MessageDisplay", "Notification", "PostCompact", "PostModelSwitch",
+                     "PreCompact", "PreModelSwitch", "PreSkillShellCommand", "SessionEnd", "StopFailure",
+                     "SubagentStart", "WorktreeCreate", "WorktreeRemove"), ALL_TYPES[:3]),
+    "Setup": ALL_TYPES[:1],
+    "SessionStart": ("command", "mcp_tool"),
+}
+HOOK_EVENTS = set(EVENT_TYPES)
 HELPER_USE = {
     "apiKeyHelper": "to get the credential it sends with model requests",
     "awsAuthRefresh": "when the AWS credential check fails",
@@ -87,7 +96,9 @@ MATCH_UNKNOWN = "match unknown: the matcher group's matcher is not text"
 BLOCKS = "can block the call or let it continue"
 READS = "can read and search files"
 NORMAL_FLOW = "leaves the decision to the normal flow"
-SKIPPED = "skipped: Claude Code doesn't run agent hooks on PermissionRequest"
+UNSUPPORTED = "{} isn't supported on {}, so Claude Code skips it"
+SKILL_VERSION = "needs Claude Code v2.1.332 or later"
+SKILL_BLOCK = "Claude Code can't run it and blocks each injected shell command it matches"
 ALLOWLIST = "allowedHttpHookUrls is set; whether this address matches was not checked"
 INVALID_FLAG = "not true or false"
 MCP_GAP = ("hooks contains MCP tool hooks, which call a tool on an MCP server without asking you; that server was not "
@@ -447,9 +458,12 @@ def handler_record(event, group, position, handler, bad, matcher_bad):
             "match_unknown": matcher_bad}
 
 
+def supported(record):
+    return record["kind"] in EVENT_TYPES[record["event"]]
+
+
 def runs(record):
-    return record["if_state"] != "never_runs" and not (record["kind"] == "agent"
-                                                       and record["event"] == "PermissionRequest")
+    return record["if_state"] != "never_runs" and supported(record)
 
 
 def decides(record):
@@ -457,17 +471,22 @@ def decides(record):
             and record["event"] in DECISION_EVENTS)
 
 
-def handler_note(record):
+def handler_note(record, disabled):
     notes = [f"{record['event']}: matcher group {record['group']}, hook {record['position']}"]
     notes += [EXEC] if record["exec"] else []
     notes += {"filters": [FILTERED], "never_runs": [NEVER]}.get(record["if_state"], [])
     notes += [BACKGROUND] if record["background"] else []
+    notes += [SKILL_VERSION] if record["event"] == "PreSkillShellCommand" else []
     notes += [WAIT_UNKNOWN] if record["wait_unknown"] else []
     notes += [MATCH_UNKNOWN] if record["match_unknown"] else []
     notes += [DECIDES] if decides(record) else []
+    if not supported(record):
+        notes.append(UNSUPPORTED.format(HEADS[record["kind"]][0].split(";")[0], record["event"]))
+        if record["event"] == "PreSkillShellCommand" and record["kind"] in ("prompt", "agent") and not disabled:
+            notes.append(SKILL_BLOCK)
     if record["kind"] in ("prompt", "agent"):
-        if record["event"] == "PermissionRequest":
-            notes.append(SKIPPED if record["kind"] == "agent" else NORMAL_FLOW)
+        if record["event"] == "PermissionRequest" and supported(record):
+            notes.append(NORMAL_FLOW)
         elif record["event"] == "PreToolUse":
             notes.append(BLOCKS)
         if record["kind"] == "agent" and runs(record):
@@ -516,7 +535,7 @@ def resolve(entries, discovered):
             facts[FACTS[facts["kind"]]] = active
         facts["allowlist"] = facts["kind"] == "http" and bool(entry["source"] in lists or discovered and lists)
         observations = list(HEADS[facts["kind"]]) + ([ALLOWLIST] if facts["allowlist"] else [])
-        observations += [handler_note(record) for record in facts["handlers"]]
+        observations += [handler_note(record, disabled) for record in facts["handlers"]]
         if disabled:
             disabled_any = True
             observations.append(DISABLED if winner["source"] == entry["source"]

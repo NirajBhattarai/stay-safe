@@ -313,6 +313,8 @@ def hook_headline(rule, facts):
     for record in records:
         if decides(record):
             lead += f" {subject(record)} can also approve tool calls without asking you and change what they do."
+        if record["event"] == "PreSkillShellCommand" and runs(record):
+            lead += f" {subject(record)} needs Claude Code v2.1.332 or later."
         if record["wait_unknown"]:
             lead += f" {subject(record)} configures a command, and stay-safe can't determine whether Claude Code waits for it."
         if record["match_unknown"]:
