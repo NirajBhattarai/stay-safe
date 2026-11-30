@@ -521,9 +521,9 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
     reader.cloud = cloud
     try:
         if cloud:
-            directory = os.open(path.parent, os.O_DIRECTORY | os.O_NOFOLLOW)
+            directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
             try:
-                fd = os.open(path.name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=directory)
+                fd = open_input(path.name, dir_fd=directory)
             finally:
                 os.close(directory)
         else:
