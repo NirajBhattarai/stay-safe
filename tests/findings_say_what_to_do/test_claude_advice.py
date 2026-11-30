@@ -291,10 +291,14 @@ class ClaudeAdviceTests(ConfigCase):
         for mode, extra, content in (("bypassPermissions", {flag: True}, "{"),
                                      ("auto", {flag: True}, "{"),
                                      ("bypassPermissions", {flag: False}, "{"),
+                                     ("auto", None, "{"),
                                      ("auto", {}, "{}" + " " * (1024 * 1024)),
                                      ("bypassPermissions", {flag: "invalid"}, "{}" + " " * (1024 * 1024))):
             with self.subTest(mode=mode, extra=extra):
-                user.write_text(json.dumps({"permissions": {"defaultMode": mode}, "sandbox": {"enabled": True, **extra}}))
+                config = {"permissions": {"defaultMode": mode}}
+                if extra is not None:
+                    config["sandbox"] = {"enabled": True, **extra}
+                user.write_text(json.dumps(config))
                 shared.write_text(content)
                 status, note, markdown = advice(mode)
                 self.assertEqual(status, 2)
