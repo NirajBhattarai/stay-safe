@@ -2,7 +2,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -39,15 +38,14 @@ class ReadmeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             source = root / "source"
-            shutil.copytree(ROOT / "stay_safe", source / "stay_safe", ignore=shutil.ignore_patterns("__pycache__"))
-            env = dict(HOME=tmp, TMPDIR=tmp, PATH=os.defpath, GIT_CONFIG_NOSYSTEM="1", GIT_ALLOW_PROTOCOL="file")
+            env = dict(HOME=tmp, TMPDIR=tmp, GIT_CONFIG_NOSYSTEM="1", GIT_ALLOW_PROTOCOL="file")
             binaries = root / "bin"
             binaries.mkdir()
             (binaries / "python3").symlink_to(sys.executable)
             env["PATH"] = str(binaries) + os.pathsep + os.environ["PATH"]
-            for args in (["init", "-q"], ["add", "stay_safe"], ["-c", "user.name=Test", "-c",
-                         "user.email=test@example.invalid", "commit", "-qm", "scanner"], ["tag", "v" + version]):
-                subprocess.run(["git", *args], cwd=source, env=env, check=True, timeout=10)
+            subprocess.run(["git", "clone", "-q", "--no-tags", "--local", str(ROOT), str(source)],
+                           env=env, check=True, timeout=30)
+            subprocess.run(["git", "tag", "v" + version], cwd=source, env=env, check=True, timeout=10)
             subprocess.run(["git", "config", "--global", f"url.{source.as_uri()}.insteadOf",
                             "https://github.com/chalkbadger/stay-safe.git"], env=env, check=True, timeout=10)
             downloads = root / "Downloads"

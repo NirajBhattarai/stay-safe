@@ -41,7 +41,7 @@ class VersionPinTests(unittest.TestCase):
                 shutil.copyfile(ROOT / name, copy / name)
             readme = copy / "README.md"
             current = self.project_version()
-            readme.write_text(readme.read_text(encoding="utf-8").replace(f"--branch v{current}", "--branch v0.0.1"),
+            readme.write_text(readme.read_text(encoding="utf-8").replace(f"stay-safe@{current}", "stay-safe@0.0.1"),
                               encoding="utf-8")
             wrong = set_version.problems(current, copy)
             self.assertEqual(len(wrong), 1)
