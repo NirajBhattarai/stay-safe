@@ -221,6 +221,51 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertIn(("sandbox.autoAllowBashIfSandboxed", ["true"]),
                       [(entry["name"], entry["observations"]) for entry in report["catalog"]])
 
+    def test_auto_and_bypass_sandbox_advice_use_the_checked_files_in_json_and_markdown(self):
+        home = agent_home(self.root, claude="{}")
+        user = home / ".claude/settings.json"
+        project = self.root / "project"
+        shared = project / ".claude/settings.json"
+        shared.parent.mkdir(parents=True)
+        sandbox = {"enabled": True, "autoAllowBashIfSandboxed": True}
+        local = shared.parent / "settings.local.json"
+        local.write_text(json.dumps({"sandbox": {"autoAllowBashIfSandboxed": False}}))
+
+        def advice(mode, *selected):
+            args = ("--agent", "claude", *selected)
+            data = json.loads(run_home(home, *args, "--format", "json", cwd=project).stdout)
+            md = run_home(home, *args, "--format", "markdown", cwd=project).stdout
+            if mode == "auto":
+                note = next(g for g in data["inspection_gaps"] if "permissions.defaultMode is auto" in g)
+                return note, section(md, "Claude Code not checked")
+            return data["risks"][0]["explanation"], section(md, "Claude Code findings")
+
+        for mode in ("auto", "bypassPermissions"):
+            with self.subTest(mode=mode):
+                user.write_text(json.dumps({"permissions": {"defaultMode": mode}}))
+                shared.write_text(json.dumps({"sandbox": sandbox}))
+                for output in advice(mode):
+                    self.assertIn("If the settings checked apply", output)
+                    self.assertIn("eligible sandboxed Bash commands can still run without a prompt", output)
+                    self.assertIn("in .claude/settings.json", output)
+                    self.assertIn(".claude/settings.local.json", output)
+                    self.assertIn("--settings", output)
+                    self.assertIn("managed settings", output)
+
+                shared.write_text(json.dumps({"sandbox": {"enabled": True}}))
+                for output in advice(mode):
+                    self.assertIn("v2.1.324", output)
+                    self.assertIn("If the settings checked apply", output)
+                    self.assertIn(".claude/settings.local.json", output)
+
+                user.write_text(json.dumps({"permissions": {"defaultMode": mode}, "sandbox": sandbox}))
+                shared.write_text(json.dumps({"sandbox": {"autoAllowBashIfSandboxed": False}}))
+                for output in advice(mode):
+                    self.assertNotIn("without a prompt", output)
+                for output in advice(mode, "--config", str(user), "--config", str(shared)):
+                    self.assertIn("eligible sandboxed Bash commands can still run without a prompt", output)
+                    self.assertNotIn("in .claude/settings.json", output)
+
     def test_program_settings_say_how_to_remove_them_and_where_to_look(self):
         home = agent_home(self.root, claude='{"permissions": {"defaultMode": "default"}, "hooks": {"PostToolUse": '
                                             '[{"matcher": "Edit", "hooks": [{"type": "command", "command": "seed-fmt"}]}]}}')

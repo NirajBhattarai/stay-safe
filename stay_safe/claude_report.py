@@ -205,6 +205,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         auto, _ = sandbox_setting("autoAllowBashIfSandboxed", discovered_files, by_id, gaps)
         unresolved = f"{source}: {AUTO_APPROVAL_UNSET}" if enabled == "true" and auto == "unset" else None
         gaps = [gap for gap in gaps if not gap.endswith(": " + AUTO_APPROVAL_UNSET) or gap == unresolved]
+    for index, item in enumerate(gaps):
+        source, _, message = item.partition(": ")
+        if message == AUTO_MODE_GAP:
+            gaps[index] += sandbox_mode_change(source, by_id, gaps, discovered_files)
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
@@ -344,19 +348,21 @@ def sandbox_mode_change(source, entries, gaps, discovered_files=None):
     if enabled != "true":
         return ""
     auto, origin = sandbox_setting("autoAllowBashIfSandboxed", sources, entries, gaps)
+    override_check = (" Check .claude/settings.local.json, --settings and managed settings for overrides."
+                      if discovered_files else " Check where this snapshot applies in settings precedence.")
     if auto == "unset":
         subject = "The settings checked omit" if len(sources) > 1 else "This file omits"
-        return (f" {subject} sandbox.autoAllowBashIfSandboxed. After switching to default, eligible "
-                "sandboxed Bash commands can still run without a prompt before v2.1.324. From v2.1.324, "
-                "the default uses regular permission checks.")
+        return (f" {subject} sandbox.autoAllowBashIfSandboxed. If the settings checked apply, switching to default "
+                "can still leave eligible sandboxed Bash commands running without a prompt before v2.1.324. "
+                f"From v2.1.324, the default uses regular permission checks.{override_check}")
     location = f" in {discovered_files[origin]}" if discovered_files else ""
     if auto == "invalid":
         return (f" Check the invalid sandbox.autoAllowBashIfSandboxed value{location} before relying on "
                 "the mode change for Bash approval.")
     if auto == "true":
-        return (" Changing the mode to default leaves sandbox.autoAllowBashIfSandboxed set to true, so eligible "
-                f"sandboxed Bash commands can still run without a prompt. Set that sandbox option{location} to false "
-                "to use regular permission checks.")
+        return (" If the settings checked apply, changing only the permission mode leaves sandbox.autoAllowBashIfSandboxed "
+                "set to true, so eligible sandboxed Bash commands can still run without a prompt. "
+                f"To request regular permission checks, set that sandbox option{location} to false.{override_check}")
     return ""
 
 
@@ -423,12 +429,15 @@ def finding(risk, path, number, details=None):
             "\n\n".join([f"*What to do:* {what}", change, check]))
 
 
-def gap(text, files, entries, gaps):
+def gap(text, files):
     source, separator, message = text.partition(": ")
     if not (separator and source.startswith("settings-")):
         source, message = None, text
     lead_step = GAPS.get(message)
-    if message == SSH_HOOKS_GAP:
+    if message.startswith(AUTO_MODE_GAP):
+        lead, step = GAPS[AUTO_MODE_GAP]
+        lead_step = lead, step + message.removeprefix(AUTO_MODE_GAP)
+    elif message == SSH_HOOKS_GAP:
         location = files.get(source) or source
         lead_step = (f"**`{location}` sets `disableAllHooks` to `true`.** That setting can prevent Claude Desktop "
                      "from running your SSH connection commands.",
@@ -447,8 +456,6 @@ def gap(text, files, entries, gaps):
         lead_step = (f"**Not checked: Claude Code.** {message.removeprefix('Claude Code home: ')}",
                      "Check that Claude Code is installed, or select a settings file with `--config`.")
     lead, step = lead_step or (UNKNOWN[0].format(message), UNKNOWN[1])
-    if message == AUTO_MODE_GAP:
-        step += sandbox_mode_change(source, entries, gaps)
     return f"{lead}\n\n*What to do:* {step}" + (f"\n\n*File `{files.get(source, source)}`*" if source else "")
 
 
@@ -527,8 +534,7 @@ def markdown(report, files=None):
                   "see what stay-safe didn't check and what this report can't see, below.", ""]
     lines += [f"## {HARNESS} not checked", ""]
     if gaps:
-        by_id = {entry["id"]: entry for entry in report["catalog"]}
-        lines += [NOT_CHECKED, "", "\n\n---\n\n".join(gap(text, files, by_id, gaps) for text in gaps), ""]
+        lines += [NOT_CHECKED, "", "\n\n---\n\n".join(gap(text, files) for text in gaps), ""]
     else:
         lines += ["stay-safe checked every Claude Code setting it supports in the files it read.", ""]
     lines += [f"## {HARNESS} setup", ""]
