@@ -83,7 +83,6 @@ MCP_GAP = ("hooks contains MCP tool hooks, which call a tool on an MCP server wi
 UNKNOWN_EVENT = ("hooks contains an event Claude Code doesn't document; its name was withheld and its hooks were not "
                  "evaluated.")
 RULE = re.compile(r"([^\s()]+)(?:\((.*)\))?", re.DOTALL)
-RULE_GAP = re.compile(r"([^:]+): Rule ([0-9]+) in (permissions\.(?:allow|ask|deny)) (.+)")
 UNREADABLE = "Settings file is missing, unreadable, a symlink, or not a JSON object; raw errors were withheld."
 
 
@@ -91,6 +90,8 @@ AUTO_MODE_GAP = ("permissions.defaultMode is auto. Claude Code ignores auto in p
                  "Where auto applies, the classifier's decisions are not assessed.")
 AUTO_APPROVAL_UNSET = ("sandbox.autoAllowBashIfSandboxed is unset. Its default changed from true to false in "
                       "v2.1.324. Check your Claude Code version to determine how sandboxed Bash approvals work.")
+
+RULE_GAP = re.compile(r"([^:]+): Rule ([0-9]+) in (permissions\.(?:allow|ask|deny)) (.+)")
 
 
 def gap_order(message):
