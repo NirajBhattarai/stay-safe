@@ -40,7 +40,10 @@ root=$(git rev-parse --show-toplevel 2>/dev/null) && cd "$root" ||
   stop_scan "Reconnect the intended repository and open its checkout."
 python3 -I -B -c 'import sys; sys.exit(sys.version_info < (3, 11))' ||
   stop_scan "Select an environment with Python 3.11 or newer."
-scanner=$(mktemp -d "${TMPDIR:-/tmp}/stay-safe.XXXXXXXX") ||
+scratch=$(cd -P "${TMPDIR:-/tmp}" && pwd -P) ||
+  stop_scan "Choose writable temporary storage outside the checkout."
+case "$scratch/" in "$root/"*) stop_scan "Choose temporary storage outside the checkout." ;; esac
+scanner=$(mktemp -d "$scratch/stay-safe.XXXXXXXX") ||
   stop_scan "Use an environment with writable temporary storage."
 revision=9f3f95533772888ec41e95aab16c415af15c694a
 git -C "$scanner" init -q &&

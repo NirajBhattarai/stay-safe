@@ -91,6 +91,12 @@ class ReadmeTests(unittest.TestCase):
             self.assertEqual((missing.returncode, missing.stdout), (1, ""))
             self.assertIn("No scan ran. Reconnect", missing.stderr)
             subprocess.run(["git", "init", "-q"], cwd=project, env=env, check=True)
+            env["TMPDIR"] = str(project)
+            inside = scan()
+            self.assertEqual((inside.returncode, inside.stdout), (1, ""))
+            self.assertIn("outside the checkout", inside.stderr)
+            self.assertEqual(sorted(path.name for path in project.iterdir()), [".git"])
+            env["TMPDIR"] = tmp
             blocked = scan()
             self.assertEqual((blocked.returncode, blocked.stdout), (1, ""))
             self.assertIn("No scan ran. The pinned scanner is unavailable", blocked.stderr)

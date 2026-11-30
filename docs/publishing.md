@@ -9,8 +9,9 @@ A release is one pull request and one tag. The `Release` workflow does the rest.
    `pyproject.toml` and in every install command in the README and `docs/usage.md`.
    PyPI shows the README from the uploaded package, and it cannot be changed after
    upload, so these change before the build.
-   For the first release containing the Claude Code Cloud scanner, replace the preview revision in the cloud quickstart with the new release tag and run the hosted acceptance cases in #300. Add the tag to the version-pin checks for subsequent releases.
-
+   For the first release with the [cloud quickstart](usage.md#claude-code-cloud), replace its preview revision
+   with the release tag, include that tag in the version-pin checks, and verify the published prompt against
+   [the hosted acceptance cases](https://github.com/chalkbadger/stay-safe/issues/300).
 3. Write `release-notes/vX.Y.Z.md`. Write `RELEASE_COMMIT` wherever the notes name
    or link the source commit; the workflow replaces it with the tagged commit.
 4. Open a pull request with those changes and merge it. `tests/test_version_pins.py`
