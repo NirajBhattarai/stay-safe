@@ -91,6 +91,16 @@ AUTO_MODE_GAP = ("permissions.defaultMode is auto. Claude Code ignores auto in p
 AUTO_APPROVAL_UNSET = ("sandbox.autoAllowBashIfSandboxed is unset. Its default changed from true to false in "
                       "v2.1.324. Check your Claude Code version to determine how sandboxed Bash approvals work.")
 
+RULE_GAP = re.compile(r"([^:]+): Rule ([0-9]+) in (permissions\.(?:allow|ask|deny)) (.+)")
+
+
+def gap_order(message):
+    match = RULE_GAP.fullmatch(message)
+    if match:
+        source, number, field, _ = match.groups()
+        return f"{source}: Rule {field}", int(number)
+    return message, 0
+
 
 class SettingsReader(Reader):
     scope = None
@@ -111,7 +121,7 @@ class SettingsReader(Reader):
                 names.append("other fields whose names were withheld")
             listed = ", ".join(names[:-1]) + (" and " if len(names) > 1 else "") + names[-1]
             self.gap(f"Settings outside reader coverage were not evaluated: {listed}.")
-        return self.entries, sorted(self.gaps)
+        return self.entries, sorted(self.gaps, key=gap_order)
 
     def permissions(self, value):
         table = self.table(value, "permissions")
@@ -157,9 +167,18 @@ class SettingsReader(Reader):
             self.allow(number, rule, overrides)
 
     def allow(self, number, rule, overrides):
-        found = RULE.fullmatch(rule) if isinstance(rule, str) else None
+        if not isinstance(rule, str):
+            self.gap(f"Rule {number} in permissions.allow must be written as text.")
+            return
+        if not rule.strip():
+            self.gap(f"Rule {number} in permissions.allow cannot be blank.")
+            return
+        found = RULE.fullmatch(rule)
+        if found is None:
+            self.gap(f"Rule {number} in permissions.allow must use Tool or Tool(specifier).")
+            return
         keys = ["permissions", "allow", str(number)]
-        if found and found[1] == "Bash":
+        if found[1] == "Bash":
             spec = (found[2] or "").strip()
             if spec in ("", "*"):
                 self.add(keys, "allow rule", ["tool: Bash", "broad: every command", *overrides], {"saved_approval": True})
@@ -169,7 +188,7 @@ class SettingsReader(Reader):
             if first in PROGRAMS:
                 observations.append(f"program: {first}")
             self.add(keys, "allow rule", [*observations, *overrides], {"saved_approval": True})
-        elif found and found[1] == "WebFetch":
+        elif found[1] == "WebFetch":
             spec = found[2]
             if spec is None:
                 scope = "every address"

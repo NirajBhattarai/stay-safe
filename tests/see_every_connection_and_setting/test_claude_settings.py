@@ -1,6 +1,6 @@
 import json
 
-from tests.support import ConfigCase, agent_home, run_home
+from tests.support import INCOMPLETE, ConfigCase, agent_home, run_home
 
 
 def read_file(*args, **kwargs):
@@ -126,6 +126,68 @@ class ClaudeSettingsTests(ConfigCase):
                 self.assertEqual(len(gaps), 1)
                 self.assertIn(f"{group}.{key}", gaps[0])
                 self.assertNotIn(f"{group}.{key}", self.catalog(entries))
+
+    def test_allow_list_reports_non_text_positions_and_keeps_valid_rules(self):
+        home = agent_home(self.root)
+        malformed = "Rule {} in permissions.allow must be written as text."
+        repair = "replace each listed rule with a string in the form"
+        unsupported = "permissions.allow contains rules for tools outside reader coverage; they were not evaluated."
+        for rules, position, diagnosis, markdown in (
+            (["Bash(git status)", 7], 1, malformed.format(2), repair),
+            (["Bash(git status)", None], 1, malformed.format(2), repair),
+            ([{"command": "private-rule-marker"}, "Bash(git status)"], 2, malformed.format(1), repair),
+            (["Bash(git status)", "Read(example.txt)"], 1, unsupported, "Rules for tools other than"),
+            (["Bash(git status)", "mcp__plugin_my-plugin_database-tools__*"],
+             1, unsupported, "Rules for tools other than"),
+        ):
+            with self.subTest(rules=rules):
+                path = self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": rules}}))
+                args = ("--agent", "claude", "--config", str(path), "--format")
+                data = run_home(home, *args, "json")
+                rendered = run_home(home, *args, "markdown")
+                for run in (data, rendered):
+                    self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                    self.assertNotIn("private-rule-marker", run.stdout)
+                report = json.loads(data.stdout)
+                self.assertEqual(report["inspection_gaps"], ["settings-1: " + diagnosis])
+                self.assertEqual([(risk["rule"], risk["entry"]) for risk in report["risks"]],
+                                 [("saved_approval", f"settings-1:permissions.allow.{position}")])
+                self.assertIn(markdown, rendered.stdout)
+                self.assertIn("an allow rule for matching Bash commands", rendered.stdout)
+                if diagnosis != unsupported:
+                    self.assertNotIn("Rules for tools other than", rendered.stdout)
+
+    def test_malformed_allow_rules_have_ordered_positions_and_one_repair_per_file(self):
+        home = agent_home(self.root)
+        rules = [None, 7, "Bash", "Read(example.txt)", "mcp__github__get_*",
+                 "mcp__plugin_my-plugin_database-tools__*", "WebFetch", "Read", "Bash", {}, "  ", "Bash(private-marker"]
+        first = self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": rules}}), "first.json")
+        second = self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": [False]}}), "second.json")
+        args = ("--agent", "claude", "--config", str(first), "--config", str(second), "--format")
+        data = run_home(home, *args, "json")
+        markdown = run_home(home, *args, "markdown")
+        for run in (data, markdown):
+            self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+            self.assertNotIn("private-marker", run.stdout)
+        report = json.loads(data.stdout)
+        text = "must be written as text."
+        self.assertEqual(report["inspection_gaps"], [
+            f"settings-1: Rule 1 in permissions.allow {text}",
+            f"settings-1: Rule 2 in permissions.allow {text}",
+            f"settings-1: Rule 10 in permissions.allow {text}",
+            "settings-1: Rule 11 in permissions.allow cannot be blank.",
+            "settings-1: Rule 12 in permissions.allow must use Tool or Tool(specifier).",
+            "settings-1: permissions.allow contains rules for tools outside reader coverage; they were not evaluated.",
+            f"settings-2: Rule 1 in permissions.allow {text}",
+        ])
+        self.assertCountEqual([r["entry"] for r in report["risks"]],
+                              ["settings-1:permissions.allow.3", "settings-1:permissions.allow.7",
+                               "settings-1:permissions.allow.9"])
+        ordered = [f"Rules 1, 2 and 10 {text}", "Rule 11 cannot be blank.", "Rule 12 must use Tool or Tool(specifier)."]
+        offsets = [markdown.stdout.index(line) for line in ordered]
+        self.assertEqual(offsets, sorted(offsets))
+        self.assertIn(f"Rule 1 {text}", markdown.stdout)
+        self.assertEqual(markdown.stdout.count("replace each listed rule with a string in the form"), 2)
 
     def test_sandbox_approval_is_version_dependent_only_when_enabled_and_unset(self):
         for value in (None, True, False):
