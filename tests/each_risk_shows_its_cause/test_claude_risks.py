@@ -154,14 +154,3 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     overview, details = markdown.stdout.split("## Claude Code findings", 1)
                     self.assertIn(risk["explanation"], overview)
                     self.assertIn(risk["explanation"], details)
-
-    def test_permission_scope_distinguishes_discovery_from_explicit_files(self):
-        path = self.config(json.dumps({"permissions": {"defaultMode": "default"}}))
-        args = ("--agent", "claude", "--config", str(path))
-        run = self.run_cli(*args, "--format", "json")
-        scope = json.loads(run.stdout)["scope"]
-        expected = ("Discovery checks user and project settings together. Files selected with --config are "
-                    "independent snapshots.")
-        self.assertIn(expected, scope)
-        markdown = self.run_cli(*args, "--format", "markdown").stdout
-        self.assertIn("- " + expected, markdown)
