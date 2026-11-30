@@ -129,7 +129,7 @@ class ClaudeSettingsTests(ConfigCase):
 
     def test_allow_list_reports_non_text_positions_and_keeps_valid_rules(self):
         home = agent_home(self.root)
-        malformed = "Rule {} in permissions.allow must be a permission rule written as text."
+        malformed = "Rule {} in permissions.allow must be written as text."
         repair = "replace each listed rule with a string in the form"
         unsupported = "permissions.allow contains rules for tools outside reader coverage; they were not evaluated."
         for rules, position, diagnosis, markdown in (
@@ -170,7 +170,7 @@ class ClaudeSettingsTests(ConfigCase):
             self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
             self.assertNotIn("private-marker", run.stdout)
         report = json.loads(data.stdout)
-        text = "must be a permission rule written as text."
+        text = "must be written as text."
         self.assertEqual(report["inspection_gaps"], [
             f"settings-1: Rule 1 in permissions.allow {text}",
             f"settings-1: Rule 2 in permissions.allow {text}",

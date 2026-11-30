@@ -156,7 +156,7 @@ class SettingsReader(Reader):
 
     def allow(self, number, rule, overrides):
         if not isinstance(rule, str):
-            self.gap(f"Rule {number} in permissions.allow must be a permission rule written as text.")
+            self.gap(f"Rule {number} in permissions.allow must be written as text.")
             return
         if not rule.strip():
             self.gap(f"Rule {number} in permissions.allow cannot be blank.")
