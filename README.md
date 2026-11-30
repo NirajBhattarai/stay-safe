@@ -8,13 +8,13 @@ stay-safe reads your settings and explains what you can change if your agent has
 
 ## Run it yourself
 
-Open a terminal in the project where you use your agent. If you have [uv](https://docs.astral.sh/uv/), run:
+On Unix, open a terminal in the project where you use your agent. If you have [uv](https://docs.astral.sh/uv/), run:
 
 ```sh
 uvx --python 3.11 stay-safe@0.3.1
 ```
 
-On Unix, you can also run the [Git or ZIP download with Python 3.11 or newer](docs/usage.md#other-ways-to-run). No coding agent is required. Leave the terminal in your project so stay-safe can find its `.claude/settings.json`.
+You can also use [Git or a ZIP download with Python 3.11 or newer](docs/usage.md#other-ways-to-run). No coding agent is required. Leave the terminal in your project so stay-safe can find its `.claude/settings.json`.
 
 | What to scan | Add to the command |
 | --- | --- |
@@ -27,7 +27,7 @@ You get a separate report for each agent selected. Exit status `2` with a report
 
 ## Ask Codex or Claude Code
 
-Open the project you want to check in either agent and paste this prompt:
+Open the project you want to check in either agent and paste this prompt. To select an agent explicitly, add its flag from the table to the scan command in the prompt.
 
 ```text
 Run stay-safe from the project where we are working. First identify where your

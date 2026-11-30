@@ -4,33 +4,15 @@ Start in the project where you use your agent. The [README](../README.md#run-it-
 
 ## Choose what to scan
 
-With no file or agent selected, stay-safe checks each agent whose settings folder it
-finds. A Claude-only home gets a Claude Code report. If neither agent home nor a Claude project file is found, you
-get the usual Codex default assessment. A nonempty, decodable `CODEX_HOME` or a nonempty
-`CLAUDE_CONFIG_DIR` selects that folder even when it cannot be inspected. That report names the gap and
-the command exits 2, alongside any findings for the other agent.
+From the project where you use your agent, run the quickstart with no flags to check the agents stay-safe finds. Codex discovery looks in its user folder. Claude Code discovery looks for `settings.json` under `$CLAUDE_CONFIG_DIR` or `~/.claude`, and for `.claude/settings.json` in the current directory. A project settings file alone is enough for a Claude Code report.
 
-With `--format json`, a single report is an object with a `harness` field. For two
-agents the outer object contains a `reports` array, with Codex first and Claude Code
-second.
+Append `--agent codex` or `--agent claude` to choose one agent. Append `--agent codex --agent claude` to request both. A requested agent with an unavailable settings folder gets an inspection gap alongside the other agent’s report. With neither agent detected and no flags, stay-safe assesses Codex defaults. A nonempty, decodable `CODEX_HOME` or a nonempty `CLAUDE_CONFIG_DIR` selects that folder even when it cannot be inspected.
 
-To scan one agent, append `--agent claude` or `--agent codex` to the run command. To request both explicitly, append `--agent codex --agent claude`. For a selected Claude file, append `--agent claude --config /path/to/settings.json`.
+To scan a particular Claude file, append `--agent claude --config /path/to/settings.json`. Bare `--config` selects Codex. Each selected file is an independent snapshot. Only Codex accepts `--rules`. Both file options skip `.claude.json` and `.credentials.json` and report a gap.
 
-Claude Code discovery reads `settings.json` under `$CLAUDE_CONFIG_DIR` or
-`~/.claude`, and the project's `.claude/settings.json` in the current folder. Run
-stay-safe from the folder where you start Claude Code to include that project file.
-Command hooks are reported as programs Claude Code starts and HTTP hooks as network
-access, with commands and addresses withheld. A project file is read even without
-`~/.claude`. When the project also has `.claude/settings.local.json`, discovery
-names it as unchecked and exits 2. A project with only that file also gets a
-Claude Code report. To inspect another settings file, pass `--agent claude --config FILE`.
-Each selected file is a separate snapshot. Account data, managed settings and
-plugin contents are outside discovery. The [Claude Code meanings table](../harnesses/claude-code.md)
-lists the supported settings and their sources.
+Claude Code command hooks appear as programs and HTTP hooks as network access. Commands and addresses are withheld. Account data, managed settings and plugin contents are outside discovery. The 0.3.1 release skips `.claude/settings.local.json`. Starting with the [project-local discovery change](https://github.com/chalkbadger/stay-safe/commit/a807b2b60223c22d1aae6852f32663b1d0c830bb), a project containing that file gets a Claude Code report naming it as unchecked and exit status 2. See the [Claude Code meanings table](../harnesses/claude-code.md) for supported settings and sources.
 
-Without `--agent`, `--config` and `--rules` select Codex. Select one agent when
-passing `--config`. Only Codex accepts `--rules`. Both options skip files named
-`.claude.json` or `.credentials.json` and report an inspection gap.
+With `--format json`, a single report is an object with a `harness` field. For two agents the outer object contains a `reports` array, with Codex first and Claude Code second.
 
 ## Python setup
 
