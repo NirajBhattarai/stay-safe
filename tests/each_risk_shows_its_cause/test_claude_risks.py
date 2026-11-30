@@ -88,7 +88,8 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
         project = self.root / "project"
         shared = project / ".claude/settings.json"
         shared.parent.mkdir(parents=True)
-        for key, rule in (("deny", "Bash(git status)"), ("ask", "WebFetch")):
+        for key, rule, effect in (("deny", "Bash(git status)", "block this action"),
+                                  ("ask", "WebFetch", "require approval")):
             for peer, scope, source in ((user, "user", "settings-1"), (shared, "project", "settings-2")):
                 with self.subTest(key=key, peer=scope):
                     for path in (user, shared):
@@ -104,7 +105,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     risk, = report["risks"]
                     lead = risk["explanation"]
                     self.assertIn(f"{scope} settings ({source})", lead)
-                    self.assertIn(f"{key} rules", lead)
+                    self.assertIn(f"{key} rules that could {effect}", lead)
                     self.assertIn("matches were not checked", lead)
                     run = run_home(home, *args, cwd=project)
                     self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
