@@ -68,6 +68,7 @@ NOTE = ("*Before you change anything:* Claude Code combines settings from severa
         "flag or managed settings can override yours. Change the file named in each finding, then run stay-safe again.")
 NOT_CHECKED = ("stay-safe reads only Claude Code settings whose meaning it has checked against Claude Code's docs, and "
                "it skips anything it can't read or check rather than guess. Each item says what to do.")
+PROJECT_FOLDER_GAP = "The project's .claude folder could not be checked; its settings were not inspected."
 GAPS = {
     "permissions.defaultMode is absent; Claude Code's built-in mode depends on how it starts and its version, so it "
     "was not inferred.": (
@@ -165,7 +166,7 @@ GAPS = {
         "**Not checked: MCP tool hooks.** They call a tool on an MCP server without asking you, and stay-safe doesn't "
         "read MCP servers yet.",
         "Check which server and tool each `mcp_tool` hook calls, and remove the hook if you don't trust them."),
-    "The project's .claude folder could not be checked; its settings were not inspected.": (
+    PROJECT_FOLDER_GAP: (
         "**Not checked: the project's `.claude` folder.** stay-safe couldn't check it, so a project settings file "
         "may not have been inspected.",
         "Check that `.claude/settings.json` is readable, or pass it with `--config`."),
@@ -183,6 +184,7 @@ WORDS = {"default": "`default` (asks before most actions)", "manual": "`manual` 
 
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, discovered_files=None):
     entries, gaps, sources_read = [], list(gaps), []
+    project_unread = PROJECT_FOLDER_GAP in gaps
     scopes = list(scopes) + [None] * (len(paths) - len(scopes))
     hashes = fingerprints()
     provenance = identify(hashes=hashes)
@@ -190,8 +192,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     for index, path in enumerate(paths, 1):
         source = f"settings-{index}"
         selected = (repo_files or {}).get(path)
+        scope = scopes[index - 1]
         found, missing = read_file(path, source, discovered=discovered, sources_read=sources_read,
-                                   scope=scopes[index - 1], location=selected)
+                                   scope=scope, location=selected)
+        if scope == "project" and source not in sources_read and not found:
+            project_unread = True
         if selected and selected.lines:
             repo_locations[source] = (selected.uri, selected.lines)
         entries.extend(found)
@@ -208,13 +213,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     for index, item in enumerate(gaps):
         source, _, message = item.partition(": ")
         if message == AUTO_MODE_GAP:
-            gaps[index] += sandbox_mode_change(source, by_id, gaps, discovered_files)
+            gaps[index] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
         risk["explanation"] = hook_headline(risk["rule"], entry["facts"]) if entry["kind"] == "hook" else headline(risk, entry["facts"])
         if risk["rule"] == "commands_without_prompts":
-            risk["explanation"] += sandbox_mode_change(entry["source"], by_id, gaps, discovered_files)
+            risk["explanation"] += sandbox_mode_change(entry["source"], by_id, gaps, discovered_files, project_unread)
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
     from .report import INCIDENT_STATUS, incident_links
@@ -342,14 +347,18 @@ def sandbox_setting(name, sources, entries, gaps):
     return "unset", None
 
 
-def sandbox_mode_change(source, entries, gaps, discovered_files=None):
+def sandbox_mode_change(source, entries, gaps, discovered_files, project_unread):
+    override_check = (" Check .claude/settings.local.json, --settings and managed settings for overrides."
+                      if discovered_files else " Check where this snapshot applies in settings precedence.")
+    if project_unread:
+        return (" Check .claude/settings.json first. stay-safe could not check whether it overrides the user file's "
+                "sandbox settings. Review the project file before deciding where to change "
+                f"sandbox.autoAllowBashIfSandboxed.{override_check}")
     sources = discovered_files or (source,)
     enabled, _ = sandbox_setting("enabled", sources, entries, gaps)
     if enabled != "true":
         return ""
     auto, origin = sandbox_setting("autoAllowBashIfSandboxed", sources, entries, gaps)
-    override_check = (" Check .claude/settings.local.json, --settings and managed settings for overrides."
-                      if discovered_files else " Check where this snapshot applies in settings precedence.")
     if auto == "unset":
         subject = "The settings checked omit" if len(sources) > 1 else "This file omits"
         return (f" {subject} sandbox.autoAllowBashIfSandboxed. If the settings checked apply, switching to default "

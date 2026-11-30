@@ -266,6 +266,65 @@ class ClaudeAdviceTests(ConfigCase):
                     self.assertIn("eligible sandboxed Bash commands can still run without a prompt", output)
                     self.assertNotIn("in .claude/settings.json", output)
 
+    def test_an_uninspected_shared_file_changes_where_to_check_sandbox_approval_first(self):
+        home = agent_home(self.root, claude="{}")
+        user = home / ".claude/settings.json"
+        project = self.root / "project"
+        shared = project / ".claude/settings.json"
+        shared.parent.mkdir(parents=True)
+        flag = "autoAllowBashIfSandboxed"
+
+        def advice(mode, *selection):
+            args = ("--agent", "claude", *selection)
+            run = run_home(home, *args, "--format", "json", cwd=project)
+            data = json.loads(run.stdout)
+            if mode == "auto":
+                note = next(gap for gap in data["inspection_gaps"] if "permissions.defaultMode is auto" in gap)
+                heading = "Claude Code not checked"
+            else:
+                note = data["risks"][0]["explanation"]
+                heading = "Claude Code findings"
+            markdown = run_home(home, *args, cwd=project)
+            self.assertEqual(markdown.returncode, run.returncode, markdown.stderr)
+            return run.returncode, note, section(markdown.stdout, heading)
+
+        for mode, extra, content in (("bypassPermissions", {flag: True}, "{"),
+                                     ("auto", {flag: True}, "{"),
+                                     ("bypassPermissions", {flag: False}, "{"),
+                                     ("auto", {}, "{}" + " " * (1024 * 1024)),
+                                     ("bypassPermissions", {flag: "invalid"}, "{}" + " " * (1024 * 1024))):
+            with self.subTest(mode=mode, extra=extra):
+                user.write_text(json.dumps({"permissions": {"defaultMode": mode}, "sandbox": {"enabled": True, **extra}}))
+                shared.write_text(content)
+                status, note, markdown = advice(mode)
+                self.assertEqual(status, 2)
+                for output in (note, markdown):
+                    self.assertIn("Check .claude/settings.json first", output)
+                    self.assertIn("whether it overrides the user file", output)
+                    self.assertIn("before deciding where to change sandbox.autoAllowBashIfSandboxed", output)
+                    self.assertNotIn("set that sandbox option in ~/.claude/settings.json", output)
+
+        user.write_text(json.dumps({"permissions": {"defaultMode": "bypassPermissions"},
+                                    "sandbox": {"enabled": True, flag: True}}))
+        status, note, markdown = advice("bypassPermissions", "--config", str(user), "--config", str(shared))
+        self.assertEqual(status, 2)
+        for output in (note, markdown):
+            self.assertIn("set that sandbox option to false", output)
+            self.assertNotIn("Check .claude/settings.json first", output)
+
+        shared.unlink()
+        status, note, markdown = advice("bypassPermissions")
+        self.assertEqual(status, 0)
+        for output in (note, markdown):
+            self.assertIn("set that sandbox option in ~/.claude/settings.json to false", output)
+        shared.parent.rmdir()
+        shared.parent.symlink_to(".claude", target_is_directory=True)
+        status, note, markdown = advice("bypassPermissions")
+        self.assertEqual(status, 2)
+        for output in (note, markdown):
+            self.assertIn("Check .claude/settings.json first", output)
+            self.assertNotIn("set that sandbox option in ~/.claude/settings.json", output)
+
     def test_program_settings_say_how_to_remove_them_and_where_to_look(self):
         home = agent_home(self.root, claude='{"permissions": {"defaultMode": "default"}, "hooks": {"PostToolUse": '
                                             '[{"matcher": "Edit", "hooks": [{"type": "command", "command": "seed-fmt"}]}]}}')

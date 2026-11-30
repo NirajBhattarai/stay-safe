@@ -170,7 +170,7 @@ def claude_home(chosen):
 
 def claude_project(home):
     folder = Path(".claude")
-    unchecked = "The project's .claude folder could not be checked; its settings were not inspected."
+    unchecked = claude_report.PROJECT_FOLDER_GAP
     try:
         names = os.listdir(folder)
     except (FileNotFoundError, NotADirectoryError):
