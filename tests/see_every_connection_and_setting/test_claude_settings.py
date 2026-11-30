@@ -133,6 +133,7 @@ class ClaudeSettingsTests(ConfigCase):
         unsupported = "permissions.allow contains rules for tools outside reader coverage; they were not evaluated."
         for rules, position, diagnosis, markdown in (
             (["Bash(git status)", 7], 1, malformed.format(2), malformed.format(2)),
+            (["Bash(git status)", None], 1, malformed.format(2), malformed.format(2)),
             ([{"command": "private-rule-marker"}, "Bash(git status)"], 2, malformed.format(1), malformed.format(1)),
             (["Bash(git status)", "Read(example.txt)"], 1, unsupported, "Rules for tools other than"),
         ):
