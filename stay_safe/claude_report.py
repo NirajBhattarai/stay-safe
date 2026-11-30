@@ -181,7 +181,7 @@ WORDS = {"default": "`default` (asks before most actions)", "manual": "`manual` 
          "addresses withheld": "some addresses (left out)"}
 
 
-def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None):
+def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, discovered_files=None):
     entries, gaps, sources_read = [], list(gaps), []
     scopes = list(scopes) + [None] * (len(paths) - len(scopes))
     hashes = fingerprints()
@@ -200,12 +200,17 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None):
     risks = evaluate(entries)
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
+    if discovered_files:
+        enabled, source = sandbox_setting("enabled", discovered_files, by_id, gaps)
+        auto, _ = sandbox_setting("autoAllowBashIfSandboxed", discovered_files, by_id, gaps)
+        unresolved = f"{source}: {AUTO_APPROVAL_UNSET}" if enabled == "true" and auto == "unset" else None
+        gaps = [gap for gap in gaps if not gap.endswith(": " + AUTO_APPROVAL_UNSET) or gap == unresolved]
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
         risk["explanation"] = hook_headline(risk["rule"], entry["facts"]) if entry["kind"] == "hook" else headline(risk, entry["facts"])
         if risk["rule"] == "commands_without_prompts":
-            risk["explanation"] += sandbox_mode_change(entry["source"], by_id, gaps)
+            risk["explanation"] += sandbox_mode_change(entry["source"], by_id, gaps, discovered_files)
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
     from .report import INCIDENT_STATUS, incident_links
@@ -321,22 +326,37 @@ def headline(risk, facts):
     return lead
 
 
-def sandbox_mode_change(source, entries, gaps):
-    enabled = entries.get(f"{source}:sandbox.enabled")
-    if not enabled or enabled["observations"] != ["true"]:
+def sandbox_setting(name, sources, entries, gaps):
+    field = f"sandbox.{name}"
+    for source in reversed(sources):
+        entry = entries.get(f"{source}:{field}")
+        if entry:
+            return entry["observations"][0], source
+        if (f"{source}: {field} has an invalid boolean; its behavior is unknown." in gaps
+                or f"{source}: sandbox must be a table." in gaps):
+            return "invalid", source
+    return "unset", None
+
+
+def sandbox_mode_change(source, entries, gaps, discovered_files=None):
+    sources = discovered_files or (source,)
+    enabled, _ = sandbox_setting("enabled", sources, entries, gaps)
+    if enabled != "true":
         return ""
-    auto = entries.get(f"{source}:sandbox.autoAllowBashIfSandboxed")
-    if auto is None:
-        if f"{source}: {AUTO_APPROVAL_UNSET}" in gaps:
-            return (" This file omits sandbox.autoAllowBashIfSandboxed. After switching to default, eligible "
-                    "sandboxed Bash commands can still run without a prompt before v2.1.324. From v2.1.324, "
-                    "the default uses regular permission checks.")
-        return (" This file has an invalid sandbox.autoAllowBashIfSandboxed value. Check this setting before "
-                "relying on the mode change for Bash approval.")
-    if auto["observations"] == ["true"]:
+    auto, origin = sandbox_setting("autoAllowBashIfSandboxed", sources, entries, gaps)
+    if auto == "unset":
+        subject = "The settings checked omit" if len(sources) > 1 else "This file omits"
+        return (f" {subject} sandbox.autoAllowBashIfSandboxed. After switching to default, eligible "
+                "sandboxed Bash commands can still run without a prompt before v2.1.324. From v2.1.324, "
+                "the default uses regular permission checks.")
+    location = f" in {discovered_files[origin]}" if discovered_files else ""
+    if auto == "invalid":
+        return (f" Check the invalid sandbox.autoAllowBashIfSandboxed value{location} before relying on "
+                "the mode change for Bash approval.")
+    if auto == "true":
         return (" Changing the mode to default leaves sandbox.autoAllowBashIfSandboxed set to true, so eligible "
-                "sandboxed Bash commands can still run without a prompt. Set that sandbox option to false to use "
-                "regular permission checks.")
+                f"sandboxed Bash commands can still run without a prompt. Set that sandbox option{location} to false "
+                "to use regular permission checks.")
     return ""
 
 

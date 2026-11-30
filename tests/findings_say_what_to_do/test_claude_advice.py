@@ -138,7 +138,7 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertEqual((run.returncode, run.stderr, data["inspection_gaps"]), (0, "", []))
         risk, = data["risks"]
         self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
-        for phrase in ("sandbox.autoAllowBashIfSandboxed", ".claude/settings.json", "without a prompt",
+        for phrase in ("sandbox.autoAllowBashIfSandboxed", "in .claude/settings.json", "without a prompt",
                        "regular permission checks"):
             self.assertIn(phrase, risk["explanation"])
         markdown = run_home(home, "--agent", "claude", cwd=project)
@@ -156,10 +156,25 @@ class ClaudeAdviceTests(ConfigCase):
                                if e["id"] == "settings-2:sandbox.autoAllowBashIfSandboxed")
             self.assertEqual(observation, [str(auto).lower()])
 
+        for lower, upper, origin in (({"enabled": True}, {"autoAllowBashIfSandboxed": True}, ".claude/settings.json"),
+                                     ({"autoAllowBashIfSandboxed": True}, {"enabled": True}, "~/.claude/settings.json")):
+            user.write_text(json.dumps({**mode, "sandbox": lower}))
+            settings.write_text(json.dumps({"sandbox": upper}))
+            data, run = report()
+            self.assertEqual((run.returncode, data["inspection_gaps"]), (0, []))
+            self.assertIn(f"in {origin}", data["risks"][0]["explanation"])
+
         user.write_text(json.dumps({**mode, "sandbox": sandbox}))
         for override in ({"enabled": False}, {"autoAllowBashIfSandboxed": False}):
             settings.write_text(json.dumps({"sandbox": override}))
             data, _ = report()
+            self.assertNotIn("without a prompt", data["risks"][0]["explanation"])
+
+        for field in ("enabled", "autoAllowBashIfSandboxed"):
+            settings.write_text(json.dumps({"sandbox": {field: "invalid"}}))
+            data, run = report()
+            self.assertEqual(run.returncode, 2)
+            self.assertTrue(any(f"sandbox.{field}" in gap for gap in data["inspection_gaps"]))
             self.assertNotIn("without a prompt", data["risks"][0]["explanation"])
 
     def test_auto_mode_advice_identifies_bash_auto_approval_that_survives_the_edit(self):

@@ -208,7 +208,7 @@ def claude_run(home, label, status, project, required):
         files[f"settings-{len(paths)}"] = ".claude/settings.json"
     if project_gap:
         gaps.append(project_gap)
-    return claude_report.inspect(paths, discovered=True, scopes=scopes, gaps=gaps), files
+    return claude_report.inspect(paths, discovered=True, scopes=scopes, gaps=gaps, discovered_files=files), files
 
 
 def discover_runs(args, agents):
