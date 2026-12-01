@@ -67,6 +67,57 @@ class ReadmeTests(unittest.TestCase):
                     self.assertIn("hook 1 of matcher group 1 under `hooks.SessionStart`", run.stdout)
                     self.assertEqual(run.returncode, 0, run.stderr)
 
+    def test_cloud_quickstart_distinguishes_stopped_setup_from_scanner_status(self):
+        usage = (ROOT / "docs/usage.md").read_text()
+        section = usage.split("## Claude Code Cloud\n", 1)[1].split("\n## ", 1)[0]
+        request = section.split("```text\n", 1)[1].split("```", 1)[0]
+        links = [line for line in request.splitlines() if COMMIT_LINK.match(line)]
+        self.assertEqual(len(links), 1, "The message should link to the pinned instructions")
+        prompt = (ROOT / COMMIT_LINK.sub("", links[0], count=1)).read_text()
+        command = prompt[prompt.index("stop_scan()"):prompt.index("\n\nShow the scanner")]
+        head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        command, count = re.subn(r"^revision=(?:[0-9a-f]{40}|v[0-9]+\.[0-9]+\.[0-9]+)$", "revision=" + head,
+                                 command, flags=re.M)
+        self.assertEqual(count, 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bins = root / "bin"
+            bins.mkdir()
+            (bins / "python3").symlink_to(sys.executable)
+            env = {"HOME": tmp, "TMPDIR": tmp, "PATH": str(bins) + os.pathsep + os.environ["PATH"],
+                   "GIT_CONFIG_NOSYSTEM": "1", "GIT_ALLOW_PROTOCOL": "file", "CLAUDE_CODE_REMOTE": "true"}
+            project = root / "connected repo"
+            project.mkdir()
+            def scan():
+                return subprocess.run(["sh", "-c", command], cwd=project, env=env, timeout=30,
+                                      text=True, capture_output=True)
+            missing = scan()
+            self.assertEqual((missing.returncode, missing.stdout), (1, ""))
+            self.assertIn("No scan ran. Reconnect", missing.stderr)
+            subprocess.run(["git", "init", "-q"], cwd=project, env=env, check=True)
+            env["TMPDIR"] = str(project)
+            inside = scan()
+            self.assertEqual((inside.returncode, inside.stdout), (1, ""))
+            self.assertIn("outside the checkout", inside.stderr)
+            self.assertEqual(sorted(path.name for path in project.iterdir()), [".git"])
+            env["TMPDIR"] = tmp
+            blocked = scan()
+            self.assertEqual((blocked.returncode, blocked.stdout), (1, ""))
+            self.assertIn("No scan ran. The pinned scanner is unavailable", blocked.stderr)
+            subprocess.run(["git", "config", "--global", f"url.{ROOT.as_uri()}.insteadOf",
+                            "https://github.com/chalkbadger/stay-safe.git"], env=env, check=True)
+            (project / ".claude").mkdir()
+            settings = project / ".claude/settings.json"
+            settings.write_text('{"permissions":{"allow":["WebFetch"]}}')
+            good = scan()
+            self.assertEqual(good.returncode, 0, good.stderr)
+            self.assertIn("WebFetch allow rule", good.stdout)
+            settings.write_text('{"permissions":{"allow":23}}')
+            gap = scan()
+            self.assertEqual(gap.returncode, 2, gap.stderr)
+            self.assertIn("It isn't a list", gap.stdout)
+            self.assertIn("Inspection incomplete (exit 2)", gap.stderr)
+
     def test_readme_excerpt_and_full_example_match_the_printed_finding(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("(tests/runs_without_a_coding_agent/sample.toml)", readme)

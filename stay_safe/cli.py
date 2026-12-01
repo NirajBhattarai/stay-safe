@@ -217,6 +217,12 @@ def claude_run(home, label, status, project, required):
 def discover_runs(args, agents):
     if agents == ["codex"]:
         return [codex_run(args)]
+    if os.environ.get("CLAUDE_CODE_REMOTE") == "true":
+        path = Path(".claude/settings.json")
+        files = {"settings-1": str(path)}
+        runs = [codex_run(args)] if "codex" in agents or args.workspace is not None else []
+        report = claude_report.inspect([path], discovered=True, scopes=["project"], discovered_files=files, cloud=True)
+        return [*runs, (report, files)]
     home, label, status = claude_home(chosen=bool(agents))
     project = claude_project(home if status == "directory" else None)
     configured = bool(os.environ.get("CLAUDE_CONFIG_DIR"))

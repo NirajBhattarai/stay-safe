@@ -117,8 +117,12 @@ def gap_order(message):
     return message, 0
 
 
+CLOUD_MODES = {"acceptEdits", "plan", "default", "auto"}
+
+
 class SettingsReader(Reader):
     scope = None
+    cloud = False
 
     def read(self, data):
         self.permissions(data.get("permissions", {}))
@@ -150,8 +154,11 @@ class SettingsReader(Reader):
         elif not isinstance(mode, str) or mode not in MODES:
             self.gap("permissions.defaultMode is unsupported or invalid; its value was withheld.")
         else:
-            self.add(["permissions", "defaultMode"], "setting", [mode],
-                     {"commands_without_prompts": mode == "bypassPermissions"})
+            observations = [mode]
+            if self.cloud and mode not in CLOUD_MODES:
+                observations.append("This file cannot select this mode in a hosted cloud session.")
+            self.add(["permissions", "defaultMode"], "setting", observations,
+                     {"commands_without_prompts": mode == "bypassPermissions" and not self.cloud})
             if mode == "auto":
                 self.gap(AUTO_MODE_GAP)
         self.competing_kinds = []
@@ -508,11 +515,19 @@ def resolve(entries, discovered):
 
 
 @exclude_account_files
-def read_file(path, source, *, discovered=False, sources_read=None, scope=None, location=None, competing_rules=None):
+def read_file(path, source, *, discovered=False, sources_read=None, scope=None, location=None, competing_rules=None, cloud=False):
     reader = SettingsReader(source)
     reader.scope = scope
+    reader.cloud = cloud
     try:
-        fd = open_input(path)
+        if cloud:
+            directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            try:
+                fd = open_input(path.name, dir_fd=directory)
+            finally:
+                os.close(directory)
+        else:
+            fd = open_input(path)
         with os.fdopen(fd, "rb") as stream:
             info = os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode):
@@ -525,7 +540,7 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
         if not isinstance(data, dict):
             raise ValueError("not an object")
     except FileNotFoundError:
-        if not discovered:
+        if cloud or not discovered:
             reader.gap(UNREADABLE)
             return [], sorted(reader.gaps)
         reader.add(["settings"], "settings file", ["absent"])

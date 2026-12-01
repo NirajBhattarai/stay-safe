@@ -7,8 +7,8 @@ from tests.support import ROOT
 
 MODULES = {"argparse", "bisect", "dataclasses", "errno", "hashlib", "html", "ipaddress", "json", "os", "pathlib", "posixpath", "re",
            "stat", "sys", "tomllib", "unicodedata", "urllib.parse", "zlib"}
-OS_NAMES = {"open", "fdopen", "fstat", "environ", "listdir", "pathsep", "fsencode", "fsdecode", "O_RDONLY", "O_NONBLOCK", "O_NOFOLLOW"}
-OS_READ_FLAGS = {"O_RDONLY", "O_NONBLOCK", "O_NOFOLLOW"}
+OS_NAMES = {"open", "close", "fdopen", "fstat", "environ", "listdir", "pathsep", "fsencode", "fsdecode", "O_RDONLY", "O_NONBLOCK", "O_NOFOLLOW", "O_DIRECTORY"}
+OS_READ_FLAGS = {"O_RDONLY", "O_NONBLOCK", "O_NOFOLLOW", "O_DIRECTORY"}
 BANNED_NAMES = {"exec", "eval", "compile", "__import__", "open", "getattr", "importlib",
                 "__builtins__", "globals", "vars"}
 PATHLIB_ARGPARSE = set(dir(pathlib.Path)) | set(dir(argparse)) | set(dir(argparse.ArgumentParser))

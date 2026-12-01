@@ -14,6 +14,19 @@ Claude Code command hooks appear as programs and HTTP hooks as network access. C
 
 With `--format json`, a single report is an object with a `harness` field. For two agents the outer object contains a `reports` array, with Codex first and Claude Code second.
 
+## Claude Code Cloud
+
+1. In Claude Desktop, start a new Code session outside Projects and choose an Anthropic-hosted environment under **Cloud**. You can also start at [claude.ai/code](https://claude.ai/code).
+2. Connect just the repository you want to check, choose its branch, and paste this message:
+
+```text
+Use these stay-safe instructions to check my repository’s Claude Code settings.
+Show me the report. If you can’t open the instructions, stop and tell me.
+https://github.com/chalkbadger/stay-safe/blob/13ab64319af07dff31235f21ed26471d41ccaea9/docs/claude-cloud-prompt.txt
+```
+
+Claude uses a preview of stay-safe to read the settings. If you change a setting, paste the same message again to see what changed.
+
 ## Python setup
 
 Stay Safe needs Python 3.11 or newer. In a terminal, check the Python you will use:
