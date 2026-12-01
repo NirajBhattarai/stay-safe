@@ -499,7 +499,8 @@ def handler_record(event, group, position, handler, bad, matcher_bad):
     background = kind == "command" and (handler.get("async") is True or handler.get("asyncRewake") is True)
     return {"event": event, "group": group, "position": position, "kind": kind, "background": background,
             "if_state": condition, "exec": "args" in handler,
-            "invalid": (["matcher"] if matcher_bad else []) + list(bad)}
+            "invalid": (["matcher"] if matcher_bad else []) + list(bad),
+            "continue_on_block": handler.get("continueOnBlock") is True}
 
 
 def supported(record):
@@ -516,11 +517,16 @@ def decides(record):
 
 
 def effect(record, disabled):
-    if disabled or not runs(record) or record["background"]:
+    if disabled or not runs(record) or record["background"] or record["invalid"]:
         return None
-    if record["kind"] in FACTS or (record["kind"] in ("prompt", "agent") and record["event"] in MODEL_EFFECTS):
-        return EFFECTS.get(record["event"])
+    kind, event = record["kind"], record["event"]
+    if kind in FACTS or (kind in ("prompt", "agent") and event in MODEL_EFFECTS):
+        return EFFECTS.get(event)
+    if event == "TeammateIdle" and (kind == "agent" or kind == "prompt" and record["continue_on_block"]):
+        return EFFECTS[event]
     return None
+
+
 def field_names(fields):
     names = [f"`{field}`" for field in fields]
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]

@@ -229,7 +229,8 @@ class ClaudeProgramRiskTests(ConfigCase):
         first = "hook 1 of matcher group 1 under `hooks.Stop`"
         second = "hook 1 of matcher group 1 under `hooks.PreToolUse`"
         self.assertIn("*Change it, one hook at a time, using a text editor:*\n\n"
-                      "**The `Stop` hook at matcher group 1, hook 1 runs a command.** To stop it, delete that hook."
+                      "**The `Stop` hook at matcher group 1, hook 1 can keep Claude working when it would otherwise "
+                      "stop.** If you want to stop this check from sending Claude back to work, delete that hook."
                       "\n\n**Where to edit:** `.claude/settings.json`, under `hooks.Stop`, matcher group 1, hook 1.",
                       markdown)
         self.assertIn("**The `PreToolUse` hook at matcher group 1, hook 1 can run before Claude uses a tool.**", markdown)

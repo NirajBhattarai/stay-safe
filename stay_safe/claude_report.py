@@ -329,6 +329,40 @@ CAN_DO = {"PreToolUse": ("can run before Claude uses a tool",
                                 "call.")}
 
 
+EFFECT_ENTRIES = {"Stop": ("can keep Claude working when it would otherwise stop", "sending Claude back to work"),
+                  "SubagentStop": ("can keep a subagent working when it would otherwise stop",
+                                   "sending the subagent back to work"),
+                  "TeammateIdle": ("can tell a teammate to keep working when it would otherwise go idle",
+                                   "sending the teammate back to work"),
+                  "TaskCompleted": ("can keep a task open when it would otherwise be marked complete",
+                                    "keeping tasks open"),
+                  "TaskCreated": ("can cancel a task when it is created", "cancelling tasks")}
+
+
+def effect_text(record, label, short):
+    lead, undo = EFFECT_ENTRIES[record["event"]]
+    return f"**{label} {lead}.** If you want to stop this check from {undo}, delete {short}."
+
+
+def where_to_edit(record, path):
+    return (f"**Where to edit:** {path}, under `hooks.{record['event']}`, matcher group {record['group']}, "
+            f"hook {record['position']}.")
+
+
+def effect_entries(entry, hooks, files):
+    details = hooks.get(entry["id"])
+    if details is None or entry["name"] not in ("hooks.prompt", "hooks.agent"):
+        return []
+    disabled = any(note.startswith("turned off by disableAllHooks") for note in entry["observations"])
+    path = f"`{files[entry['source']]}`" if entry["source"] in files else f"`{entry['source']}`"
+    lines = []
+    for record in details["handlers"]:
+        if effect(record, disabled):
+            label = f"The `{record['event']}` hook at matcher group {record['group']}, hook {record['position']}"
+            lines += [f"  - {effect_text(record, label, 'that hook')}", "", f"    {where_to_edit(record, path)}"]
+    return lines
+
+
 def field_fix(field, event):
     if field != "matcher":
         return FIXES[field]
@@ -341,15 +375,17 @@ def hook_entry(record, label, short, path):
     on = "" if f"`{event}`" in label else f" on `{event}`"
     if record["invalid"]:
         if kind in TESTED_KINDS:
-            effect = f"In our test, Claude Code skipped a {TESTED_NAMES[kind]} with such a value."
+            outcome = f"In our test, Claude Code skipped a {TESTED_NAMES[kind]} with such a value."
         else:
-            effect = "stay-safe can't tell whether Claude Code runs it."
+            outcome = "stay-safe can't tell whether Claude Code runs it."
         fixes = " and ".join(field_fix(field, event) for field in record["invalid"])
-        text = (f"**{label} has an invalid {field_names(record['invalid'])}.** {effect} If you want this hook to run, "
+        text = (f"**{label} has an invalid {field_names(record['invalid'])}.** {outcome} If you want this hook to run, "
                 f"{fixes}. If you want the hook gone, delete {short}.")
     elif decides(record):
         lead, detail = CAN_DO[event]
         text = f"**{label} {lead}.** {detail} To stop this hook from running, delete {short}."
+    elif effect(record, False):
+        text = effect_text(record, label, short)
     elif record["background"]:
         text = (f"**{label} runs in the background{on}.** It can't block, approve or rewrite the call. "
                 f"To stop it, delete {short}.")
@@ -359,8 +395,7 @@ def hook_entry(record, label, short, path):
         text = f"**{label} sends event data to a web address{on}.** To stop it, delete {short}."
     else:
         text = f"**{label} runs a command{on}.** To stop it, delete {short}."
-    return (f"{text}\n\n**Where to edit:** {path}, under `hooks.{event}`, matcher group {record['group']}, "
-            f"hook {record['position']}.")
+    return f"{text}\n\n{where_to_edit(record, path)}"
 
 
 def hook_entries(running, path):
@@ -509,7 +544,7 @@ def sandbox_mode_change(source, entries, gaps, discovered_files, project_unread)
 def hook_advice(rule, details, path):
     running = [record for record in details["handlers"] if runs(record)]
     places = [where(record) for record in running]
-    if len(running) > 1 or any(record["invalid"] or decides(record) for record in running):
+    if len(running) > 1 or any(record["invalid"] or decides(record) or effect(record, False) for record in running):
         change = hook_entries(running, path)
     elif len(places) == 1:
         change = f"*Change it:* in {path}, remove {places[0]} using a text editor."
@@ -735,6 +770,7 @@ def markdown(report, files=None):
     groups = {}
     for entry in report["catalog"]:
         groups.setdefault(entry["source"], []).append(setup_line(entry, files, cloud))
+        groups[entry["source"]] += effect_entries(entry, report.get("_hooks", {}), files)
     for source, entries in groups.items():
         where = f"`{files[source]}` (`{source}`)" if source in files else f"`{source}`, the file you passed with `--config`"
         lines += [f"**Settings file {where}**", *entries, ""]

@@ -1,0 +1,166 @@
+import json
+
+from tests.each_risk_shows_its_cause.test_claude_hook_pairs import FIELDS, PINNED
+from tests.support import ConfigCase, agent_home, run_home
+
+
+class ClaudeHookEffectTests(ConfigCase):
+    def run_hooks(self, name, hooks):
+        root = self.root / name
+        root.mkdir()
+        home = agent_home(root, claude=json.dumps({"permissions": {"defaultMode": "default"}, "hooks": hooks}))
+        run = run_home(home, "--format", "json", cwd=root)
+        return run, json.loads(run.stdout)
+
+    def markdown(self, name, hooks):
+        root = self.root / name
+        root.mkdir()
+        home = agent_home(root, claude=json.dumps({"permissions": {"defaultMode": "default"}, "hooks": hooks}))
+        return run_home(home, cwd=root).stdout
+
+    def hook(self, kind):
+        return {"type": kind, **FIELDS[kind]}
+
+    def notes(self, report):
+        return [note for entry in report["catalog"] if entry["name"].startswith("hooks")
+                for note in entry["observations"]]
+
+    def test_a_stop_command_hook_says_it_can_block_stopping_and_a_notification_one_does_not(self):
+        effect = "can block stopping and keep Claude working"
+        for event, applies in (("Stop", True), ("Notification", False)):
+            with self.subTest(event=event):
+                hook = {"type": "command", "command": "seed-command"}
+                run, report = self.run_hooks(f"effect-{event}", {event: [{"matcher": "seed-matcher", "hooks": [hook]}]})
+                self.assertEqual([risk["rule"] for risk in report["risks"]], ["configured_program"])
+                self.assertEqual(any(effect in note for note in self.notes(report)), applies)
+                self.assertEqual(effect in report["risks"][0]["explanation"], applies)
+                self.assertIn(f"{event}: matcher group 1, hook 1", " ".join(self.notes(report)))
+                self.assertIn("command withheld", self.hook_observations(report))
+                self.assertNotIn("seed", run.stdout)
+
+    def hook_observations(self, report):
+        return " ".join(note for entry in report["catalog"] if entry["name"] == "hooks"
+                        for note in entry["observations"])
+
+    def test_each_decision_belongs_to_its_own_stop_handler(self):
+        effect = "can block stopping and keep Claude working"
+        group = {"matcher": "seed-matcher", "hooks": [
+            {"type": "command", "command": "seed-one"},
+            {"type": "command", "command": "seed-two", "async": True},
+            {"type": "command", "command": "seed-three", "asyncRewake": True},
+            {"type": "command", "command": "seed-four"}]}
+        run, report = self.run_hooks("handlers", {"Stop": [group]})
+        notes = [note for entry in report["catalog"] if entry["name"] == "hooks" for note in entry["observations"]
+                 if note.startswith("Stop:")]
+        self.assertEqual([effect in note for note in notes], [True, False, False, True])
+        explanation = report["risks"][0]["explanation"]
+        self.assertIn(f"The `Stop` hook at matcher group 1, hook 1 {effect}.", explanation)
+        self.assertIn(f"The `Stop` hook at matcher group 1, hook 4 {effect}.", explanation)
+        self.assertNotIn(f"hook 2 {effect}", explanation)
+        self.assertNotIn(f"hook 3 {effect}", explanation)
+        self.assertNotIn("seed", run.stdout)
+
+    def test_each_event_gets_the_effect_the_pinned_table_gives_it_and_no_other(self):
+        stops = {"Stop": "can block stopping and keep Claude working",
+                 "SubagentStop": "can block the subagent from stopping",
+                 "TeammateIdle": "can keep the teammate working", "TaskCompleted": "can keep the task open",
+                 "TaskCreated": "can cancel the task"}
+        for event in sorted(PINNED):
+            for kind in ("command", "http"):
+                with self.subTest(event=event, kind=kind):
+                    run, report = self.run_hooks(f"effects-{event}-{kind}", {event: [{"hooks": [self.hook(kind)]}]})
+                    notes = [note for note in self.notes(report) if note.startswith(f"{event}:")]
+                    supported = kind in PINNED[event]
+                    expected = stops.get(event) if supported else None
+                    named = [effect for effect in stops.values() if any(effect in note for note in notes)]
+                    self.assertEqual(named, [expected] if expected else [])
+                    if expected:
+                        self.assertIn(expected, report["risks"][0]["explanation"])
+                    self.assertNotIn("seed", run.stdout)
+
+    def test_prompt_and_agent_hooks_get_the_effect_the_docs_give_their_event(self):
+        teammate = "can keep the teammate working"
+        pinned = {("Stop", "prompt", False): "can block stopping and keep Claude working",
+                  ("Stop", "agent", False): "can block stopping and keep Claude working",
+                  ("SubagentStop", "prompt", False): "can block the subagent from stopping",
+                  ("SubagentStop", "agent", False): "can block the subagent from stopping",
+                  ("TeammateIdle", "prompt", False): None, ("TeammateIdle", "prompt", True): teammate,
+                  ("TeammateIdle", "agent", False): teammate,
+                  ("TaskCompleted", "prompt", False): None, ("TaskCompleted", "prompt", True): None,
+                  ("TaskCompleted", "agent", False): None,
+                  ("TaskCreated", "prompt", False): None, ("TaskCreated", "agent", False): None}
+        phrases = ("can block stopping", "can block the subagent", "can keep the teammate", "can keep the task",
+                   "can cancel the task")
+        for (event, kind, on_block), expected in pinned.items():
+            with self.subTest(event=event, kind=kind, continue_on_block=on_block):
+                    hook = {**self.hook(kind), **({"continueOnBlock": True} if on_block else {})}
+                    run, report = self.run_hooks(f"{event}-{kind}-{on_block}", {event: [{"hooks": [hook]}]})
+                    notes = [note for note in self.notes(report) if note.startswith(f"{event}:")]
+                    self.assertEqual(len(notes), 1)
+                    self.assertEqual([phrase for phrase in phrases if phrase in notes[0]],
+                                     [phrase for phrase in phrases if expected and phrase in expected])
+
+    def test_a_disabled_prompt_hook_on_stop_does_not_say_it_can_block_stopping(self):
+        root = self.root / "stop-prompt-disabled"
+        root.mkdir()
+        settings = {"permissions": {"defaultMode": "default"}, "disableAllHooks": True,
+                    "hooks": {"Stop": [{"hooks": [self.hook("prompt")]}]}}
+        home = agent_home(root, claude=json.dumps(settings))
+        notes = self.notes(json.loads(run_home(home, "--format", "json", cwd=root).stdout))
+        self.assertFalse(any("can block stopping" in note for note in notes))
+
+    def test_a_disabled_stop_hook_does_not_say_it_can_block_stopping(self):
+        for setting in (True, False):
+            with self.subTest(disable_all_hooks=setting):
+                root = self.root / f"stop-disabled-{setting}"
+                root.mkdir()
+                settings = {"permissions": {"defaultMode": "default"}, "disableAllHooks": setting,
+                            "hooks": {"Stop": [{"hooks": [self.hook("command")]}]}}
+                home = agent_home(root, claude=json.dumps(settings))
+                notes = self.notes(json.loads(run_home(home, "--format", "json", cwd=root).stdout))
+                self.assertEqual(any("can block stopping and keep Claude working" in note for note in notes), not setting)
+
+    def test_a_hook_with_an_invalid_field_makes_no_effect_claim(self):
+        effect = "can block stopping and keep Claude working"
+        cases = {"timeout": ({"timeout": "forever"}, None), "async": ({"async": "true"}, None),
+                 "asyncRewake": ({"asyncRewake": 1}, None), "matcher": ({}, 5), "valid": ({}, None)}
+        for name, (fields, matcher) in cases.items():
+            with self.subTest(field=name):
+                group = {"hooks": [{**self.hook("command"), **fields}]}
+                if matcher is not None:
+                    group["matcher"] = matcher
+                run, report = self.run_hooks(f"invalid-{name}", {"Stop": [group]})
+                claimed = effect in report["risks"][0]["explanation"]
+                self.assertEqual(claimed, name == "valid")
+                self.assertEqual(any(effect in note for note in self.notes(report)), name == "valid")
+
+    def test_a_stop_command_hook_gets_its_own_entry_with_the_edit(self):
+        markdown = self.markdown("stop-entry", {"Stop": [{"hooks": [self.hook("command")]}]})
+        self.assertIn("*Change it, one hook at a time, using a text editor:*\n\n"
+                      "**Hook 1 can keep Claude working when it would otherwise stop.** If you want to stop this "
+                      "check from sending Claude back to work, delete hook 1.\n\n"
+                      "**Where to edit:** `~/.claude/settings.json`, under `hooks.Stop`, matcher group 1, hook 1.",
+                      markdown)
+        self.assertNotIn("seed", markdown)
+
+    def test_the_teammate_sample_shows_each_hook_that_keeps_the_teammate_working(self):
+        markdown = self.markdown("teammate", {"TeammateIdle": [{"hooks": [
+            self.hook("agent"), {**self.hook("prompt"), "continueOnBlock": True}, self.hook("prompt")]}]})
+        self.assertIn("0 findings", markdown)
+        entry = ("**The `TeammateIdle` hook at matcher group 1, hook {} can tell a teammate to keep working when it "
+                 "would otherwise go idle.** If you want to stop this check from sending the teammate back to work, "
+                 "delete that hook.\n\n    **Where to edit:** `~/.claude/settings.json`, under `hooks.TeammateIdle`, "
+                 "matcher group 1, hook {}.")
+        self.assertIn(entry.format(1, 1), markdown)
+        self.assertIn(entry.format(2, 2), markdown)
+        self.assertNotIn("hook 3 can tell a teammate", markdown)
+        self.assertNotIn("seed", markdown)
+
+    def test_a_disabled_teammate_hook_gets_no_entry(self):
+        root = self.root / "teammate-off"
+        root.mkdir()
+        settings = {"permissions": {"defaultMode": "default"}, "disableAllHooks": True,
+                    "hooks": {"TeammateIdle": [{"hooks": [self.hook("agent")]}]}}
+        markdown = run_home(agent_home(root, claude=json.dumps(settings)), cwd=root).stdout
+        self.assertIn("turned off by disableAllHooks", markdown)
+        self.assertNotIn("can tell a teammate to keep working", markdown)
