@@ -27,6 +27,7 @@ EFFECTS = {"Stop": "can block stopping and keep Claude working",
            "SubagentStop": "can block the subagent from stopping",
            "TeammateIdle": "can keep the teammate working", "TaskCompleted": "can keep the task open",
            "TaskCreated": "can cancel the task"}
+MODEL_EFFECTS = ("Stop", "SubagentStop")
 TOOL_EVENTS = {"PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest", "PermissionDenied",
                "PreSkillShellCommand"}
 ALL_TYPES = ("command", "http", "mcp_tool", "prompt", "agent")
@@ -443,7 +444,9 @@ def decides(record):
 
 
 def effect(record, disabled):
-    if not disabled and runs(record) and record["kind"] in FACTS and not record["background"]:
+    if disabled or not runs(record) or record["background"]:
+        return None
+    if record["kind"] in FACTS or (record["kind"] in ("prompt", "agent") and record["event"] in MODEL_EFFECTS):
         return EFFECTS.get(record["event"])
     return None
 

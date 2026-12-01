@@ -196,9 +196,29 @@ class ClaudeHookPairTests(ConfigCase):
                         self.assertIn(expected, report["risks"][0]["explanation"])
                     self.assertNotIn("seed", run.stdout)
 
-    def test_a_prompt_hook_on_stop_does_not_say_it_can_block_stopping(self):
-        run, report = self.run_hooks("stop-prompt", {"Stop": [{"hooks": [self.hook("prompt")]}]})
-        self.assertFalse(any("can block stopping" in note for note in self.notes(report)))
+    def test_prompt_and_agent_hooks_say_they_can_block_only_on_stop_and_subagent_stop(self):
+        pinned = {"Stop": "can block stopping and keep Claude working",
+                  "SubagentStop": "can block the subagent from stopping",
+                  "TeammateIdle": None, "TaskCompleted": None, "TaskCreated": None}
+        phrases = ("can block stopping", "can block the subagent", "can keep the teammate", "can keep the task",
+                   "can cancel the task")
+        for event, expected in pinned.items():
+            for kind in ("prompt", "agent"):
+                with self.subTest(event=event, kind=kind):
+                    run, report = self.run_hooks(f"{event}-{kind}", {event: [{"hooks": [self.hook(kind)]}]})
+                    notes = [note for note in self.notes(report) if note.startswith(f"{event}:")]
+                    self.assertEqual(len(notes), 1)
+                    self.assertEqual([phrase for phrase in phrases if phrase in notes[0]],
+                                     [phrase for phrase in phrases if expected and phrase in expected])
+
+    def test_a_disabled_prompt_hook_on_stop_does_not_say_it_can_block_stopping(self):
+        root = self.root / "stop-prompt-disabled"
+        root.mkdir()
+        settings = {"permissions": {"defaultMode": "default"}, "disableAllHooks": True,
+                    "hooks": {"Stop": [{"hooks": [self.hook("prompt")]}]}}
+        home = agent_home(root, claude=json.dumps(settings))
+        notes = self.notes(json.loads(run_home(home, "--format", "json", cwd=root).stdout))
+        self.assertFalse(any("can block stopping" in note for note in notes))
 
     def test_a_disabled_stop_hook_does_not_say_it_can_block_stopping(self):
         for setting in (True, False):
