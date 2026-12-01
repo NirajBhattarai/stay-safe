@@ -10,6 +10,9 @@ from tests.support import INCOMPLETE, ConfigCase, agent_home, run_home
 
 HOOK = {"SessionStart": [{"hooks": [{"type": "command", "command": "seed-hook-command --token sk-seed"}]}]}
 DECIDES = "can approve or change tool calls"
+EFFECTS = {"Stop": "can block stopping and keep Claude working", "SubagentStop": "can block the subagent from stopping",
+           "TeammateIdle": "can keep the teammate working", "TaskCompleted": "can keep the task open",
+           "TaskCreated": "can cancel the task"}
 NEVER = "never runs: if is set on an event without tool calls"
 MCP = "MCP tool hook; server and tool withheld"
 UNKNOWN = ("hooks contains an event Claude Code doesn't document; its name was withheld and its hooks were not "
@@ -41,6 +44,8 @@ class ClaudeProgramSettingsTests(ConfigCase):
                 line = f"{event}: matcher group 1, hook 1"
                 if event in ("PreToolUse", "PermissionRequest"):
                     line += f"; {DECIDES}"
+                if event in EFFECTS:
+                    line += f"; {EFFECTS[event]}"
                 self.assertEqual(self.hooks(entries), {"hooks": (["command withheld", line], True)})
                 self.assertEqual(gaps, [])
                 self.assertNotIn("seed", json.dumps([entries, gaps]))

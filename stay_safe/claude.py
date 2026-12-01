@@ -45,6 +45,10 @@ FIELD_REASONS = {
     "onFailure": 'is not "continue" or "block".'}
 FIELD_GAP = re.compile(r"(matcher|timeout|async|asyncRewake|onFailure) under hooks\.([A-Za-z]+) in matcher group "
                        r"([0-9]+)(?:, hooks? ([0-9, and]+))? (is .+)")
+EFFECTS = {"Stop": "can block stopping and keep Claude working",
+           "SubagentStop": "can block the subagent from stopping",
+           "TeammateIdle": "can keep the teammate working", "TaskCompleted": "can keep the task open",
+           "TaskCreated": "can cancel the task"}
 TOOL_EVENTS = {"PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest", "PermissionDenied",
                "PreSkillShellCommand"}
 ALL_TYPES = ("command", "http", "mcp_tool", "prompt", "agent")
@@ -509,6 +513,12 @@ def decides(record):
             and record["event"] in DECISION_EVENTS)
 
 
+def effect(record, disabled):
+    if not disabled and runs(record) and record["kind"] in FACTS and not record["background"]:
+        return EFFECTS.get(record["event"])
+    return None
+
+
 def handler_note(record, disabled):
     notes = [f"{record['event']}: matcher group {record['group']}, hook {record['position']}"]
     notes += [EXEC] if record["exec"] else []
@@ -518,6 +528,7 @@ def handler_note(record, disabled):
     notes += [WAIT_UNKNOWN] if record["wait_unknown"] and not disabled else []
     notes += [MATCH_UNKNOWN] if record["match_unknown"] else []
     notes += [DECIDES] if decides(record) else []
+    notes += [effect(record, disabled)] if effect(record, disabled) else []
     if not supported(record):
         notes.append(UNSUPPORTED.format(HEADS[record["kind"]][0].split(";")[0], record["event"]))
         if record["event"] == "PreSkillShellCommand" and record["kind"] in ("prompt", "agent") and not disabled:

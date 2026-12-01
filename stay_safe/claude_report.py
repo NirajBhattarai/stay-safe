@@ -1,7 +1,7 @@
 import re
 
 from .claude import (RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
-                     CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, matcher_step, read_file,
+                     CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, effect, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, matcher_step, read_file,
                      MISSING_FILE_MODE, MISSING_MODE, WORKSPACE_COMMANDS, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link
 from .rules import evaluate
@@ -331,6 +331,8 @@ def hook_headline(rule, facts, cloud):
     for record in records:
         if decides(record):
             lead += f" {subject(record)} can also approve tool calls without asking you and change what they do."
+        if effect(record, False):
+            lead += f" {subject(record)} {effect(record, False)}."
         if record["event"] == "PreSkillShellCommand" and runs(record):
             lead += f" {subject(record)} needs Claude Code v2.1.332 or later."
         if record["wait_unknown"]:
