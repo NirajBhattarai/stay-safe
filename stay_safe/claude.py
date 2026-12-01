@@ -33,16 +33,20 @@ MATCHERS = {
     "SubagentStart": ("agent types", "Explore"), "SubagentStop": ("agent types", "Explore"),
     "PreCompact": ("compactions", "auto"), "PostCompact": ("compactions", "auto"),
     "PreModelSwitch": ("model switches", "claude-opus-5"), "PostModelSwitch": ("model switches", "claude-opus-5"),
-    "ConfigChange": ("configuration sources", "user_settings"), "DirectoryAdded": ("added directories", "slash_command"),
+    "ConfigChange": ("configuration sources", "user_settings"), "DirectoryAdded": ("ways a directory was added", "slash_command"),
     "FileChanged": ("watched files", ".env"), "StopFailure": ("error types", "rate_limit"),
     "InstructionsLoaded": ("load reasons", "session_start"), "UserPromptExpansion": ("command names", None),
     "PreSkillShellCommand": ("shell tools", "Bash"), "Elicitation": ("MCP servers", None),
     "ElicitationResult": ("MCP servers", None)}
+TESTED_SKIP = ("In our test, Claude Code 2.1.333 skipped a command or HTTP hook with such a value; stay-safe can't tell "
+               "how other versions or hook types treat it.")
 FIELD_REASONS = {
-    "timeout": "is not a number of seconds above 0. Claude Code 2.1.333 skips a hook with this value; stay-safe can't tell how other versions treat it.",
-    "async": "is not true or false. Claude Code 2.1.333 skips a hook with this value; stay-safe can't tell how other versions treat it.",
-    "asyncRewake": "is not true or false. Claude Code 2.1.333 skips a hook with this value; stay-safe can't tell how other versions treat it.",
-    "onFailure": 'is not "continue" or "block".'}
+    "timeout": "is not a number of seconds above 0. " + TESTED_SKIP,
+    "async": "is not true or false. " + TESTED_SKIP,
+    "asyncRewake": "is not true or false. " + TESTED_SKIP,
+    "onFailure": 'is not "continue" or "block". ' + TESTED_SKIP}
+MATCHER_SKIP = ("In our test, Claude Code 2.1.333 skipped a `SessionStart` matcher group whose `matcher` was a number "
+                "or a list, so none of its hooks ran; stay-safe can't tell how other versions or events treat it.")
 FIELD_GAP = re.compile(r"(matcher|timeout|async|asyncRewake|onFailure) under hooks\.([A-Za-z]+) in matcher group "
                        r"([0-9]+)(?:, hooks? ([0-9, and]+))? (is .+)")
 TOOL_EVENTS = {"PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest", "PermissionDenied",
@@ -103,8 +107,7 @@ EXEC = "exec form; arguments withheld"
 FILTERED = "runs only for matching tool calls; if rule withheld"
 NEVER = "never runs: if is set on an event without tool calls"
 BACKGROUND = "runs in the background; can't approve or block"
-WAIT_UNKNOWN = "stay-safe can't tell whether Claude Code waits for it"
-MATCH_UNKNOWN = "match unknown: the matcher group's matcher is not text"
+TESTED_KINDS = ("command", "http")
 BLOCKS = "can block the call or let it continue"
 READS = "can read and search files"
 NORMAL_FLOW = "leaves the decision to the normal flow"
@@ -393,7 +396,6 @@ class SettingsReader(Reader):
                     self.gap("hooks contains a matcher group without a list of handlers; it was not evaluated.")
                     continue
                 matcher_bad = "matcher" in entry and not isinstance(entry["matcher"], str)
-                match_unknown = matcher_bad and event in MATCHERS
                 if matcher_bad:
                     problems.setdefault((event, group, "matcher"), [])
                 for position, handler in enumerate(handlers, 1):
@@ -401,7 +403,7 @@ class SettingsReader(Reader):
                         bad = malformed_fields(handler)
                         for field in bad:
                             problems.setdefault((event, group, field), []).append(position)
-                        found.append(handler_record(event, group, position, handler, bad, match_unknown))
+                        found.append(handler_record(event, group, position, handler, bad, matcher_bad))
                     else:
                         self.gap("hooks contains a handler that is not a valid hook; it was not evaluated.")
         for (event, group, field), positions in problems.items():
@@ -456,9 +458,8 @@ def field_reason(field, event):
     if field != "matcher":
         return FIELD_REASONS[field]
     if event not in MATCHERS:
-        return ("is not text. Claude Code documents no matcher for this event; stay-safe can't tell how it treats "
-                "this value.")
-    return f"is not text; stay-safe can't tell which {MATCHERS[event][0]} the group matches."
+        return "is not text, and Claude Code documents no matcher for this event. " + MATCHER_SKIP
+    return "is not text. " + MATCHER_SKIP
 
 
 def matcher_step(event):
@@ -490,10 +491,9 @@ def handler_record(event, group, position, handler, bad, matcher_bad):
     else:
         condition = "filters" if event in TOOL_EVENTS else "never_runs"
     background = kind == "command" and (handler.get("async") is True or handler.get("asyncRewake") is True)
-    waits_unknown = kind == "command" and not background and any(field in bad for field in BACKGROUND_FIELDS)
     return {"event": event, "group": group, "position": position, "kind": kind, "background": background,
-            "if_state": condition, "exec": "args" in handler, "wait_unknown": waits_unknown,
-            "match_unknown": matcher_bad}
+            "if_state": condition, "exec": "args" in handler,
+            "invalid": (["matcher"] if matcher_bad else []) + list(bad)}
 
 
 def supported(record):
@@ -505,8 +505,19 @@ def runs(record):
 
 
 def decides(record):
-    return (runs(record) and record["kind"] in FACTS and not record["background"] and not record["wait_unknown"]
+    return (runs(record) and record["kind"] in FACTS and not record["background"] and not record["invalid"]
             and record["event"] in DECISION_EVENTS)
+
+
+def field_names(fields):
+    names = [f"`{field}`" for field in fields]
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def invalid_note(record):
+    if record["kind"] in TESTED_KINDS:
+        return f"invalid {field_names(record['invalid'])}: Claude Code 2.1.333 skipped such a hook in our test"
+    return f"invalid {field_names(record['invalid'])}: stay-safe can't tell whether Claude Code runs it"
 
 
 def handler_note(record, disabled):
@@ -515,8 +526,7 @@ def handler_note(record, disabled):
     notes += {"filters": [FILTERED], "never_runs": [NEVER]}.get(record["if_state"], [])
     notes += [BACKGROUND] if record["background"] else []
     notes += [SKILL_VERSION] if record["event"] == "PreSkillShellCommand" else []
-    notes += [WAIT_UNKNOWN] if record["wait_unknown"] and not disabled else []
-    notes += [MATCH_UNKNOWN] if record["match_unknown"] else []
+    notes += [invalid_note(record)] if record["invalid"] and not disabled else []
     notes += [DECIDES] if decides(record) else []
     if not supported(record):
         notes.append(UNSUPPORTED.format(HEADS[record["kind"]][0].split(";")[0], record["event"]))

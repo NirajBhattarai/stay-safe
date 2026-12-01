@@ -2,8 +2,12 @@ import json
 
 from tests.support import ConfigCase, agent_home, run_home
 
-WAITS = "stay-safe can't tell whether Claude Code waits for it"
-UNKNOWN_MATCH = "match unknown"
+SKIPPED = "Claude Code 2.1.333 skipped such a hook in our test"
+TESTED = ("In our test, Claude Code 2.1.333 skipped a command or HTTP hook with such a value; stay-safe can't tell "
+          "how other versions or hook types treat it.")
+MATCHER_SKIPPED = ("In our test, Claude Code 2.1.333 skipped a `SessionStart` matcher group whose `matcher` was a "
+                   "number or a list, so none of its hooks ran")
+INVALID_MATCH = "invalid `matcher`"
 APPROVES = "can approve or change tool calls"
 
 
@@ -19,7 +23,7 @@ PINNED_MATCHES = {
     "PreCompact": ("compactions", ["manual", "auto"]), "PostCompact": ("compactions", ["manual", "auto"]),
     "PreModelSwitch": ("model switches", ["claude-opus-5"]), "PostModelSwitch": ("model switches", ["claude-opus-5"]),
     "ConfigChange": ("configuration sources", ["user_settings", "project_settings", "local_settings"]),
-    "DirectoryAdded": ("added directories", ["slash_command", "register_repo_root"]),
+    "DirectoryAdded": ("ways a directory was added", ["slash_command", "register_repo_root"]),
     "FileChanged": ("watched files", [".envrc", ".env"]),
     "StopFailure": ("error types", ["rate_limit", "authentication_failed", "server_error"]),
     "InstructionsLoaded": ("load reasons", ["session_start", "nested_traversal", "include"]),
@@ -48,14 +52,13 @@ class ClaudeHookFieldTests(ConfigCase):
         return [gap for gap in report["inspection_gaps"] if "under hooks." in gap]
 
     def test_each_malformed_field_gives_one_gap_naming_the_field_event_group_and_hook(self):
-        skipped = "Claude Code 2.1.333 skips a hook with this value; stay-safe can't tell how other versions treat it."
-        cases = {("timeout", "forever"): "is not a number of seconds above 0. " + skipped,
-                 ("timeout", True): "is not a number of seconds above 0. " + skipped,
-                 ("timeout", 0): "is not a number of seconds above 0. " + skipped,
-                 ("timeout", -1): "is not a number of seconds above 0. " + skipped,
-                 ("async", "true"): "is not true or false. " + skipped,
-                 ("asyncRewake", 1): "is not true or false. " + skipped,
-                 ("onFailure", "blockish"): 'is not "continue" or "block".'}
+        cases = {("timeout", "forever"): "is not a number of seconds above 0. " + TESTED,
+                 ("timeout", True): "is not a number of seconds above 0. " + TESTED,
+                 ("timeout", 0): "is not a number of seconds above 0. " + TESTED,
+                 ("timeout", -1): "is not a number of seconds above 0. " + TESTED,
+                 ("async", "true"): "is not true or false. " + TESTED,
+                 ("asyncRewake", 1): "is not true or false. " + TESTED,
+                 ("onFailure", "blockish"): 'is not "continue" or "block". ' + TESTED}
         for (field, value), reason in cases.items():
             with self.subTest(field=field, value=value):
                 run, report = self.run_hooks(f"{field}-{value}", {
@@ -101,10 +104,10 @@ class ClaudeHookFieldTests(ConfigCase):
         run, report = self.run_hooks("async", {"PreToolUse": [{"hooks": [self.command(**{"async": "true"})]}]})
         self.assertEqual([risk["rule"] for risk in report["risks"]], ["configured_program"])
         explanation = report["risks"][0]["explanation"]
-        self.assertIn("configures a command, and stay-safe can't determine whether Claude Code waits for it",
-                      explanation)
+        self.assertIn("The `PreToolUse` hook at matcher group 1, hook 1 has an invalid `async`, and Claude Code 2.1.333 "
+                      "skipped such a hook in our test.", explanation)
         self.assertNotIn("approve", explanation)
-        self.assertIn(WAITS, " ".join(self.notes(report)))
+        self.assertIn(SKIPPED, " ".join(self.notes(report)))
         self.assertNotIn(APPROVES, " ".join(self.notes(report)))
 
     def test_two_malformed_hooks_share_one_gap_and_the_valid_sibling_keeps_its_claim(self):
@@ -114,12 +117,12 @@ class ClaudeHookFieldTests(ConfigCase):
         self.assertEqual(len(gaps), 1)
         self.assertIn("async under hooks.PreToolUse in matcher group 1, hooks 1 and 2 is not true or false", gaps[0])
         notes = [note for note in self.notes(report) if note.startswith("PreToolUse")]
-        self.assertEqual([WAITS in note for note in notes], [True, True, False])
+        self.assertEqual([SKIPPED in note for note in notes], [True, True, False])
         self.assertEqual([APPROVES in note for note in notes], [False, False, True])
         self.assertIn("The `PreToolUse` hook at matcher group 1, hook 3 can also approve", report["risks"][0]["explanation"])
         self.assertNotIn("hook 1 can also approve", report["risks"][0]["explanation"])
 
-    def test_a_malformed_matcher_marks_each_child_match_unknown(self):
+    def test_a_malformed_matcher_marks_each_child_invalid_and_drops_its_approval_claim(self):
         hooks = [self.command(), {"type": "http", "url": "https://seed.example/x"}]
         run, report = self.run_hooks("matcher", {
             "PreToolUse": [{"matcher": {"tool": "Bash"}, "hooks": hooks}, {"matcher": "Bash", "hooks": [self.command()]}]})
@@ -128,9 +131,12 @@ class ClaudeHookFieldTests(ConfigCase):
         self.assertIn("matcher under hooks.PreToolUse in matcher group 1 is not text", gaps[0])
         self.assertEqual(sorted(risk["rule"] for risk in report["risks"]), ["configured_program", "network_access"])
         for risk in report["risks"]:
-            self.assertIn(UNKNOWN_MATCH, risk["explanation"])
+            self.assertIn("has an invalid `matcher`, and Claude Code 2.1.333 skipped such a hook in our test",
+                          risk["explanation"])
+            self.assertNotIn("approve", risk["explanation"].split("hook 1 has an invalid")[0])
         notes = [note for note in self.notes(report) if note.startswith("PreToolUse")]
-        self.assertEqual([UNKNOWN_MATCH in note for note in notes], [True, False, True])
+        self.assertEqual([INVALID_MATCH in note for note in notes], [True, False, True])
+        self.assertEqual([APPROVES in note for note in notes], [False, True, False])
         self.assertNotIn("seed", run.stdout)
 
     def test_markdown_tells_the_reader_which_hooks_to_repair(self):
@@ -168,13 +174,14 @@ class ClaudeHookFieldTests(ConfigCase):
                 self.assertEqual(self.gaps(ok[1]), [])
 
     def test_a_malformed_matcher_repair_fits_the_event(self):
-        cases = {"PreToolUse": ("which tool calls the group matches", '`"Bash"`'),
-                 "Notification": ("which notification types the group matches", '`"permission_prompt"`'),
-                 "SessionStart": ("which session starts the group matches", '`"startup"`'),
-                 "Elicitation": ("which MCP servers the group matches", "names the MCP servers you mean, or remove it")}
+        cases = {"PreToolUse": ("names the tool calls you mean", '`"Bash"`'),
+                 "Notification": ("names the notification types you mean", '`"permission_prompt"`'),
+                 "SessionStart": ("names the session starts you mean", '`"startup"`'),
+                 "Elicitation": ("names the MCP servers you mean", "names the MCP servers you mean, or remove it")}
         for event, (diagnosis, repair) in cases.items():
             with self.subTest(event=event):
                 markdown = self.markdown(f"matcher-{event}", {event: [{"matcher": {"tool": "seed"}, "hooks": [self.command()]}]})
+                self.assertIn(MATCHER_SKIPPED, markdown)
                 self.assertIn(diagnosis, markdown)
                 self.assertIn(repair, markdown)
                 if event != "PreToolUse":
@@ -192,7 +199,8 @@ class ClaudeHookFieldTests(ConfigCase):
                 self.assertNotIn("Bash", markdown)
                 run, report = self.run_hooks(f"none-json-{event}", hooks)
                 self.assertEqual(len(self.gaps(report)), 1)
-                self.assertFalse(any(UNKNOWN_MATCH in note for note in self.notes(report)))
+                self.assertTrue(any(INVALID_MATCH in note for note in self.notes(report)))
+                self.assertIn(MATCHER_SKIPPED, " ".join(self.gaps(report)))
                 self.assertEqual([risk["rule"] for risk in report["risks"]], ["configured_program"])
 
     def test_every_event_gets_the_matcher_advice_the_pinned_table_gives_it(self):
@@ -206,21 +214,20 @@ class ClaudeHookFieldTests(ConfigCase):
                 run, report = self.run_hooks(f"sweep-json-{event}", {
                     event: [{"matcher": {"seed": 1}, "hooks": [self.command()]}]})
                 self.assertEqual(len(self.gaps(report)), 1)
-                noted = any(UNKNOWN_MATCH in note for note in self.notes(report))
+                self.assertTrue(any(INVALID_MATCH in note for note in self.notes(report)))
+                self.assertIn(MATCHER_SKIPPED, markdown)
                 if event in UNMATCHED:
                     self.assertIn("Claude Code documents no matcher for this event", markdown)
                     self.assertIn("Remove `matcher`", markdown)
-                    self.assertFalse(noted)
                 else:
                     noun, examples = PINNED_MATCHES[event]
-                    self.assertIn(f"which {noun} the group matches", markdown)
-                    self.assertTrue(noted)
+                    self.assertIn(f"names the {noun} you mean", markdown)
                     quoted = [value for value in examples if f'`"{value}"`' in markdown]
                     self.assertEqual(len(quoted), 1 if examples else 0)
                 self.assertEqual([risk["rule"] for risk in report["risks"]], ["configured_program"])
                 self.assertNotIn("seed", markdown)
 
-    def test_a_disabled_hook_with_a_malformed_async_keeps_its_gap_and_drops_the_waiting_note(self):
+    def test_a_disabled_hook_with_a_malformed_async_keeps_its_gap_and_drops_the_skip_note(self):
         for disabled in (True, False):
             with self.subTest(disable_all_hooks=disabled):
                 root = self.root / f"disabled-{disabled}"
@@ -230,5 +237,50 @@ class ClaudeHookFieldTests(ConfigCase):
                 home = agent_home(root, claude=json.dumps(settings))
                 report = json.loads(run_home(home, "--format", "json", cwd=root).stdout)
                 self.assertEqual(len(self.gaps(report)), 1)
-                self.assertEqual(any(WAITS in note for note in self.notes(report)), not disabled)
+                self.assertEqual(any(SKIPPED in note for note in self.notes(report)), not disabled)
                 self.assertEqual(any("turned off by disableAllHooks" in note for note in self.notes(report)), disabled)
+
+    def test_every_malformed_field_drops_the_approval_claim_on_command_and_http_hooks(self):
+        hooks = {"command": self.command(), "http": {"type": "http", "url": "https://seed.example/x"}}
+        fields = {"command": {"timeout": "forever", "async": "true", "asyncRewake": 1, "onFailure": "blockish"},
+                  "http": {"timeout": "abc", "onFailure": "stop"}}
+        for kind, hook in hooks.items():
+            for field, value in fields[kind].items():
+                with self.subTest(kind=kind, field=field):
+                    run, report = self.run_hooks(f"claim-{kind}-{field}", {
+                        "PreToolUse": [{"hooks": [{**hook, field: value}]}]})
+                    explanation = report["risks"][0]["explanation"]
+                    self.assertIn(f"has an invalid `{field}`, and Claude Code 2.1.333 skipped such a hook in our test",
+                                  explanation)
+                    self.assertNotIn("approve", explanation)
+                    self.assertNotIn(APPROVES, " ".join(self.notes(report)))
+                    self.assertEqual(run.returncode, 2)
+
+    def test_an_untested_hook_type_gets_no_claim_about_the_live_run(self):
+        run, report = self.run_hooks("untested", {"PostToolUse": [{"hooks": [
+            {"type": "mcp_tool", "server": "seed-server", "tool": "seed-tool", "timeout": -1},
+            {"type": "prompt", "prompt": "seed", "timeout": "abc"}]}]})
+        notes = [note for entry in report["catalog"] for note in entry["observations"] if "invalid `timeout`" in note]
+        self.assertEqual(len(notes), 2)
+        for note in notes:
+            self.assertIn("stay-safe can't tell whether Claude Code runs it", note)
+            self.assertNotIn("2.1.333", note)
+
+    def test_the_two_hook_sample_gives_each_hook_its_own_entry(self):
+        markdown = self.markdown("sample", {"PreToolUse": [{"matcher": "Bash", "hooks": [
+            self.command(timeout=-1), self.command()]}]})
+        self.assertIn(
+            "*Change it, one hook at a time, using a text editor:*\n\n"
+            "**Hook 1 has an invalid `timeout`.** In our test, Claude Code 2.1.333 skipped a command hook with such a "
+            "value. If you want this hook to run, set `timeout` to a number of seconds above 0 or delete the `timeout` "
+            "field. If you want the hook gone, delete hook 1.\n\n"
+            "**Where to edit:** `~/.claude/settings.json`, under `hooks.PreToolUse`, matcher group 1, hook 1."
+            "\n\n"
+            "**Hook 2 can run before Claude uses a tool.** A command in this position can approve the tool call without "
+            "asking you and change what it does. To stop this hook from running, delete hook 2.\n\n"
+            "**Where to edit:** `~/.claude/settings.json`, under `hooks.PreToolUse`, matcher group 1, hook 2.",
+            markdown)
+        headline = markdown.split("### Claude Code finding 1", 1)[1].split("\n\n", 2)[1]
+        self.assertNotIn("hook 1 can also approve", headline)
+        self.assertIn("hook 2 can also approve", headline)
+        self.assertNotIn("seed", markdown)

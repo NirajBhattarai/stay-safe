@@ -1,7 +1,7 @@
 import re
 
 from .claude import (RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
-                     CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, matcher_step, read_file,
+                     CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, TESTED_KINDS, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, field_names, matcher_step, read_file,
                      MISSING_FILE_MODE, MISSING_MODE, WORKSPACE_COMMANDS, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link
 from .rules import evaluate
@@ -310,6 +310,72 @@ def where(record):
     return f"hook {record['position']} of matcher group {record['group']} under `hooks.{record['event']}`"
 
 
+def skip_clause(record):
+    if record["kind"] in TESTED_KINDS:
+        return ", and Claude Code 2.1.333 skipped such a hook in our test"
+    return "; stay-safe can't tell whether Claude Code runs it"
+
+
+FIXES = {"timeout": "set `timeout` to a number of seconds above 0 or delete the `timeout` field",
+         "async": "set `async` to `true` or `false` or delete the `async` field",
+         "asyncRewake": "set `asyncRewake` to `true` or `false` or delete the `asyncRewake` field",
+         "onFailure": 'set `onFailure` to `"continue"` or `"block"` or delete the `onFailure` field'}
+TESTED_NAMES = {"command": "command hook", "http": "HTTP hook"}
+CAN_DO = {"PreToolUse": ("can run before Claude uses a tool",
+                         "A command in this position can approve the tool call without asking you and change what "
+                         "it does."),
+          "PermissionRequest": ("can run when Claude Code asks for your permission",
+                                "A hook in this position can grant the permission without asking you and change the "
+                                "call.")}
+
+
+def field_fix(field, event):
+    if field != "matcher":
+        return FIXES[field]
+    step = matcher_step(event)
+    return step[0].lower() + step[1:].removesuffix(".")
+
+
+def hook_entry(record, label, short, path):
+    event, kind = record["event"], record["kind"]
+    on = "" if f"`{event}`" in label else f" on `{event}`"
+    if record["invalid"]:
+        if kind in TESTED_KINDS:
+            effect = f"In our test, Claude Code 2.1.333 skipped a {TESTED_NAMES[kind]} with such a value."
+        else:
+            effect = "stay-safe can't tell whether Claude Code runs it."
+        fixes = " and ".join(field_fix(field, event) for field in record["invalid"])
+        text = (f"**{label} has an invalid {field_names(record['invalid'])}.** {effect} If you want this hook to run, "
+                f"{fixes}. If you want the hook gone, delete {short}.")
+    elif decides(record):
+        lead, detail = CAN_DO[event]
+        text = f"**{label} {lead}.** {detail} To stop this hook from running, delete {short}."
+    elif record["background"]:
+        text = (f"**{label} runs in the background{on}.** It can't block, approve or rewrite the call. "
+                f"To stop it, delete {short}.")
+    elif record["if_state"] == "filters":
+        text = (f"**{label} runs{on} only for tool calls that match its `if` rule.** To stop it, delete {short}.")
+    elif kind == "http":
+        text = f"**{label} sends event data to a web address{on}.** To stop it, delete {short}."
+    else:
+        text = f"**{label} runs a command{on}.** To stop it, delete {short}."
+    return (f"{text}\n\n**Where to edit:** {path}, under `hooks.{event}`, matcher group {record['group']}, "
+            f"hook {record['position']}.")
+
+
+def hook_entries(running, path):
+    single = len({(record["event"], record["group"]) for record in running}) == 1
+    entries = []
+    for record in running:
+        if single:
+            label, short = f"Hook {record['position']}", f"hook {record['position']}"
+        else:
+            label = f"The `{record['event']}` hook at matcher group {record['group']}, hook {record['position']}"
+            short = "that hook"
+        entries.append(hook_entry(record, label, short, path))
+    return "*Change it, one hook at a time, using a text editor:*\n\n" + "\n\n".join(entries)
+
+
 def series(items, last):
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + last + items[-1]
 
@@ -333,10 +399,8 @@ def hook_headline(rule, facts, cloud):
             lead += f" {subject(record)} can also approve tool calls without asking you and change what they do."
         if record["event"] == "PreSkillShellCommand" and runs(record):
             lead += f" {subject(record)} needs Claude Code v2.1.332 or later."
-        if record["wait_unknown"]:
-            lead += f" {subject(record)} configures a command, and stay-safe can't determine whether Claude Code waits for it."
-        if record["match_unknown"]:
-            lead += f" {subject(record)} has a match unknown: its matcher group's `matcher` is not text."
+        if record["invalid"]:
+            lead += f" {subject(record)} has an invalid {field_names(record['invalid'])}{skip_clause(record)}."
         if record["background"]:
             lead += f" {subject(record)} runs in the background, so it can't block, approve or rewrite the call."
         if record["if_state"] == "filters":
@@ -443,7 +507,9 @@ def sandbox_mode_change(source, entries, gaps, discovered_files, project_unread)
 def hook_advice(rule, details, path):
     running = [record for record in details["handlers"] if runs(record)]
     places = [where(record) for record in running]
-    if len(places) == 1:
+    if len(running) > 1 or any(record["invalid"] or decides(record) for record in running):
+        change = hook_entries(running, path)
+    elif len(places) == 1:
         change = f"*Change it:* in {path}, remove {places[0]} using a text editor."
     else:
         change = f"*Change it:* in {path}, remove only the hook you don't want: {series(places, ', or ')}. Use a text editor."
