@@ -69,7 +69,11 @@ class ReadmeTests(unittest.TestCase):
 
     def test_cloud_quickstart_distinguishes_stopped_setup_from_scanner_status(self):
         usage = (ROOT / "docs/usage.md").read_text()
-        prompt = usage.split("## Claude Code Cloud", 1)[1].split("```text", 1)[1].split("```", 1)[0]
+        section = usage.split("## Claude Code Cloud\n", 1)[1].split("\n## ", 1)[0]
+        request = section.split("```text\n", 1)[1].split("```", 1)[0]
+        links = [line for line in request.splitlines() if COMMIT_LINK.match(line)]
+        self.assertEqual(len(links), 1, "The message should link to the pinned instructions")
+        prompt = (ROOT / COMMIT_LINK.sub("", links[0], count=1)).read_text()
         command = prompt[prompt.index("stop_scan()"):prompt.index("\n\nShow the scanner")]
         head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
         command, count = re.subn(r"^revision=(?:[0-9a-f]{40}|v[0-9]+\.[0-9]+\.[0-9]+)$", "revision=" + head,

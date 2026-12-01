@@ -27,7 +27,7 @@ You get a separate report for each agent selected. Exit status `2` with a report
 
 ## Ask Codex or Claude Code
 
-In Claude Code Cloud, use the [cloud quickstart](docs/usage.md#claude-code-cloud) from a standalone Anthropic-hosted session with one connected repository. For Codex or local Claude Code, use the prompt below.
+Using Claude Code in the cloud? [Copy the cloud scan request](docs/usage.md#claude-code-cloud). For Codex or local Claude Code, use the prompt below.
 
 Open your project in the agent and paste this prompt. To select one agent or both, add the corresponding flags from the table to the scan command in the prompt.
 

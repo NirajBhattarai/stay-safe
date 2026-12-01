@@ -16,59 +16,16 @@ With `--format json`, a single report is an object with a `harness` field. For t
 
 ## Claude Code Cloud
 
-Open a standalone session at [Claude Code on the web](https://claude.ai/code), outside any Claude Project. Select an Anthropic-hosted environment, your repository and the branch you want to check. A Project thread skips repository hooks and permission rules even when it shows the same file. A hosted session with multiple repositories skips repository hooks. The remote environment variable alone cannot distinguish these cases.
-
-Paste the whole prompt. It downloads a pinned preview of the scanner inside the hosted workspace. See the [cloud settings evidence](../harnesses/claude-code.md) for the file and permission-mode scope.
+1. In Claude Desktop, start a new Code session outside Projects and choose an Anthropic-hosted environment under **Cloud**. You can also start at [claude.ai/code](https://claude.ai/code).
+2. Connect just the repository you want to check, choose its branch, and paste this message:
 
 ```text
-Before inspecting the checkout or running shell commands, confirm three facts:
-Anthropic hosts this session, exactly one repository is connected, and this
-is a standalone session opened outside Claude Projects. Use explicit session
-details or my confirmation for this session. A missing or empty Project field
-leaves the third fact unknown, even if the other two are confirmed. A desktop
-origin, branch name or file in the checkout cannot establish it either.
-
-If any requirement is known to be false, stop. Say "No scan ran" and tell me
-to open https://claude.ai/code outside Projects, select an Anthropic-hosted
-environment and connect just the intended repository.
-
-Ask me about any missing facts and wait for my reply before proceeding.
-If Project status is missing, ask: "Did you open this session from
-inside a Claude Project or as a standalone Code session outside Projects?"
-If I say it is a Project thread or cannot confirm a required fact, stop with
-the same guidance. Continue only once all three facts are confirmed.
-
-Locate that connected checkout and confirm its repository and branch against the
-session selection. If it is missing or different, stop and tell me to select
-the intended repository and branch in a new session. Do not clone a substitute.
-From the connected checkout, run the following as one shell block:
-
-stop_scan() { echo "No scan ran. $1" >&2; exit 1; }
-[ "${CLAUDE_CODE_REMOTE:-}" = true ] || stop_scan "Open the selected hosted session."
-root=$(git rev-parse --show-toplevel 2>/dev/null) && cd "$root" ||
-  stop_scan "Reconnect the intended repository and open its checkout."
-python3 -I -B -c 'import sys; sys.exit(sys.version_info < (3, 11))' ||
-  stop_scan "Select an environment with Python 3.11 or newer."
-scratch=$(cd -P "${TMPDIR:-/tmp}" && pwd -P) ||
-  stop_scan "Choose writable temporary storage outside the checkout."
-case "$scratch/" in "$root/"*) stop_scan "Choose temporary storage outside the checkout." ;; esac
-scanner=$(mktemp -d "$scratch/stay-safe.XXXXXXXX") ||
-  stop_scan "Use an environment with writable temporary storage."
-revision=9f3f95533772888ec41e95aab16c415af15c694a
-git -C "$scanner" init -q &&
-  git -C "$scanner" fetch -q --depth=1 https://github.com/chalkbadger/stay-safe.git "$revision" &&
-  git -C "$scanner" checkout -q --detach FETCH_HEAD ||
-  stop_scan "The pinned scanner is unavailable. Retry in an environment already allowed to read the repository."
-python3 -I -B "$scanner/stay_safe" --agent claude --format markdown
-
-Show the scanner's report unchanged, its actual exit status, and any diagnostic
-on stderr. If a precondition stopped the block, explain how to proceed and say
-no scan ran. Do not give a scanner exit status in that case. Put your own notes
-under "Agent's own report". Keep the existing network policy. Do not open auth
-files, run configured hooks, or change my checkout.
+Use these stay-safe instructions to check my repository’s Claude Code settings.
+Show me the report. If you can’t open the instructions, stop and tell me.
+https://github.com/chalkbadger/stay-safe/blob/13ab64319af07dff31235f21ed26471d41ccaea9/docs/claude-cloud-prompt.txt
 ```
 
-To check an edit, use the report’s event, matcher group and hook number to find the entry in `.claude/settings.json`. Remove that handler if you choose, leave the other settings in place, and repeat the same prompt in the same checkout.
+Claude uses a preview of stay-safe to read the settings. If you change a setting, paste the same message again to see what changed.
 
 ## Python setup
 
