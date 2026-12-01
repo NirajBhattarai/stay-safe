@@ -248,7 +248,9 @@ class ClaudeProgramRiskTests(ConfigCase):
                          "1, hook 1). The `Stop` hook at matcher group 1, hook 1 can block stopping and keep Claude "
                          "working." + TRUST.format("it"))
         markdown = run_home(home, cwd=folder).stdout
-        self.assertIn(f"*Change it:* in `.claude/settings.json`, remove {first} using a text editor.", markdown)
+        self.assertIn("**Hook 1 can keep Claude working when it would otherwise stop.** If you want to stop this check "
+                      "from sending Claude back to work, delete hook 1.\n\n**Where to edit:** `.claude/settings.json`, "
+                      "under `hooks.Stop`, matcher group 1, hook 1.", markdown)
         self.assertNotIn("seed", markdown + run.stdout)
 
     def test_turning_hooks_off_in_user_settings_does_not_override_the_project(self):
