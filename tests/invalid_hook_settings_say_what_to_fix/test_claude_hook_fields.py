@@ -2,10 +2,10 @@ import json
 
 from tests.support import ConfigCase, agent_home, run_home
 
-SKIPPED = "Claude Code 2.1.333 skipped such a hook in our test"
-TESTED = ("In our test, Claude Code 2.1.333 skipped a command or HTTP hook with such a value; stay-safe can't tell "
-          "how other versions or hook types treat it.")
-MATCHER_SKIPPED = ("In our test, Claude Code 2.1.333 skipped a `SessionStart` matcher group whose `matcher` was a "
+SKIPPED = "Claude Code skipped such a hook in our test"
+TESTED = ("In our test, Claude Code skipped a command or HTTP hook with such a value; stay-safe can't tell "
+          "how other Claude Code versions or hook types treat it.")
+MATCHER_SKIPPED = ("In our test, Claude Code skipped a `SessionStart` matcher group whose `matcher` was a "
                    "number or a list, so none of its hooks ran")
 INVALID_MATCH = "invalid `matcher`"
 APPROVES = "can approve or change tool calls"
@@ -104,7 +104,7 @@ class ClaudeHookFieldTests(ConfigCase):
         run, report = self.run_hooks("async", {"PreToolUse": [{"hooks": [self.command(**{"async": "true"})]}]})
         self.assertEqual([risk["rule"] for risk in report["risks"]], ["configured_program"])
         explanation = report["risks"][0]["explanation"]
-        self.assertIn("The `PreToolUse` hook at matcher group 1, hook 1 has an invalid `async`, and Claude Code 2.1.333 "
+        self.assertIn("The `PreToolUse` hook at matcher group 1, hook 1 has an invalid `async`, and Claude Code "
                       "skipped such a hook in our test.", explanation)
         self.assertNotIn("approve", explanation)
         self.assertIn(SKIPPED, " ".join(self.notes(report)))
@@ -131,7 +131,7 @@ class ClaudeHookFieldTests(ConfigCase):
         self.assertIn("matcher under hooks.PreToolUse in matcher group 1 is not text", gaps[0])
         self.assertEqual(sorted(risk["rule"] for risk in report["risks"]), ["configured_program", "network_access"])
         for risk in report["risks"]:
-            self.assertIn("has an invalid `matcher`, and Claude Code 2.1.333 skipped such a hook in our test",
+            self.assertIn("has an invalid `matcher`, and Claude Code skipped such a hook in our test",
                           risk["explanation"])
             self.assertNotIn("approve", risk["explanation"].split("hook 1 has an invalid")[0])
         notes = [note for note in self.notes(report) if note.startswith("PreToolUse")]
@@ -250,7 +250,7 @@ class ClaudeHookFieldTests(ConfigCase):
                     run, report = self.run_hooks(f"claim-{kind}-{field}", {
                         "PreToolUse": [{"hooks": [{**hook, field: value}]}]})
                     explanation = report["risks"][0]["explanation"]
-                    self.assertIn(f"has an invalid `{field}`, and Claude Code 2.1.333 skipped such a hook in our test",
+                    self.assertIn(f"has an invalid `{field}`, and Claude Code skipped such a hook in our test",
                                   explanation)
                     self.assertNotIn("approve", explanation)
                     self.assertNotIn(APPROVES, " ".join(self.notes(report)))
@@ -264,14 +264,14 @@ class ClaudeHookFieldTests(ConfigCase):
         self.assertEqual(len(notes), 2)
         for note in notes:
             self.assertIn("stay-safe can't tell whether Claude Code runs it", note)
-            self.assertNotIn("2.1.333", note)
+            self.assertNotIn("in our test", note)
 
     def test_the_two_hook_sample_gives_each_hook_its_own_entry(self):
         markdown = self.markdown("sample", {"PreToolUse": [{"matcher": "Bash", "hooks": [
             self.command(timeout=-1), self.command()]}]})
         self.assertIn(
             "*Change it, one hook at a time, using a text editor:*\n\n"
-            "**Hook 1 has an invalid `timeout`.** In our test, Claude Code 2.1.333 skipped a command hook with such a "
+            "**Hook 1 has an invalid `timeout`.** In our test, Claude Code skipped a command hook with such a "
             "value. If you want this hook to run, set `timeout` to a number of seconds above 0 or delete the `timeout` "
             "field. If you want the hook gone, delete hook 1.\n\n"
             "**Where to edit:** `~/.claude/settings.json`, under `hooks.PreToolUse`, matcher group 1, hook 1."

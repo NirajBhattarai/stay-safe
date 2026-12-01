@@ -312,7 +312,7 @@ def where(record):
 
 def skip_clause(record):
     if record["kind"] in TESTED_KINDS:
-        return ", and Claude Code 2.1.333 skipped such a hook in our test"
+        return ", and Claude Code skipped such a hook in our test"
     return "; stay-safe can't tell whether Claude Code runs it"
 
 
@@ -341,7 +341,7 @@ def hook_entry(record, label, short, path):
     on = "" if f"`{event}`" in label else f" on `{event}`"
     if record["invalid"]:
         if kind in TESTED_KINDS:
-            effect = f"In our test, Claude Code 2.1.333 skipped a {TESTED_NAMES[kind]} with such a value."
+            effect = f"In our test, Claude Code skipped a {TESTED_NAMES[kind]} with such a value."
         else:
             effect = "stay-safe can't tell whether Claude Code runs it."
         fixes = " and ".join(field_fix(field, event) for field in record["invalid"])

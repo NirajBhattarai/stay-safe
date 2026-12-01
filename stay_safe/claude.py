@@ -38,15 +38,16 @@ MATCHERS = {
     "InstructionsLoaded": ("load reasons", "session_start"), "UserPromptExpansion": ("command names", None),
     "PreSkillShellCommand": ("shell tools", "Bash"), "Elicitation": ("MCP servers", None),
     "ElicitationResult": ("MCP servers", None)}
-TESTED_SKIP = ("In our test, Claude Code 2.1.333 skipped a command or HTTP hook with such a value; stay-safe can't tell "
-               "how other versions or hook types treat it.")
+TESTED_SKIP = ("In our test, Claude Code skipped a command or HTTP hook with such a value; stay-safe can't tell "
+               "how other Claude Code versions or hook types treat it.")
 FIELD_REASONS = {
     "timeout": "is not a number of seconds above 0. " + TESTED_SKIP,
     "async": "is not true or false. " + TESTED_SKIP,
     "asyncRewake": "is not true or false. " + TESTED_SKIP,
     "onFailure": 'is not "continue" or "block". ' + TESTED_SKIP}
-MATCHER_SKIP = ("In our test, Claude Code 2.1.333 skipped a `SessionStart` matcher group whose `matcher` was a number "
-                "or a list, so none of its hooks ran; stay-safe can't tell how other versions or events treat it.")
+MATCHER_SKIP = ("In our test, Claude Code skipped a `SessionStart` matcher group whose `matcher` was a number "
+                "or a list, so none of its hooks ran; stay-safe can't tell how other Claude Code versions or events "
+                "treat it.")
 FIELD_GAP = re.compile(r"(matcher|timeout|async|asyncRewake|onFailure) under hooks\.([A-Za-z]+) in matcher group "
                        r"([0-9]+)(?:, hooks? ([0-9, and]+))? (is .+)")
 TOOL_EVENTS = {"PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest", "PermissionDenied",
@@ -516,7 +517,7 @@ def field_names(fields):
 
 def invalid_note(record):
     if record["kind"] in TESTED_KINDS:
-        return f"invalid {field_names(record['invalid'])}: Claude Code 2.1.333 skipped such a hook in our test"
+        return f"invalid {field_names(record['invalid'])}: Claude Code skipped such a hook in our test"
     return f"invalid {field_names(record['invalid'])}: stay-safe can't tell whether Claude Code runs it"
 
 
