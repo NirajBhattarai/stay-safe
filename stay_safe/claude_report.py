@@ -195,7 +195,7 @@ GAPS = {
         "may not have been inspected.",
         "Check that `.claude/settings.json` is readable, or pass it with `--config`."),
 }
-FIELD_STEPS = {"timeout": "Set `timeout` to a number of seconds, or remove it.",
+FIELD_STEPS = {"timeout": "Set `timeout` to a number of seconds above 0, or remove it.",
                "async": "Set `async` to `true` or `false`, or remove it.",
                "asyncRewake": "Set `asyncRewake` to `true` or `false`, or remove it.",
                "onFailure": 'Set `onFailure` to `"continue"` or `"block"`, or remove it.'}

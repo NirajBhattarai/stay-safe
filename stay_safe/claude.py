@@ -39,9 +39,9 @@ MATCHERS = {
     "PreSkillShellCommand": ("shell tools", "Bash"), "Elicitation": ("MCP servers", None),
     "ElicitationResult": ("MCP servers", None)}
 FIELD_REASONS = {
-    "timeout": "is not a number of seconds.",
-    "async": "is not true or false; stay-safe can't tell whether Claude Code waits for a hook with this value.",
-    "asyncRewake": "is not true or false; stay-safe can't tell whether Claude Code waits for a hook with this value.",
+    "timeout": "is not a number of seconds above 0. Claude Code 2.1.333 skips a hook with this value; stay-safe can't tell how other versions treat it.",
+    "async": "is not true or false. Claude Code 2.1.333 skips a hook with this value; stay-safe can't tell how other versions treat it.",
+    "asyncRewake": "is not true or false. Claude Code 2.1.333 skips a hook with this value; stay-safe can't tell how other versions treat it.",
     "onFailure": 'is not "continue" or "block".'}
 FIELD_GAP = re.compile(r"(matcher|timeout|async|asyncRewake|onFailure) under hooks\.([A-Za-z]+) in matcher group "
                        r"([0-9]+)(?:, hooks? ([0-9, and]+))? (is .+)")
@@ -474,7 +474,7 @@ def malformed_fields(handler):
     kind = handler["type"]
     bad = []
     timeout = handler.get("timeout")
-    if "timeout" in handler and (isinstance(timeout, bool) or not isinstance(timeout, (int, float))):
+    if "timeout" in handler and (isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0):
         bad.append("timeout")
     if kind == "command":
         bad += [field for field in BACKGROUND_FIELDS if field in handler and not isinstance(handler[field], bool)]

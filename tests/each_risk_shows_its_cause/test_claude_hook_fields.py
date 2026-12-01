@@ -48,10 +48,13 @@ class ClaudeHookFieldTests(ConfigCase):
         return [gap for gap in report["inspection_gaps"] if "under hooks." in gap]
 
     def test_each_malformed_field_gives_one_gap_naming_the_field_event_group_and_hook(self):
-        cases = {("timeout", "forever"): "is not a number of seconds.",
-                 ("timeout", True): "is not a number of seconds.",
-                 ("async", "true"): "is not true or false",
-                 ("asyncRewake", 1): "is not true or false",
+        skipped = "Claude Code 2.1.333 skips a hook with this value; stay-safe can't tell how other versions treat it."
+        cases = {("timeout", "forever"): "is not a number of seconds above 0. " + skipped,
+                 ("timeout", True): "is not a number of seconds above 0. " + skipped,
+                 ("timeout", 0): "is not a number of seconds above 0. " + skipped,
+                 ("timeout", -1): "is not a number of seconds above 0. " + skipped,
+                 ("async", "true"): "is not true or false. " + skipped,
+                 ("asyncRewake", 1): "is not true or false. " + skipped,
                  ("onFailure", "blockish"): 'is not "continue" or "block".'}
         for (field, value), reason in cases.items():
             with self.subTest(field=field, value=value):
@@ -63,6 +66,17 @@ class ClaudeHookFieldTests(ConfigCase):
                 self.assertEqual(run.returncode, 2)
                 self.assertEqual([risk["rule"] for risk in report["risks"]], ["configured_program"])
                 self.assertNotIn("seed", run.stdout)
+
+    def test_a_timeout_of_zero_or_less_says_to_set_a_number_above_zero(self):
+        for value in (0, -1, -0.5):
+            with self.subTest(value=value):
+                root = self.root / f"timeout-step-{value}"
+                root.mkdir()
+                settings = {"permissions": {"defaultMode": "default"},
+                            "hooks": {"Stop": [{"hooks": [self.command(timeout=value)]}]}}
+                run = run_home(agent_home(root, claude=json.dumps(settings)), "--format", "markdown", cwd=root)
+                self.assertEqual(run.returncode, 2)
+                self.assertIn("Set `timeout` to a number of seconds above 0, or remove it. Use a text editor.", run.stdout)
 
     def test_valid_field_values_give_no_gap(self):
         hook = self.command(timeout=30, **{"async": False, "asyncRewake": False, "onFailure": "block"})
