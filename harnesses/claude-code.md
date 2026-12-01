@@ -50,7 +50,7 @@ This comparison covers the Claude Code docs update from `161fdcb` to `cd01e4e`.
 
 ### Other changes affecting the interpretation of a report
 
-- **Optional hook fields.** The new event uses the existing hook fields. On a `PreToolUse` command hook, the reader still treats `"async": "true"` as synchronous and can say the hook approves tool calls. [Command hook fields] · [Reader fix #263](https://github.com/chalkbadger/stay-safe/issues/263)
+- **Optional hook fields.** The new event uses the existing hook fields. On a `PreToolUse` command hook with `"async": "true"`, the reader reports a gap that names `async` and the hook position, keeps the program finding, and doesn't say the hook can approve tool calls. It reports the same kind of gap for a wrong-typed `matcher`, `timeout`, `asyncRewake` or `onFailure`. [Command hook fields] · [Matcher by event] · [Reader fix #263](https://github.com/chalkbadger/stay-safe/issues/263)
 - **Permission hooks.** In a `-p` run outside `dontAsk` with no permission-prompt tool or SDK callback, Claude Code denies a call that would prompt unless something approves it. The report already describes how a `PermissionRequest` hook can approve that call. [Headless permission requests] · [PermissionRequest decisions]
 - **Permission rules and modes.** Claude Code combines rules across files and the command line. The report identifies competing rules in the files it reads and leaves matching unchecked. The new file-tool wildcard guidance applies to tools outside its Bash and WebFetch allow-rule checks. In an interactive terminal with bypass permissions available, Claude Code can edit a file or run a shell command during planning without prompting. It still prompts when an explicit ask rule matches or when it recognizes an `rm` or `rmdir` command as a critical-path removal. The report identifies the configured mode and leaves the session mode open. [Combined permission rules] · [File-tool allow rules] · [Planning with bypass available]
 - **Desktop SSH.** Desktop can check host allowlists from both server and local managed policy. The finding describes the configured launcher and leaves the host policy unchecked. [Desktop SSH limits] · [Desktop host allowlists]
@@ -92,6 +92,7 @@ This comparison covers the Claude Code docs update from `161fdcb` to `cd01e4e`.
 [Hook events]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L31-L66
 [if field]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L426
 [Command hook fields]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L449-L460
+[Matcher by event]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L292-L341
 [Exec form]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L462-L468
 [Background hooks]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L4261-L4267
 [Prompt hook events]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L4076-L4119

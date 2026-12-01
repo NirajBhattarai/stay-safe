@@ -25,8 +25,20 @@ HOOK_FIELDS = {"command": ("command",), "http": ("url",), "mcp_tool": ("server",
 DECISION_EVENTS = {"PreToolUse", "PermissionRequest"}
 BACKGROUND_FIELDS = ("async", "asyncRewake")
 FAILURE_KINDS = ("command", "http", "mcp_tool")
+TOOL_EVENTS_MATCHED = ("PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest", "PermissionDenied")
+MATCHERS = {
+    **dict.fromkeys(TOOL_EVENTS_MATCHED, ("tool calls", "Bash")),
+    "SessionStart": ("session starts", "startup"), "Setup": ("setup runs", "init"),
+    "SessionEnd": ("session ends", "clear"), "Notification": ("notification types", "permission_prompt"),
+    "SubagentStart": ("agent types", "Explore"), "SubagentStop": ("agent types", "Explore"),
+    "PreCompact": ("compactions", "auto"), "PostCompact": ("compactions", "auto"),
+    "PreModelSwitch": ("model switches", "claude-opus-5"), "PostModelSwitch": ("model switches", "claude-opus-5"),
+    "ConfigChange": ("configuration sources", "user_settings"), "DirectoryAdded": ("added directories", "slash_command"),
+    "FileChanged": ("watched files", ".env"), "StopFailure": ("error types", "rate_limit"),
+    "InstructionsLoaded": ("load reasons", "session_start"), "UserPromptExpansion": ("command names", None),
+    "PreSkillShellCommand": ("shell tools", "Bash"), "Elicitation": ("MCP servers", None),
+    "ElicitationResult": ("MCP servers", None)}
 FIELD_REASONS = {
-    "matcher": "is not text; stay-safe can't tell which tool calls the group matches.",
     "timeout": "is not a number of seconds.",
     "async": "is not true or false; stay-safe can't tell whether Claude Code waits for a hook with this value.",
     "asyncRewake": "is not true or false; stay-safe can't tell whether Claude Code waits for a hook with this value.",
@@ -374,6 +386,7 @@ class SettingsReader(Reader):
                     self.gap("hooks contains a matcher group without a list of handlers; it was not evaluated.")
                     continue
                 matcher_bad = "matcher" in entry and not isinstance(entry["matcher"], str)
+                match_unknown = matcher_bad and event in MATCHERS
                 if matcher_bad:
                     problems.setdefault((event, group, "matcher"), [])
                 for position, handler in enumerate(handlers, 1):
@@ -381,7 +394,7 @@ class SettingsReader(Reader):
                         bad = malformed_fields(handler)
                         for field in bad:
                             problems.setdefault((event, group, field), []).append(position)
-                        found.append(handler_record(event, group, position, handler, bad, matcher_bad))
+                        found.append(handler_record(event, group, position, handler, bad, match_unknown))
                     else:
                         self.gap("hooks contains a handler that is not a valid hook; it was not evaluated.")
         for (event, group, field), positions in problems.items():
@@ -390,7 +403,7 @@ class SettingsReader(Reader):
                 numbers = [str(position) for position in positions]
                 where = (", hooks " + ", ".join(numbers[:-1]) + " and " + numbers[-1]) if len(numbers) > 1 else (
                     f", hook {numbers[0]}")
-            self.gap(f"{field} under hooks.{event} in matcher group {group}{where} {FIELD_REASONS[field]}")
+            self.gap(f"{field} under hooks.{event} in matcher group {group}{where} {field_reason(field, event)}")
         return found
 
     def sandbox(self, value):
@@ -430,6 +443,24 @@ def valid_handler(handler):
         return True
     args = handler["args"]
     return kind == "command" and isinstance(args, list) and all(isinstance(item, str) for item in args)
+
+
+def field_reason(field, event):
+    if field != "matcher":
+        return FIELD_REASONS[field]
+    if event not in MATCHERS:
+        return ("is not text. Claude Code documents no matcher for this event; stay-safe can't tell how it treats "
+                "this value.")
+    return f"is not text; stay-safe can't tell which {MATCHERS[event][0]} the group matches."
+
+
+def matcher_step(event):
+    if event not in MATCHERS:
+        return "Remove `matcher`, because Claude Code documents none for this event."
+    target, example = MATCHERS[event]
+    if example is None:
+        return f"Set `matcher` to text that names the {target} you mean, or remove it."
+    return f'Set `matcher` to text that names the {target} you mean, such as `"{example}"`, or remove it.'
 
 
 def malformed_fields(handler):

@@ -107,3 +107,54 @@ class ClaudeHookFieldTests(ConfigCase):
                       "true or false", markdown)
         self.assertIn("Set `async` to `true` or `false`, or remove it. Use a text editor.", markdown)
         self.assertNotIn("seed", markdown)
+
+    def markdown(self, name, hooks):
+        root = self.root / name
+        root.mkdir()
+        home = agent_home(root, claude=json.dumps({"permissions": {"defaultMode": "default"}, "hooks": hooks}))
+        return run_home(home, cwd=root).stdout
+
+    def test_each_documented_hook_type_gives_a_gap_for_a_malformed_failure_setting(self):
+        hooks = {"command": self.command(), "http": {"type": "http", "url": "https://seed.example/x"},
+                 "mcp_tool": {"type": "mcp_tool", "server": "seed-server", "tool": "seed-tool"}}
+        rules = {"command": ["configured_program"], "http": ["network_access"], "mcp_tool": []}
+        for kind, hook in hooks.items():
+            with self.subTest(kind=kind):
+                run, report = self.run_hooks(f"failure-{kind}", {
+                    "PreToolUse": [{"hooks": [{**hook, "onFailure": "blockish"}]}]})
+                self.assertEqual(len(self.gaps(report)), 1)
+                self.assertIn('onFailure under hooks.PreToolUse in matcher group 1, hook 1 is not "continue" or "block".',
+                              self.gaps(report)[0])
+                self.assertEqual([risk["rule"] for risk in report["risks"]], rules[kind])
+                self.assertEqual(run.returncode, 2)
+                self.assertNotIn("seed", run.stdout)
+                ok = self.run_hooks(f"failure-ok-{kind}", {"PreToolUse": [{"hooks": [{**hook, "onFailure": "block"}]}]})
+                self.assertEqual(self.gaps(ok[1]), [])
+
+    def test_a_malformed_matcher_repair_fits_the_event(self):
+        cases = {"PreToolUse": ("which tool calls the group matches", '`"Bash"`'),
+                 "Notification": ("which notification types the group matches", '`"permission_prompt"`'),
+                 "SessionStart": ("which session starts the group matches", '`"startup"`'),
+                 "Elicitation": ("which MCP servers the group matches", "names the MCP servers you mean, or remove it")}
+        for event, (diagnosis, repair) in cases.items():
+            with self.subTest(event=event):
+                markdown = self.markdown(f"matcher-{event}", {event: [{"matcher": {"tool": "seed"}, "hooks": [self.command()]}]})
+                self.assertIn(diagnosis, markdown)
+                self.assertIn(repair, markdown)
+                if event != "PreToolUse":
+                    self.assertNotIn("`\"Bash\"`", markdown)
+                self.assertNotIn("seed", markdown)
+
+    def test_an_event_without_matcher_support_says_claude_code_documents_none(self):
+        for event in ("Stop", "UserPromptSubmit", "CwdChanged"):
+            with self.subTest(event=event):
+                hooks = {event: [{"matcher": ["seed"], "hooks": [self.command()]}]}
+                markdown = self.markdown(f"none-{event}", hooks)
+                self.assertIn("Claude Code documents no matcher for this event", markdown)
+                self.assertIn("Remove `matcher`, because Claude Code documents none for this event.", markdown)
+                self.assertNotIn("tool calls", markdown)
+                self.assertNotIn("Bash", markdown)
+                run, report = self.run_hooks(f"none-json-{event}", hooks)
+                self.assertEqual(len(self.gaps(report)), 1)
+                self.assertFalse(any(UNKNOWN_MATCH in note for note in self.notes(report)))
+                self.assertEqual([risk["rule"] for risk in report["risks"]], ["configured_program"])

@@ -1,7 +1,7 @@
 import re
 
 from .claude import (RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
-                     COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, read_file,
+                     COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, matcher_step, read_file,
                      MISSING_FILE_MODE, MISSING_MODE, WORKSPACE_COMMANDS, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link
 from .rules import evaluate
@@ -187,8 +187,7 @@ GAPS = {
         "may not have been inspected.",
         "Check that `.claude/settings.json` is readable, or pass it with `--config`."),
 }
-FIELD_STEPS = {"matcher": 'Set `matcher` to text such as `"Bash"`, or remove it.',
-               "timeout": "Set `timeout` to a number of seconds, or remove it.",
+FIELD_STEPS = {"timeout": "Set `timeout` to a number of seconds, or remove it.",
                "async": "Set `async` to `true` or `false`, or remove it.",
                "asyncRewake": "Set `asyncRewake` to `true` or `false`, or remove it.",
                "onFailure": 'Set `onFailure` to `"continue"` or `"block"`, or remove it.'}
@@ -528,7 +527,7 @@ def gap(text, files, entries, gaps):
         field, event, group, hooks, reason = field_gap.groups()
         place = f"in `hooks.{event}`, matcher group {group}" + (f", hook{'s' if ' ' in hooks else ''} {hooks}" if hooks else "")
         lead_step = (f"**Not checked: `{field}`.** `{field}` {place} {reason}",
-                     FIELD_STEPS[field] + " Use a text editor.")
+                     (matcher_step(event) if field == "matcher" else FIELD_STEPS[field]) + " Use a text editor.")
     lead, step = lead_step or (UNKNOWN[0].format(message), UNKNOWN[1])
     return f"{lead}\n\n*What to do:* {step}" + (f"\n\n*File `{files.get(source, source)}`*" if source else "")
 
