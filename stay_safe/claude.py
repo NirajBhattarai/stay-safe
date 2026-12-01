@@ -515,7 +515,7 @@ def handler_note(record, disabled):
     notes += {"filters": [FILTERED], "never_runs": [NEVER]}.get(record["if_state"], [])
     notes += [BACKGROUND] if record["background"] else []
     notes += [SKILL_VERSION] if record["event"] == "PreSkillShellCommand" else []
-    notes += [WAIT_UNKNOWN] if record["wait_unknown"] else []
+    notes += [WAIT_UNKNOWN] if record["wait_unknown"] and not disabled else []
     notes += [MATCH_UNKNOWN] if record["match_unknown"] else []
     notes += [DECIDES] if decides(record) else []
     if not supported(record):

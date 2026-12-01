@@ -7,6 +7,28 @@ UNKNOWN_MATCH = "match unknown"
 APPROVES = "can approve or change tool calls"
 
 
+TOOLS = ("tool calls", ["Bash", "Edit", "Write", "mcp__"])
+PINNED_MATCHES = {
+    **dict.fromkeys(("PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest", "PermissionDenied"), TOOLS),
+    "SessionStart": ("session starts", ["startup", "resume", "clear", "compact", "fork"]),
+    "Setup": ("setup runs", ["init", "maintenance"]),
+    "SessionEnd": ("session ends", ["clear", "resume", "logout", "prompt_input_exit", "other"]),
+    "Notification": ("notification types", ["permission_prompt", "idle_prompt", "auth_success"]),
+    "SubagentStart": ("agent types", ["general-purpose", "Explore", "Plan"]),
+    "SubagentStop": ("agent types", ["general-purpose", "Explore", "Plan"]),
+    "PreCompact": ("compactions", ["manual", "auto"]), "PostCompact": ("compactions", ["manual", "auto"]),
+    "PreModelSwitch": ("model switches", ["claude-opus-5"]), "PostModelSwitch": ("model switches", ["claude-opus-5"]),
+    "ConfigChange": ("configuration sources", ["user_settings", "project_settings", "local_settings"]),
+    "DirectoryAdded": ("added directories", ["slash_command", "register_repo_root"]),
+    "FileChanged": ("watched files", [".envrc", ".env"]),
+    "StopFailure": ("error types", ["rate_limit", "authentication_failed", "server_error"]),
+    "InstructionsLoaded": ("load reasons", ["session_start", "nested_traversal", "include"]),
+    "UserPromptExpansion": ("command names", []), "PreSkillShellCommand": ("shell tools", ["Bash", "PowerShell"]),
+    "Elicitation": ("MCP servers", []), "ElicitationResult": ("MCP servers", [])}
+UNMATCHED = ("UserPromptSubmit", "PostToolBatch", "Stop", "TeammateIdle", "TaskCreated", "TaskCompleted",
+             "WorktreeCreate", "WorktreeRemove", "MessageDisplay", "CwdChanged")
+
+
 class ClaudeHookFieldTests(ConfigCase):
     def run_hooks(self, name, hooks):
         root = self.root / name
@@ -158,3 +180,41 @@ class ClaudeHookFieldTests(ConfigCase):
                 self.assertEqual(len(self.gaps(report)), 1)
                 self.assertFalse(any(UNKNOWN_MATCH in note for note in self.notes(report)))
                 self.assertEqual([risk["rule"] for risk in report["risks"]], ["configured_program"])
+
+    def test_every_event_gets_the_matcher_advice_the_pinned_table_gives_it(self):
+        from stay_safe.claude import HOOK_EVENTS
+        self.assertEqual(set(PINNED_MATCHES) | set(UNMATCHED), HOOK_EVENTS)
+        self.assertEqual(len(HOOK_EVENTS), 34)
+        for event in sorted(HOOK_EVENTS):
+            with self.subTest(event=event):
+                markdown = self.markdown(f"sweep-{event}", {
+                    event: [{"matcher": {"seed": 1}, "hooks": [self.command()]}]})
+                run, report = self.run_hooks(f"sweep-json-{event}", {
+                    event: [{"matcher": {"seed": 1}, "hooks": [self.command()]}]})
+                self.assertEqual(len(self.gaps(report)), 1)
+                noted = any(UNKNOWN_MATCH in note for note in self.notes(report))
+                if event in UNMATCHED:
+                    self.assertIn("Claude Code documents no matcher for this event", markdown)
+                    self.assertIn("Remove `matcher`", markdown)
+                    self.assertFalse(noted)
+                else:
+                    noun, examples = PINNED_MATCHES[event]
+                    self.assertIn(f"which {noun} the group matches", markdown)
+                    self.assertTrue(noted)
+                    quoted = [value for value in examples if f'`"{value}"`' in markdown]
+                    self.assertEqual(len(quoted), 1 if examples else 0)
+                self.assertEqual([risk["rule"] for risk in report["risks"]], ["configured_program"])
+                self.assertNotIn("seed", markdown)
+
+    def test_a_disabled_hook_with_a_malformed_async_keeps_its_gap_and_drops_the_waiting_note(self):
+        for disabled in (True, False):
+            with self.subTest(disable_all_hooks=disabled):
+                root = self.root / f"disabled-{disabled}"
+                root.mkdir()
+                hooks = {"PreToolUse": [{"hooks": [self.command(**{"async": "true"})]}]}
+                settings = {"permissions": {"defaultMode": "default"}, "disableAllHooks": disabled, "hooks": hooks}
+                home = agent_home(root, claude=json.dumps(settings))
+                report = json.loads(run_home(home, "--format", "json", cwd=root).stdout)
+                self.assertEqual(len(self.gaps(report)), 1)
+                self.assertEqual(any(WAITS in note for note in self.notes(report)), not disabled)
+                self.assertEqual(any("turned off by disableAllHooks" in note for note in self.notes(report)), disabled)
