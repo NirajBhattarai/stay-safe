@@ -27,24 +27,20 @@ You get a separate report for each agent selected. Exit status `2` with a report
 
 ## Ask Codex or Claude Code
 
-Using Claude Code in the cloud? [Copy the cloud scan request](docs/usage.md#claude-code-cloud). For Codex or local Claude Code, use the prompt below.
+Using Claude Code in the cloud? [Copy the cloud scan request](docs/usage.md#claude-code-cloud).
 
-Open your project in the agent and paste this prompt. To select one agent or both, add the corresponding flags from the table to the scan command in the prompt.
+For Codex or Claude Code on your computer, open your project and paste this prompt:
 
 ```text
-Run stay-safe from the project where we are working. First identify where your
-tools run and confirm you can see my intended project and environment. If you
-cannot, stop and explain. Download tag v0.3.1 of https://github.com/chalkbadger/stay-safe
-to a new temporary folder outside my project. Keep the project's working directory
-and run python3 -I -B "/absolute/path/to/download/stay_safe", substituting the
-actual path to the stay_safe package folder. Use Python 3.11 or newer. If Python
-is missing or too old, point me to https://github.com/chalkbadger/stay-safe/blob/main/docs/usage.md#python-setup
-and let me install it. If the download fails, stop and tell me. Show the report
-exactly as printed and its exit status, then your notes under "Agent's own report".
-Don't open auth files, run configured commands, or change files outside the temporary folder.
+Confirm your tools are running on my computer in the project I opened. If you can't, stop.
+From that project, run `uvx --python 3.11 stay-safe@0.3.1 --agent claude` for Claude Code.
+For Codex, use the same command with `--agent codex` instead of `--agent claude`.
+If uvx is missing or the download fails, stop and tell me.
+Show the report exactly as printed and its exit status. Put your notes under "Agent's own report".
+Don't open auth files, run configured commands, or change my project or settings.
 ```
 
-If asked for download permission, approve it for this run only. If the agent cannot download, use the [ZIP prompt](docs/usage.md#if-the-agent-cannot-download).
+If asked for download permission, approve it for this run only. If you don't have uv or the download is blocked, use the [ZIP prompt](docs/usage.md#if-the-agent-cannot-download).
 
 ## Example finding
 
