@@ -514,7 +514,7 @@ def decides(record):
 
 
 def effect(record, disabled):
-    if not disabled and runs(record) and record["kind"] in FACTS and not record["background"]:
+    if not disabled and runs(record) and record["kind"] in FACTS and not record["background"] and not record["wait_unknown"]:
         return EFFECTS.get(record["event"])
     return None
 

@@ -93,6 +93,21 @@ class ClaudeHookFieldTests(ConfigCase):
         self.assertIn(WAITS, " ".join(self.notes(report)))
         self.assertNotIn(APPROVES, " ".join(self.notes(report)))
 
+    def test_a_malformed_wait_field_on_a_stop_family_event_makes_no_effect_claim(self):
+        pinned = {"Stop": "can block stopping", "SubagentStop": "can block the subagent from stopping",
+                  "TeammateIdle": "can keep the teammate working", "TaskCompleted": "can keep the task open",
+                  "TaskCreated": "can cancel the task"}
+        for event, effect in pinned.items():
+            for field in ("async", "asyncRewake"):
+                with self.subTest(event=event, field=field):
+                    run, report = self.run_hooks(f"{event}-{field}", {event: [{"hooks": [self.command(**{field: "true"})]}]})
+                    self.assertEqual(run.returncode, 2)
+                    self.assertEqual([risk["rule"] for risk in report["risks"]], ["configured_program"])
+                    self.assertNotIn(effect, report["risks"][0]["explanation"])
+                    self.assertNotIn(effect, " ".join(self.notes(report)))
+                    self.assertIn(WAITS, " ".join(self.notes(report)))
+                    self.assertIn(f"{field} under hooks.{event} in matcher group 1, hook 1", " ".join(self.gaps(report)))
+
     def test_two_malformed_hooks_share_one_gap_and_the_valid_sibling_keeps_its_claim(self):
         run, report = self.run_hooks("repeat", {"PreToolUse": [{"hooks": [
             self.command(**{"async": "true"}), self.command(**{"async": "true"}), self.command()]}]})
