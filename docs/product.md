@@ -1,9 +1,9 @@
 # stay-safe
 
-stay-safe helps people check their Codex files for risky settings. Its report
+stay-safe helps people check their Codex and Claude Code settings. Its report
 explains each warning and suggests what to do.
 
-It reads settings and saved approvals from files. Only some settings are covered.
+It reads Codex settings and saved approvals, and Claude Code user and project settings. Only some settings are covered.
 It does not test live connections or what Codex will actually allow. The
 [full scope](report.md#full-scope) explains the limits.
 
@@ -35,7 +35,7 @@ and a challenge outlives the maintainer's verdict.
 
 - **What it found.** The report shows what stay-safe found in the files it read.
   It names the defaults it used.
-- **What the settings mean.** The [meanings table](../harnesses/codex.md) lists
-  the settings stay-safe checks and the Codex sources it uses.
+- **What the settings mean.** The meanings tables for [Codex](../harnesses/codex.md) and
+  [Claude Code](../harnesses/claude-code.md) list supported settings and their sources.
 - **What remains unknown.** The report says when it could not complete a check.
   A report with no warnings does not mean the setup is safe.

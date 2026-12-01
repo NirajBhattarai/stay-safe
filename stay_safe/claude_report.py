@@ -1,7 +1,7 @@
 import re
 
 from .claude import (RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
-                     COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, matcher_step, read_file,
+                     CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, matcher_step, read_file,
                      MISSING_FILE_MODE, MISSING_MODE, WORKSPACE_COMMANDS, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link
 from .rules import evaluate
@@ -19,6 +19,14 @@ SCOPE = [
     "Commands, addresses, paths and other values in rules and settings are withheld, except a first word on "
     "stay-safe's program list.",
 ]
+CLOUD_CONTEXT = ("These findings describe the checked-out repository in a standalone Anthropic-hosted session with one "
+                 "connected repository. A Claude Project thread skips repository hooks and permission rules. "
+                 "Hosted sessions with multiple repositories skip repository hooks. For either case or an unknown "
+                 "session type, open a standalone hosted "
+                 "session outside Projects and select just this repository.")
+CLOUD_SCOPE = [CLOUD_CONTEXT,
+               "Discovery reads only `.claude/settings.json` in the current cloud checkout. Laptop settings, "
+               "environment network policy, setup scripts and organization policy are outside this scan.", *SCOPE[2:]]
 WHAT = {
     ("commands_without_prompts", None):
         "Set `permissions.defaultMode` to `default` to stop requesting bypass in this file. "
@@ -202,7 +210,7 @@ WORDS = {"default": "`default` (asks before most actions)", "manual": "`manual` 
          "addresses withheld": "some addresses (left out)"}
 
 
-def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, discovered_files=None):
+def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, discovered_files=None, cloud=False):
     entries, gaps, sources_read = [], list(gaps), []
     project_unread = PROJECT_FOLDER_GAP in gaps
     scopes = list(scopes) + [None] * (len(paths) - len(scopes))
@@ -214,7 +222,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         source = f"settings-{index}"
         selected = (repo_files or {}).get(path)
         found, missing = read_file(path, source, discovered=discovered, sources_read=sources_read,
-                                   scope=scopes[index - 1], location=selected, competing_rules=competing_rules)
+                                   scope=scopes[index - 1], location=selected, competing_rules=competing_rules, cloud=cloud)
         if selected and selected.lines:
             repo_locations[source] = (selected.uri, selected.lines)
         if scopes[index - 1] == "project" and source not in sources_read and not found:
@@ -241,7 +249,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
-        risk["explanation"] = hook_headline(risk["rule"], entry["facts"]) if entry["kind"] == "hook" else headline(risk, entry["facts"])
+        if entry["kind"] == "hook":
+            risk["explanation"] = hook_headline(risk["rule"], entry["facts"], cloud)
+        elif cloud and risk["rule"] == "configured_program":
+            risk["explanation"] = (f"This project file specifies a command in `{entry['name']}`. "
+                                   "Its use by the cloud runtime was not checked.")
+        else:
+            risk["explanation"] = headline(risk, entry["facts"])
         if entry["kind"] == "allow rule":
             risk["explanation"] += competing_rule_note(entry["source"], competing_rules, discovered)
         if risk["rule"] == "commands_without_prompts":
@@ -264,7 +278,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     if revision is None:
         gaps.append(GAP)
     return {**({"_repo_locations": repo_locations} if repo_locations else {}),
-            "format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": list(SCOPE),
+            "format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": list(CLOUD_SCOPE if cloud else SCOPE),
+            "_cloud": cloud,
             "file_inspection": "incomplete" if gaps else "complete for supported fields", "sources_read": sources_read,
             "catalog": [{k: v for k, v in entry.items() if k != "facts"} for entry in entries],
             "_source_scopes": source_scopes,
@@ -299,7 +314,7 @@ def series(items, last):
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + last + items[-1]
 
 
-def hook_headline(rule, facts):
+def hook_headline(rule, facts, cloud):
     records = facts["handlers"]
     running = [record for record in records if runs(record)]
     places = series([f"on {place(record)}" for record in running], " and ")
@@ -309,6 +324,10 @@ def hook_headline(rule, facts):
     else:
         count = "an HTTP hook" if len(running) == 1 else f"{len(running)} HTTP hooks"
         lead = f"This file's `hooks` setting has {count} set to send hook data to a web address: {places}."
+    if cloud:
+        action = "run" if rule == "configured_program" else "send event data to a web address through"
+        lead = (f"In a standalone hosted session with one repository, Claude Code can {action} {count} "
+                f"in the cloud workspace: {places}.")
     for record in records:
         if decides(record):
             lead += f" {subject(record)} can also approve tool calls without asking you and change what they do."
@@ -327,7 +346,7 @@ def hook_headline(rule, facts):
     if facts["allowlist"]:
         lead += (" `allowedHttpHookUrls` is set, so Claude Code sends only if the address matches it; stay-safe didn't "
                  "check whether it does.")
-    if facts["project"]:
+    if facts["project"] and not cloud:
         lead += TRUST.format("it" if len(running) == 1 else "them")
     return lead
 
@@ -556,7 +575,7 @@ def gap_blocks(gaps, files, entries):
     return blocks
 
 
-def setup_line(entry, files):
+def setup_line(entry, files, cloud=False):
     if entry["name"] in WORKSPACE_COMMANDS:
         name = entry["name"]
         for note in entry["observations"]:
@@ -569,6 +588,9 @@ def setup_line(entry, files):
                 location = "This file" if source == "this file" else f"`{files.get(source, source)}`"
                 return f"- `{name}`: {location} sets `disableAllHooks` to `true`."
         return f"- `{name}`: This file specifies a command. The command text is withheld."
+    if cloud and entry["name"] == "permissions.defaultMode" and entry["observations"][0] not in CLOUD_MODES:
+        mode, explanation = entry["observations"]
+        return f"- Permission mode: `{mode}`. {explanation}"
     keys = entry["name"].split(".")
     words = [WORDS.get(o, f"starts with `{o[9:]}`" if o.startswith("program: ") else o.removeprefix("tool: "))
              for o in entry["observations"]]
@@ -594,6 +616,9 @@ def markdown(report, files=None):
                   f"{'that file says' if len(sources) == 1 else 'those files say'}, without running Claude Code.", ""]
     else:
         lines += ["stay-safe read no Claude Code settings file. See Not checked for the reason.", ""]
+    cloud = report.get("_cloud", False)
+    if cloud:
+        lines += [CLOUD_CONTEXT, ""]
     blocks, titles = [], []
     for number, risk in enumerate(risks, 1):
         source, _, name = risk["entry"].partition(":")
@@ -626,7 +651,9 @@ def markdown(report, files=None):
                   f"(#{heading_id(f'{HARNESS} not checked')}).", ""]
     lines += [f"## {HARNESS} findings", ""]
     if risks:
-        lines += [NOTE, "", "\n\n---\n\n".join(blocks), ""]
+        note = ("Review the named setting in the cloud checkout. If you change it, rerun stay-safe from the "
+                "repository root." if cloud else NOTE)
+        lines += [note, "", "\n\n---\n\n".join(blocks), ""]
     else:
         lines += ["None of stay-safe's rules matched your Claude Code settings. That doesn't mean your setup is safe: "
                   "see what stay-safe didn't check and what this report can't see, below.", ""]
@@ -639,7 +666,7 @@ def markdown(report, files=None):
     lines += [f"## {HARNESS} setup", ""]
     groups = {}
     for entry in report["catalog"]:
-        groups.setdefault(entry["source"], []).append(setup_line(entry, files))
+        groups.setdefault(entry["source"], []).append(setup_line(entry, files, cloud))
     for source, entries in groups.items():
         where = f"`{files[source]}` (`{source}`)" if source in files else f"`{source}`, the file you passed with `--config`"
         lines += [f"**Settings file {where}**", *entries, ""]
@@ -651,7 +678,7 @@ def markdown(report, files=None):
               f"- [What each Claude Code setting means, with official evidence]({meanings}) (`harnesses/claude-code.md`)"
               if meanings else "Source links are left out because stay-safe couldn't tell which commit it's running from.",
               "", f"## What the {HARNESS} report can't see", ""]
-    lines += [f"- {line}" for line in SCOPE]
+    lines += [f"- {line}" for line in report["scope"] if not (cloud and line == CLOUD_CONTEXT)]
     lines += ["", "---", "",
               f"Made by stay-safe {made_by(report['provenance']) if meanings else '(commit unknown)'} · report format "
               f"{report['format_version']} · [Report a problem or suggest an idea]({REPOSITORY}/issues/new/choose)"]

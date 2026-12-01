@@ -617,8 +617,8 @@ def exclude_account_files(read_file):
     return checked
 
 
-def open_input(path):
-    return os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+def open_input(path, *, dir_fd=None):
+    return os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=dir_fd)
 
 
 @exclude_account_files
