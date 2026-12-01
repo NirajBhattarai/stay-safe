@@ -23,6 +23,11 @@ NAMED = {"additionalDirectories", "agent", "allowedMcpServers", "apiKeyHelper",
 HOOK_FIELDS = {"command": ("command",), "http": ("url",), "mcp_tool": ("server", "tool"), "prompt": ("prompt",),
                "agent": ("prompt",)}
 DECISION_EVENTS = {"PreToolUse", "PermissionRequest"}
+EFFECTS = {"Stop": "can block stopping and keep Claude working",
+           "SubagentStop": "can block the subagent from stopping",
+           "TeammateIdle": "can keep the teammate working", "TaskCompleted": "can keep the task open",
+           "TaskCreated": "can cancel the task"}
+MODEL_EFFECTS = ("Stop", "SubagentStop")
 BACKGROUND_FIELDS = ("async", "asyncRewake")
 FAILURE_KINDS = ("command", "http", "mcp_tool")
 TOOL_EVENTS_MATCHED = ("PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest", "PermissionDenied")
@@ -494,7 +499,8 @@ def handler_record(event, group, position, handler, bad, matcher_bad):
     background = kind == "command" and (handler.get("async") is True or handler.get("asyncRewake") is True)
     return {"event": event, "group": group, "position": position, "kind": kind, "background": background,
             "if_state": condition, "exec": "args" in handler,
-            "invalid": (["matcher"] if matcher_bad else []) + list(bad)}
+            "invalid": (["matcher"] if matcher_bad else []) + list(bad),
+            "continue_on_block": handler.get("continueOnBlock") is True}
 
 
 def supported(record):
@@ -508,6 +514,17 @@ def runs(record):
 def decides(record):
     return (runs(record) and record["kind"] in FACTS and not record["background"] and not record["invalid"]
             and record["event"] in DECISION_EVENTS)
+
+
+def effect(record, disabled):
+    if disabled or not runs(record) or record["background"] or record["invalid"]:
+        return None
+    kind, event = record["kind"], record["event"]
+    if kind in FACTS or (kind in ("prompt", "agent") and event in MODEL_EFFECTS):
+        return EFFECTS.get(event)
+    if event == "TeammateIdle" and (kind == "agent" or kind == "prompt" and record["continue_on_block"]):
+        return EFFECTS[event]
+    return None
 
 
 def field_names(fields):
@@ -529,6 +546,7 @@ def handler_note(record, disabled):
     notes += [SKILL_VERSION] if record["event"] == "PreSkillShellCommand" else []
     notes += [invalid_note(record)] if record["invalid"] and not disabled else []
     notes += [DECIDES] if decides(record) else []
+    notes += [effect(record, disabled)] if effect(record, disabled) else []
     if not supported(record):
         notes.append(UNSUPPORTED.format(HEADS[record["kind"]][0].split(";")[0], record["event"]))
         if record["event"] == "PreSkillShellCommand" and record["kind"] in ("prompt", "agent") and not disabled:

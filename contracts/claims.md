@@ -199,6 +199,18 @@ Tests: [tests/invalid_hook_settings_say_what_to_fix/](../tests/invalid_hook_sett
 - When I set a valid value, or a field the hook type doesn't document, I see no gap. `test_claude_hook_fields.py::test_valid_field_values_give_no_gap`, `test_claude_hook_fields.py::test_fields_a_hook_type_does_not_document_are_not_checked_on_it`
 - When I configure several hooks, or a hook with an invalid field, I see one entry per hook with its edit and where to make it. `test_claude_hook_fields.py::test_the_two_hook_sample_gives_each_hook_its_own_entry`
 
+## [hooks_that_keep_work_going] I can see which hooks can keep Claude, a subagent or a teammate working, and how to remove each one.
+Issue: https://github.com/chalkbadger/stay-safe/issues/292
+Tests: [tests/hooks_that_keep_work_going/](../tests/hooks_that_keep_work_going/)
+
+- When I configure a command or HTTP hook on `Stop`, `SubagentStop`, `TeammateIdle`, `TaskCompleted` or `TaskCreated`, I see what it can do on that event, and a `Notification` hook gets no such sentence. `test_claude_hook_effects.py::test_each_event_gets_the_effect_the_pinned_table_gives_it_and_no_other`, `test_claude_hook_effects.py::test_a_stop_command_hook_says_it_can_block_stopping_and_a_notification_one_does_not`
+- When I put several command hooks in one `Stop` group, I see the sentence only on the hooks Claude Code waits for, not on `async` or `asyncRewake` hooks. `test_claude_hook_effects.py::test_each_decision_belongs_to_its_own_stop_handler`
+- When I configure a prompt or agent hook, I see the sentence on `Stop` and `SubagentStop`, and on `TeammateIdle` for an agent hook or a prompt hook with `continueOnBlock` set to `true`. `test_claude_hook_effects.py::test_prompt_and_agent_hooks_get_the_effect_the_docs_give_their_event`
+- When I turn hooks off with `disableAllHooks`, I see no such sentence. `test_claude_hook_effects.py::test_a_disabled_stop_hook_does_not_say_it_can_block_stopping`, `test_claude_hook_effects.py::test_a_disabled_prompt_hook_on_stop_does_not_say_it_can_block_stopping`, `test_claude_hook_effects.py::test_a_disabled_teammate_hook_gets_no_entry`
+- When I give such a hook an invalid field, I see no such sentence. `test_claude_hook_effects.py::test_a_hook_with_an_invalid_field_makes_no_effect_claim`
+- When I configure a `Stop` command hook, I see an entry saying it can keep Claude working and where to delete it. `test_claude_hook_effects.py::test_a_stop_command_hook_gets_its_own_entry_with_the_edit`
+- When I configure a prompt or agent hook that can keep a teammate working, I see an entry under its setup line saying so and where to delete it. `test_claude_hook_effects.py::test_the_teammate_sample_shows_each_hook_that_keeps_the_teammate_working`
+
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
 Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)

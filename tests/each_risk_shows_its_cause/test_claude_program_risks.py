@@ -229,7 +229,8 @@ class ClaudeProgramRiskTests(ConfigCase):
         first = "hook 1 of matcher group 1 under `hooks.Stop`"
         second = "hook 1 of matcher group 1 under `hooks.PreToolUse`"
         self.assertIn("*Change it, one hook at a time, using a text editor:*\n\n"
-                      "**The `Stop` hook at matcher group 1, hook 1 runs a command.** To stop it, delete that hook."
+                      "**The `Stop` hook at matcher group 1, hook 1 can keep Claude working when it would otherwise "
+                      "stop.** If you want to stop this check from sending Claude back to work, delete that hook."
                       "\n\n**Where to edit:** `.claude/settings.json`, under `hooks.Stop`, matcher group 1, hook 1.",
                       markdown)
         self.assertIn("**The `PreToolUse` hook at matcher group 1, hook 1 can run before Claude uses a tool.**", markdown)
@@ -240,12 +241,16 @@ class ClaudeProgramRiskTests(ConfigCase):
         self.assertEqual(self.result(run, report),
                          (0, "", "Claude Code", [("settings-2:hooks", "configured_program")], []))
         self.assertEqual(self.catalog(report, "hooks"),
-                         {"settings-2": ["command withheld", "Stop: matcher group 1, hook 1", "project settings"]})
+                         {"settings-2": ["command withheld", "Stop: matcher group 1, hook 1; can block stopping and keep "
+                                         "Claude working", "project settings"]})
         self.assertEqual(report["risks"][0]["explanation"],
                          "This file's `hooks` setting runs a command hook on your computer: on `Stop` (matcher group "
-                         "1, hook 1)." + TRUST.format("it"))
+                         "1, hook 1). The `Stop` hook at matcher group 1, hook 1 can block stopping and keep Claude "
+                         "working." + TRUST.format("it"))
         markdown = run_home(home, cwd=folder).stdout
-        self.assertIn(f"*Change it:* in `.claude/settings.json`, remove {first} using a text editor.", markdown)
+        self.assertIn("**Hook 1 can keep Claude working when it would otherwise stop.** If you want to stop this check "
+                      "from sending Claude back to work, delete hook 1.\n\n**Where to edit:** `.claude/settings.json`, "
+                      "under `hooks.Stop`, matcher group 1, hook 1.", markdown)
         self.assertNotIn("seed", markdown + run.stdout)
 
     def test_turning_hooks_off_in_user_settings_does_not_override_the_project(self):
@@ -331,6 +336,7 @@ class ClaudeProgramRiskTests(ConfigCase):
                          (0, "", "Claude Code", [("settings-2:hooks", "configured_program")], []))
         self.assertEqual(report["risks"][0]["explanation"],
                          "This file's `hooks` setting runs a command hook on your computer: on `Stop` (matcher group "
-                         "1, hook 1). The `SessionStart` hook at matcher group 1, hook 1 has an `if` rule on an event "
+                         "1, hook 1). The `Stop` hook at matcher group 1, hook 1 can block stopping and keep Claude working. "
+                         "The `SessionStart` hook at matcher group 1, hook 1 has an `if` rule on an event "
                          "without tool calls, so it never runs." + TRUST.format("it"))
         self.assertNotIn("seed", run.stdout)
