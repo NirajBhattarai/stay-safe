@@ -21,13 +21,22 @@ Open a standalone session at [Claude Code on the web](https://claude.ai/code), o
 Paste the whole prompt. It downloads a pinned preview of the scanner inside the hosted workspace. See the [cloud settings evidence](../harnesses/claude-code.md) for the file and permission-mode scope.
 
 ```text
-Check the repository selected for this session. First confirm from the session
-details that this is a standalone Anthropic-hosted Claude Code session outside
-Projects with exactly one connected repository. If the details aren't visible,
-ask me to confirm those three facts. For a Project thread, multiple repositories,
-a self-hosted environment or an unknown session type, stop and tell me to open
-https://claude.ai/code outside Projects, select an Anthropic-hosted environment
-and connect just the intended repository. Do not infer session type from files.
+Before inspecting the checkout or running shell commands, confirm three facts:
+Anthropic hosts this session, exactly one repository is connected, and this
+is a standalone session opened outside Claude Projects. Use explicit session
+details or my confirmation for this session. A missing or empty Project field
+leaves the third fact unknown, even if the other two are confirmed. A desktop
+origin, branch name or file in the checkout cannot establish it either.
+
+If any requirement is known to be false, stop. Say "No scan ran" and tell me
+to open https://claude.ai/code outside Projects, select an Anthropic-hosted
+environment and connect just the intended repository.
+
+Ask me about any missing facts and wait for my reply before proceeding.
+If Project status is missing, ask: "Did you open this session from
+inside a Claude Project or as a standalone Code session outside Projects?"
+If I say it is a Project thread or cannot confirm a required fact, stop with
+the same guidance. Continue only once all three facts are confirmed.
 
 Locate that connected checkout and confirm its repository and branch against the
 session selection. If it is missing or different, stop and tell me to select
