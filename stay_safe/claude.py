@@ -28,6 +28,33 @@ EFFECTS = {"Stop": "can block stopping and keep Claude working",
            "TeammateIdle": "can keep the teammate working", "TaskCompleted": "can keep the task open",
            "TaskCreated": "can cancel the task"}
 MODEL_EFFECTS = ("Stop", "SubagentStop")
+BACKGROUND_FIELDS = ("async", "asyncRewake")
+FAILURE_KINDS = ("command", "http", "mcp_tool")
+TOOL_EVENTS_MATCHED = ("PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest", "PermissionDenied")
+MATCHERS = {
+    **dict.fromkeys(TOOL_EVENTS_MATCHED, ("tool calls", "Bash")),
+    "SessionStart": ("session starts", "startup"), "Setup": ("setup runs", "init"),
+    "SessionEnd": ("session ends", "clear"), "Notification": ("notification types", "permission_prompt"),
+    "SubagentStart": ("agent types", "Explore"), "SubagentStop": ("agent types", "Explore"),
+    "PreCompact": ("compactions", "auto"), "PostCompact": ("compactions", "auto"),
+    "PreModelSwitch": ("model switches", "claude-opus-5"), "PostModelSwitch": ("model switches", "claude-opus-5"),
+    "ConfigChange": ("configuration sources", "user_settings"), "DirectoryAdded": ("ways a directory was added", "slash_command"),
+    "FileChanged": ("watched files", ".env"), "StopFailure": ("error types", "rate_limit"),
+    "InstructionsLoaded": ("load reasons", "session_start"), "UserPromptExpansion": ("command names", None),
+    "PreSkillShellCommand": ("shell tools", "Bash"), "Elicitation": ("MCP servers", None),
+    "ElicitationResult": ("MCP servers", None)}
+TESTED_SKIP = ("In our test, Claude Code skipped a command or HTTP hook with such a value; stay-safe can't tell "
+               "how other Claude Code versions or hook types treat it.")
+FIELD_REASONS = {
+    "timeout": "is not a number of seconds above 0. " + TESTED_SKIP,
+    "async": "is not true or false. " + TESTED_SKIP,
+    "asyncRewake": "is not true or false. " + TESTED_SKIP,
+    "onFailure": 'is not "continue" or "block". ' + TESTED_SKIP}
+MATCHER_SKIP = ("In our test, Claude Code skipped a `SessionStart` matcher group whose `matcher` was a number "
+                "or a list, so none of its hooks ran; stay-safe can't tell how other Claude Code versions or events "
+                "treat it.")
+FIELD_GAP = re.compile(r"(matcher|timeout|async|asyncRewake|onFailure) under hooks\.([A-Za-z]+) in matcher group "
+                       r"([0-9]+)(?:, hooks? ([0-9, and]+))? (is .+)")
 TOOL_EVENTS = {"PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest", "PermissionDenied",
                "PreSkillShellCommand"}
 ALL_TYPES = ("command", "http", "mcp_tool", "prompt", "agent")
@@ -86,6 +113,7 @@ EXEC = "exec form; arguments withheld"
 FILTERED = "runs only for matching tool calls; if rule withheld"
 NEVER = "never runs: if is set on an event without tool calls"
 BACKGROUND = "runs in the background; can't approve or block"
+TESTED_KINDS = ("command", "http")
 BLOCKS = "can block the call or let it continue"
 READS = "can read and search files"
 NORMAL_FLOW = "leaves the decision to the normal flow"
@@ -360,7 +388,7 @@ class SettingsReader(Reader):
         if not isinstance(value, dict):
             self.gap("hooks is not an object of hook events; its hooks were not evaluated.")
             return []
-        found = []
+        found, problems = [], {}
         for event, groups in value.items():
             if event not in HOOK_EVENTS:
                 self.gap(UNKNOWN_EVENT)
@@ -373,11 +401,24 @@ class SettingsReader(Reader):
                 if not isinstance(handlers, list):
                     self.gap("hooks contains a matcher group without a list of handlers; it was not evaluated.")
                     continue
+                matcher_bad = "matcher" in entry and not isinstance(entry["matcher"], str)
+                if matcher_bad:
+                    problems.setdefault((event, group, "matcher"), [])
                 for position, handler in enumerate(handlers, 1):
                     if valid_handler(handler):
-                        found.append(handler_record(event, group, position, handler))
+                        bad = malformed_fields(handler)
+                        for field in bad:
+                            problems.setdefault((event, group, field), []).append(position)
+                        found.append(handler_record(event, group, position, handler, bad, matcher_bad))
                     else:
                         self.gap("hooks contains a handler that is not a valid hook; it was not evaluated.")
+        for (event, group, field), positions in problems.items():
+            where = ""
+            if positions:
+                numbers = [str(position) for position in positions]
+                where = (", hooks " + ", ".join(numbers[:-1]) + " and " + numbers[-1]) if len(numbers) > 1 else (
+                    f", hook {numbers[0]}")
+            self.gap(f"{field} under hooks.{event} in matcher group {group}{where} {field_reason(field, event)}")
         return found
 
     def sandbox(self, value):
@@ -419,7 +460,37 @@ def valid_handler(handler):
     return kind == "command" and isinstance(args, list) and all(isinstance(item, str) for item in args)
 
 
-def handler_record(event, group, position, handler):
+def field_reason(field, event):
+    if field != "matcher":
+        return FIELD_REASONS[field]
+    if event not in MATCHERS:
+        return "is not text, and Claude Code documents no matcher for this event. " + MATCHER_SKIP
+    return "is not text. " + MATCHER_SKIP
+
+
+def matcher_step(event):
+    if event not in MATCHERS:
+        return "Remove `matcher`, because Claude Code documents none for this event."
+    target, example = MATCHERS[event]
+    if example is None:
+        return f"Set `matcher` to text that names the {target} you mean, or remove it."
+    return f'Set `matcher` to text that names the {target} you mean, such as `"{example}"`, or remove it.'
+
+
+def malformed_fields(handler):
+    kind = handler["type"]
+    bad = []
+    timeout = handler.get("timeout")
+    if "timeout" in handler and (isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0):
+        bad.append("timeout")
+    if kind == "command":
+        bad += [field for field in BACKGROUND_FIELDS if field in handler and not isinstance(handler[field], bool)]
+    if kind in FAILURE_KINDS and "onFailure" in handler and handler["onFailure"] not in ("continue", "block"):
+        bad.append("onFailure")
+    return bad
+
+
+def handler_record(event, group, position, handler, bad, matcher_bad):
     kind = handler["type"]
     if "if" not in handler:
         condition = "none"
@@ -427,7 +498,8 @@ def handler_record(event, group, position, handler):
         condition = "filters" if event in TOOL_EVENTS else "never_runs"
     background = kind == "command" and (handler.get("async") is True or handler.get("asyncRewake") is True)
     return {"event": event, "group": group, "position": position, "kind": kind, "background": background,
-            "if_state": condition, "exec": "args" in handler}
+            "if_state": condition, "exec": "args" in handler,
+            "invalid": (["matcher"] if matcher_bad else []) + list(bad)}
 
 
 def supported(record):
@@ -439,7 +511,7 @@ def runs(record):
 
 
 def decides(record):
-    return (runs(record) and record["kind"] in FACTS and not record["background"]
+    return (runs(record) and record["kind"] in FACTS and not record["background"] and not record["invalid"]
             and record["event"] in DECISION_EVENTS)
 
 
@@ -449,6 +521,15 @@ def effect(record, disabled):
     if record["kind"] in FACTS or (record["kind"] in ("prompt", "agent") and record["event"] in MODEL_EFFECTS):
         return EFFECTS.get(record["event"])
     return None
+def field_names(fields):
+    names = [f"`{field}`" for field in fields]
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def invalid_note(record):
+    if record["kind"] in TESTED_KINDS:
+        return f"invalid {field_names(record['invalid'])}: Claude Code skipped such a hook in our test"
+    return f"invalid {field_names(record['invalid'])}: stay-safe can't tell whether Claude Code runs it"
 
 
 def handler_note(record, disabled):
@@ -457,6 +538,7 @@ def handler_note(record, disabled):
     notes += {"filters": [FILTERED], "never_runs": [NEVER]}.get(record["if_state"], [])
     notes += [BACKGROUND] if record["background"] else []
     notes += [SKILL_VERSION] if record["event"] == "PreSkillShellCommand" else []
+    notes += [invalid_note(record)] if record["invalid"] and not disabled else []
     notes += [DECIDES] if decides(record) else []
     notes += [effect(record, disabled)] if effect(record, disabled) else []
     if not supported(record):
