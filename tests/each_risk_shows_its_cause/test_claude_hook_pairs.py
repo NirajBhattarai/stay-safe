@@ -145,27 +145,60 @@ class ClaudeHookPairTests(ConfigCase):
 
     def test_a_stop_command_hook_says_it_can_block_stopping_and_a_notification_one_does_not(self):
         effect = "can block stopping and keep Claude working"
-        cases = (("Stop", {}, True), ("Notification", {}, False), ("Stop", {"async": True}, False))
-        for position, (event, flags, applies) in enumerate(cases):
-            with self.subTest(event=event, flags=flags):
-                hook = {"type": "command", "command": "seed-command", "matcher": "seed-matcher", **flags}
-                run, report = self.run_hooks(f"effect-{position}", {event: [{"hooks": [hook]}]})
+        for event, applies in (("Stop", True), ("Notification", False)):
+            with self.subTest(event=event):
+                hook = {"type": "command", "command": "seed-command"}
+                run, report = self.run_hooks(f"effect-{event}", {event: [{"matcher": "seed-matcher", "hooks": [hook]}]})
                 self.assertEqual([risk["rule"] for risk in report["risks"]], ["configured_program"])
                 self.assertEqual(any(effect in note for note in self.notes(report)), applies)
                 self.assertEqual(effect in report["risks"][0]["explanation"], applies)
                 self.assertIn(f"{event}: matcher group 1, hook 1", " ".join(self.notes(report)))
+                self.assertIn("command withheld", self.hook_observations(report))
                 self.assertNotIn("seed", run.stdout)
 
-    def test_each_documented_blocking_event_names_its_own_effect(self):
-        from stay_safe.claude import EFFECTS
-        for event, effect in EFFECTS.items():
-            with self.subTest(event=event):
-                run, report = self.run_hooks(f"each-{event}", {
-                    event: [{"hooks": [{"type": "command", "command": "seed-command"}]}],
-                    "Notification": [{"hooks": [{"type": "command", "command": "seed-other"}]}]})
-                notes = self.notes(report)
-                self.assertIn(effect, " ".join(note for note in notes if note.startswith(event)))
-                self.assertFalse(any(effect in note for note in notes if note.startswith("Notification")))
+    def hook_observations(self, report):
+        return " ".join(note for entry in report["catalog"] if entry["name"] == "hooks"
+                        for note in entry["observations"])
+
+    def test_each_decision_belongs_to_its_own_stop_handler(self):
+        effect = "can block stopping and keep Claude working"
+        group = {"matcher": "seed-matcher", "hooks": [
+            {"type": "command", "command": "seed-one"},
+            {"type": "command", "command": "seed-two", "async": True},
+            {"type": "command", "command": "seed-three", "asyncRewake": True},
+            {"type": "command", "command": "seed-four"}]}
+        run, report = self.run_hooks("handlers", {"Stop": [group]})
+        notes = [note for entry in report["catalog"] if entry["name"] == "hooks" for note in entry["observations"]
+                 if note.startswith("Stop:")]
+        self.assertEqual([effect in note for note in notes], [True, False, False, True])
+        explanation = report["risks"][0]["explanation"]
+        self.assertIn(f"The `Stop` hook at matcher group 1, hook 1 {effect}.", explanation)
+        self.assertIn(f"The `Stop` hook at matcher group 1, hook 4 {effect}.", explanation)
+        self.assertNotIn(f"hook 2 {effect}", explanation)
+        self.assertNotIn(f"hook 3 {effect}", explanation)
+        self.assertNotIn("seed", run.stdout)
+
+    def test_each_event_gets_the_effect_the_pinned_table_gives_it_and_no_other(self):
+        stops = {"Stop": "can block stopping and keep Claude working",
+                 "SubagentStop": "can block the subagent from stopping",
+                 "TeammateIdle": "can keep the teammate working", "TaskCompleted": "can keep the task open",
+                 "TaskCreated": "can cancel the task"}
+        for event in sorted(PINNED):
+            for kind in ("command", "http"):
+                with self.subTest(event=event, kind=kind):
+                    run, report = self.run_hooks(f"effects-{event}-{kind}", {event: [{"hooks": [self.hook(kind)]}]})
+                    notes = [note for note in self.notes(report) if note.startswith(f"{event}:")]
+                    supported = kind in PINNED[event]
+                    expected = stops.get(event) if supported else None
+                    named = [effect for effect in stops.values() if any(effect in note for note in notes)]
+                    self.assertEqual(named, [expected] if expected else [])
+                    if expected:
+                        self.assertIn(expected, report["risks"][0]["explanation"])
+                    self.assertNotIn("seed", run.stdout)
+
+    def test_a_prompt_hook_on_stop_does_not_say_it_can_block_stopping(self):
+        run, report = self.run_hooks("stop-prompt", {"Stop": [{"hooks": [self.hook("prompt")]}]})
+        self.assertFalse(any("can block stopping" in note for note in self.notes(report)))
 
     def test_a_disabled_stop_hook_does_not_say_it_can_block_stopping(self):
         for setting in (True, False):
