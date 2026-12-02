@@ -555,10 +555,10 @@ class WhatToDoTests(ConfigCase):
                 (codex / "rules").mkdir(parents=True)
                 (codex / "config.toml").write_text(config, encoding="utf-8")
                 (codex / "rules" / "default.rules").write_text(RULES, encoding="utf-8")
-                markdown = self.run_cli(env={variable: str(home)}).stdout
+                markdown = self.run_cli(env={"HOME": str(home), variable: str(home)}).stdout
                 self.assertEqual(section(markdown, "Findings").split("\n\n", 1)[0].split(),
                                  NOTE.format(placeholders="").split())
-                found = self.findings(env={variable: str(home)})
+                found = self.findings(env={"HOME": str(home), variable: str(home)})
                 file, rules = f"`{base}/config.toml`", f"`{base}/rules/default.rules`"
                 self.assertEqual(found, {
                     ("commands_without_prompts", "config-1:approval_policy"):

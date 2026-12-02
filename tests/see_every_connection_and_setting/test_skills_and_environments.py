@@ -36,7 +36,7 @@ class SkillsAndEnvironmentsTests(ConfigCase):
 
     def run_report(self, home, args=(), env=None, fmt='json'):
         out, err = io.StringIO(), io.StringIO()
-        with patch.dict(os.environ, env or {'CODEX_HOME': str(home)}, clear=True), \
+        with patch.dict(os.environ, env or {'HOME': str(home.parent), 'CODEX_HOME': str(home)}, clear=True), \
                 redirect_stdout(out), redirect_stderr(err):
             code = main(['--format', fmt, *args])
         self.assertEqual(err.getvalue(), INCOMPLETE if code == 2 else "")

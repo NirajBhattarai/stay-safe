@@ -176,7 +176,7 @@ def copy_checkout(destination):
 
 def run_checkout(checkout, *args, cwd, env=None, user=None):
     return subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args], cwd=cwd,
-                          env={**(env or {}), "PYTHONPATH": str(checkout)}, user=user,
+                          env={"HOME": _TEST_HOME.name, **(env or {}), "PYTHONPATH": str(checkout)}, user=user,
                           text=True, capture_output=True, timeout=10)
 
 

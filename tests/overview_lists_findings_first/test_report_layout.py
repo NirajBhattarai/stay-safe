@@ -72,7 +72,7 @@ class ReportLayoutTests(ConfigCase):
                                           'shell_environment_policy = { inherit = "none" }\n')
         (home / "hooks.json").write_text("{}")
         runs = [subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--format", f], cwd=ROOT,
-                               env={"CODEX_HOME": str(home)}, text=True, capture_output=True, timeout=10)
+                               env={"HOME": str(self.root), "CODEX_HOME": str(home)}, text=True, capture_output=True, timeout=10)
                 for f in ("json", "markdown")]
         self.assertEqual(len(json.loads(runs[0].stdout)["inspection_gaps"]), 1)
         self.assertIn("0 findings, 1 thing not checked.", runs[1].stdout.splitlines())

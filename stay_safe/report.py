@@ -650,6 +650,10 @@ GAPS = {
         "**Not checked: your Codex skills.** Your Codex folder has skills in `skills`, which stay-safe doesn't read.",
     "Codex home: Could not check the skills folder. Check that you can open skills in your Codex folder.":
         "**Not checked: your Codex skills.** Could not check the skills folder.",
+    "~/.agents/skills holds Codex skills that were not inspected.":
+        "**Not checked: your Codex skills.** Your `~/.agents/skills` folder has skills that stay-safe doesn't read.",
+    "Could not check ~/.agents/skills. Check that you can open the folder.":
+        "**Not checked: your Codex skills.** Could not check `~/.agents/skills`.",
     "Codex home: environments.toml exists and was not inspected.":
         "**Not checked: your `environments.toml` file.** Your Codex folder has an `environments.toml` file, which "
         "stay-safe doesn't read.",
@@ -817,6 +821,8 @@ STEPS = {
         "Set `HOME` or `CODEX_HOME`, or select files with `--config` and `--rules`.",
     "Codex home: hooks.json exists and was not inspected.": "Review the hooks in `hooks.json` yourself.",
     "Codex home: skills holds Codex skills that were not inspected.": "Review the skills in `skills` yourself.",
+    "~/.agents/skills holds Codex skills that were not inspected.": "Review the skills in `~/.agents/skills` yourself.",
+    "Could not check ~/.agents/skills. Check that you can open the folder.": "Check that you can open `~/.agents/skills`.",
     "Codex home: Could not check the skills folder. Check that you can open skills in your Codex folder.":
         "Check that you can open `skills` in your Codex folder.",
     "Codex home: environments.toml exists and was not inspected.":

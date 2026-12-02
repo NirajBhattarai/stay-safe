@@ -399,7 +399,7 @@ class PlainGapTests(ConfigCase):
         home = self.root / "empty-codex-home"
         home.mkdir()
         runs = [subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--format", f], cwd=ROOT,
-                               env={"CODEX_HOME": str(home)}, text=True, capture_output=True, timeout=10)
+                               env={"HOME": str(self.root), "CODEX_HOME": str(home)}, text=True, capture_output=True, timeout=10)
                 for f in ("json", "markdown")]
         gaps = json.loads(runs[0].stdout)["inspection_gaps"]
         self.assertCountEqual([gap.split(": ", 1)[1] for gap in gaps], ABSENT)
