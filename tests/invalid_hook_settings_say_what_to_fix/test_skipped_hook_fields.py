@@ -31,8 +31,8 @@ class SkippedHookFields(ConfigCase):
         settings_dir.mkdir()
         self.settings = settings_dir / "settings.json"
 
-    def scan(self, hooks, event="PreToolUse", disabled=False, output="json", cloud=False):
-        settings = {"permissions": {"defaultMode": "default"}, "disableAllHooks": disabled,
+    def scan(self, hooks, event="PreToolUse", disabled=False, output="json", cloud=False, permissions=None):
+        settings = {"permissions": {"defaultMode": "default", **(permissions or {})}, "disableAllHooks": disabled,
                     "hooks": {event: [{"hooks": hooks}]}}
         self.settings.write_text(json.dumps(settings), encoding="utf-8")
         run = run_home(self.home, "--agent", "claude", "--format", output, cwd=self.root,
@@ -58,7 +58,7 @@ class SkippedHookFields(ConfigCase):
                     self.assertEqual(status, 2)
                     rule = {"command": ["configured_program"], "http": ["network_access"]}.get(kind, [])
                     self.assertEqual([risk["rule"] for risk in report["risks"]], rule)
-                    entry = next(entry for entry in report["catalog"] if entry["name"] == f"hooks.{kind}")
+                    entry = next(entry for entry in report["catalog"] if entry["kind"] == "hook")
                     note = " ".join(entry["observations"])
                     self.assertIn(f"invalid `{field}`", note)
                     self.assertEqual("skipped such a hook in our test" in note, field in OBSERVED[kind])
@@ -68,10 +68,14 @@ class SkippedHookFields(ConfigCase):
 
     def test_repair_clears_only_the_field_gap_and_other_hook_types_ignore_the_field(self):
         for kind in HOOKS:
-            baseline_status, baseline = self.scan([self.hook(kind)])
+            permissions = {"allow": ["WebFetch(domain:example.org)"]}
+            baseline_status, baseline = self.scan([self.hook(kind)], permissions=permissions)
+            self.assertTrue(any(risk["rule"] == "network_access" for risk in baseline["risks"]))
             for field, (kinds, invalid, valid, repair) in FIELDS.items():
                 with self.subTest(field=field, kind=kind):
-                    status, report = self.scan([self.hook(kind, **{field: valid if kind in kinds else invalid})])
+                    repaired = self.hook(kind, **{field: valid if kind in kinds else invalid})
+                    status, report = self.scan([repaired], permissions=permissions)
+                    self.assertEqual(report["risks"], baseline["risks"])
                     self.assertEqual(report["inspection_gaps"], baseline["inspection_gaps"])
                     self.assertEqual(report["catalog"], baseline["catalog"])
                     self.assertEqual(status, baseline_status)
@@ -108,6 +112,8 @@ class SkippedHookFields(ConfigCase):
             with self.subTest(kind=kind):
                 report = self.scan([self.hook(kind, **fields)], output="markdown")
                 self.assertIn("matcher group 1, hook 1", report)
+                self.assertIn("configured", report.lower())
+                self.assertIn("server" if kind == "mcp_tool" else "`url`", report)
                 for phrase in ("sends each matching event", "the address it sends to", "They call a tool",
                                "which call a tool", "Claude Code runs it from a project"):
                     self.assertNotIn(phrase.lower(), report.lower())
@@ -118,3 +124,14 @@ class SkippedHookFields(ConfigCase):
         self.assertIn("Not checked: `model`", report)
         for phrase in ("skipped such a hook", "whether Claude Code runs it", "can block the call", "can read and search"):
             self.assertNotIn(phrase, report)
+
+    def test_one_hook_keeps_observed_and_unobserved_field_outcomes_separate(self):
+        _, report = self.scan([self.hook("http", headers=2, once="yes")])
+        entry = next(entry for entry in report["catalog"] if entry["kind"] == "hook")
+        notes = " ".join(entry["observations"])
+        self.assertIn("invalid `headers`: Claude Code skipped such a hook in our test", notes)
+        self.assertIn("invalid `once`: stay-safe can't tell whether Claude Code runs it", notes)
+        explanation = report["risks"][0]["explanation"]
+        self.assertIn("invalid `headers`, and Claude Code skipped such a hook in our test", explanation)
+        self.assertIn("invalid `once`", explanation)
+        self.assertIn("can't tell whether Claude Code runs it", explanation)

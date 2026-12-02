@@ -1,7 +1,7 @@
 import re
 
 from .claude import (RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
-                     CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, TESTED_KINDS, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, matcher_step, read_file,
+                     CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, HOOK_OPTIONS, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      MISSING_FILE_MODE, MISSING_MODE, WORKSPACE_COMMANDS, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link
 from .rules import evaluate
@@ -203,6 +203,9 @@ GAPS = {
         "**Not checked: MCP tool hooks.** They call a tool on an MCP server without asking you, and stay-safe doesn't "
         "read MCP servers yet.",
         "Check which server and tool each `mcp_tool` hook calls, and remove the hook if you don't trust them."),
+    MCP_INVALID_GAP: (
+        "**Not checked: MCP tool hooks.** stay-safe did not inspect the configured MCP server.",
+        "Review the configured server and tool before using the hook."),
     PROJECT_FOLDER_GAP: (
         "**Not checked: the project's `.claude` folder.** stay-safe couldn't check it, so a project settings file "
         "may not have been inspected.",
@@ -323,8 +326,8 @@ def where(record):
     return f"hook {record['position']} of matcher group {record['group']} under `hooks.{record['event']}`"
 
 
-def skip_clause(record):
-    if record["kind"] in TESTED_KINDS:
+def skip_clause(observed):
+    if observed:
         return ", and Claude Code skipped such a hook in our test"
     return "; stay-safe can't tell whether Claude Code runs it"
 
@@ -377,6 +380,8 @@ def effect_entries(entry, hooks, files):
 
 
 def field_fix(field, event):
+    if field in HOOK_OPTIONS:
+        return f"set `{field}` to {HOOK_OPTIONS[field].expected} or delete the `{field}` field"
     if field != "matcher":
         return FIXES[field]
     step = matcher_step(event)
@@ -387,10 +392,15 @@ def hook_entry(record, label, short, path):
     event, kind = record["event"], record["kind"]
     on = "" if f"`{event}`" in label else f" on `{event}`"
     if record["invalid"]:
-        if kind in TESTED_KINDS:
-            outcome = f"In our test, Claude Code skipped a {TESTED_NAMES[kind]} with such a value."
-        else:
-            outcome = "stay-safe can't tell whether Claude Code runs it."
+        outcomes = []
+        groups = list(invalid_field_groups(record))
+        for observed, fields in groups:
+            qualifier = f" for {field_names(fields)}" if len(groups) > 1 else ""
+            if observed:
+                outcomes.append(f"In our test, Claude Code skipped a {TESTED_NAMES[kind]} with such a value{qualifier}.")
+            else:
+                outcomes.append(f"With an invalid value{qualifier}, stay-safe can't tell whether Claude Code runs it.")
+        outcome = " ".join(outcomes)
         fixes = " and ".join(field_fix(field, event) for field in record["invalid"])
         text = (f"**{label} has an invalid {field_names(record['invalid'])}.** {outcome} If you want this hook to run, "
                 f"{fixes}. If you want the hook gone, delete {short}.")
@@ -438,7 +448,10 @@ def hook_headline(rule, facts, cloud):
     else:
         count = "an HTTP hook" if len(running) == 1 else f"{len(running)} HTTP hooks"
         lead = f"This file's `hooks` setting has {count} set to send hook data to a web address: {places}."
-    if cloud:
+    invalid = any(record["invalid"] for record in running)
+    if invalid:
+        lead = f"This file configures {count}: {places}."
+    elif cloud:
         action = "run" if rule == "configured_program" else "send event data to a web address through"
         lead = (f"In a standalone hosted session with one repository, Claude Code can {action} {count} "
                 f"in the cloud workspace: {places}.")
@@ -450,17 +463,21 @@ def hook_headline(rule, facts, cloud):
         if record["event"] == "PreSkillShellCommand" and runs(record):
             lead += f" {subject(record)} needs Claude Code v2.1.332 or later."
         if record["invalid"]:
-            lead += f" {subject(record)} has an invalid {field_names(record['invalid'])}{skip_clause(record)}."
+            for observed, fields in invalid_field_groups(record):
+                lead += f" {subject(record)} has an invalid {field_names(fields)}{skip_clause(observed)}."
+            continue
         if record["background"]:
             lead += f" {subject(record)} runs in the background, so it can't block, approve or rewrite the call."
         if record["if_state"] == "filters":
             lead += f" {subject(record)} runs only for tool calls that match its `if` rule."
         if record["if_state"] == "never_runs":
             lead += f" {subject(record)} has an `if` rule on an event without tool calls, so it never runs."
-    if facts["allowlist"]:
+    if facts["allowlist"] and invalid:
+        lead += " `allowedHttpHookUrls` is set. stay-safe didn't check whether the configured address matches it."
+    elif facts["allowlist"]:
         lead += (" `allowedHttpHookUrls` is set, so Claude Code sends only if the address matches it; stay-safe didn't "
                  "check whether it does.")
-    if facts["project"] and not cloud:
+    if facts["project"] and not cloud and not invalid:
         lead += TRUST.format("it" if len(running) == 1 else "them")
     return lead
 
@@ -563,6 +580,17 @@ def hook_advice(rule, details, path):
         change = f"*Change it:* in {path}, remove {places[0]} using a text editor."
     else:
         change = f"*Change it:* in {path}, remove only the hook you don't want: {series(places, ', or ')}. Use a text editor."
+    if any(record["invalid"] for record in running):
+        if rule == "network_access":
+            check = f"*Check:* In {path}, review each HTTP hook's configured `url` and who controls it."
+            why = "A working HTTP hook can send event details such as commands, file paths and prompts."
+        else:
+            check = (f"*Check:* In {path}, review the configured `command` and any `args` for each hook. "
+                     "Read any script they name before trusting it.")
+            why = WHY[rule]
+        if details["project"]:
+            check += " In a git repository, `git log -p -- .claude/` shows who changed the settings and scripts there."
+        return "Review the invalid fields below before relying on these hooks.", change, check, why
     owner = "this hook's" if len(running) == 1 else "each hook's"
     what = WHAT[rule, HTTP if rule == "network_access" else None]
     if rule == "network_access":
@@ -662,8 +690,12 @@ def gap(text, files, entries, gaps):
     if field_gap:
         field, event, group, hooks, reason = field_gap.groups()
         place = f"in `hooks.{event}`, matcher group {group}" + (f", hook{'s' if ' ' in hooks else ''} {hooks}" if hooks else "")
+        if field in HOOK_OPTIONS:
+            step = f"Set `{field}` to {HOOK_OPTIONS[field].expected}, or remove it."
+        else:
+            step = matcher_step(event) if field == "matcher" else FIELD_STEPS[field]
         lead_step = (f"**Not checked: `{field}`.** `{field}` {place} {reason}",
-                     (matcher_step(event) if field == "matcher" else FIELD_STEPS[field]) + " Use a text editor.")
+                     step + " Use a text editor.")
     lead, step = lead_step or (UNKNOWN[0].format(message), UNKNOWN[1])
     return f"{lead}\n\n*What to do:* {step}" + (f"\n\n*File `{files.get(source, source)}`*" if source else "")
 
@@ -753,13 +785,17 @@ def markdown(report, files=None):
             f"### {HARNESS} finding {number}", lead,
             f"*How it has gone wrong:* {how} {citations} ({report['incident_status']}).", step,
             f"*Rule {rule} · setting `{risk['entry']}` = `{'; '.join(risk['configured_evidence'])}`*"]))
+    invalid_program = any(risk["rule"] == "configured_program" and
+                          any(record["invalid"] for record in report.get("_hooks", {}).get(risk["entry"], {}).get("handlers", []))
+                          for risk in risks)
     group = None
     for number, (risk, title) in enumerate(zip(risks, titles), 1):
         if PLACE[risk["rule"]][0] != group:
             group = PLACE[risk["rule"]][0]
             if number > 1:
                 lines.append("")
-            lines += [f"**{GROUP_LABELS[group]}**", ""]
+            label = "Configured programs" if group == 2 and invalid_program else GROUP_LABELS[group]
+            lines += [f"**{label}**", ""]
         lines.append(f"{number}. [{title}](#{heading_id(f'{HARNESS} finding {number}')})")
     if risks:
         lines.append("")
