@@ -76,3 +76,41 @@ class ReportLayoutTests(ConfigCase):
                 for f in ("json", "markdown")]
         self.assertEqual(len(json.loads(runs[0].stdout)["inspection_gaps"]), 1)
         self.assertIn("0 findings, 1 thing not checked.", runs[1].stdout.splitlines())
+
+    def test_rejected_server_header_opens_with_the_edit_and_counts_once(self):
+        settings = ('approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
+                    'shell_environment_policy.inherit = "none"\n[mcp_servers."team.git"]\n'
+                    'command = "fixture-program"\nhttp_headers = { Accept = "private-value" }\n')
+        run = self.run_cli(settings)
+        self.assertEqual(run.returncode, 2)
+        opening, heading, details = run.stdout.partition("## Findings (0)")
+        self.assertTrue(heading)
+        self.assertIn("1 config problem, 0 findings, 0 things not checked.", opening)
+        self.assertIn("## Problems in your config file (1)", opening)
+        self.assertIn("The `team.git` server", opening)
+        self.assertIn("only to servers that connect over HTTP", opening)
+        self.assertIn('remove `http_headers` from `[mcp_servers."team.git"]`', opening)
+        self.assertIn("## Not checked (0)", details)
+        self.assertNotIn("http_headers", details.split("## Your setup")[0])
+        self.assertNotIn("private-value", run.stdout)
+
+    def test_fixing_only_the_header_keeps_the_folder_question_and_reveals_the_program(self):
+        settings = ('approval_policy = "on-request"\nshell_environment_policy.inherit = "none"\n'
+                    '[mcp_servers.git]\ncommand = "fixture-program"\n')
+        for header, counts, total in (("http_headers = {}\n", "1 config problem, 0 findings", 0),
+                                      ("", "2 findings", 2)):
+            with self.subTest(header=header):
+                run = self.run_cli(settings + header)
+                self.assertEqual(run.returncode, 2)
+                opening, heading, details = run.stdout.partition(f"## Findings ({total})")
+                self.assertTrue(heading)
+                self.assertIn(counts + ", 1 thing not checked.", opening)
+                self.assertIn("Which folders can Codex change?", opening)
+                self.assertIn("leaves `sandbox_mode` unset", opening)
+                self.assertIn("`/status`", opening)
+                self.assertIn("folders the session can write to", opening)
+                self.assertIn("## Not checked (1)", details)
+                self.assertEqual("After fixing" in opening, bool(header))
+                self.assertEqual("Problems in your config file" in opening, bool(header))
+                self.assertEqual("remove `http_headers` from `[mcp_servers.git]`" in opening, bool(header))
+                self.assertEqual("Your `git` MCP server can start a program on your computer." in opening, not header)
