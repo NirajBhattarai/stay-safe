@@ -3,12 +3,13 @@ import json
 from pathlib import Path
 import re
 
-from .codex import (APPROVALS, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP, EMPTY_PROFILES, ENV_GAP,
-                    EXCLUDED_ACCOUNT, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE, INVALID_APPROVAL, INVALID_BOOLEAN,
-                    INVALID_MCP_MAP, INVALID_PROFILE_SELECTOR, LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES,
-                    MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT, MISSING_SANDBOX, PROFILE_LOADER_VERSION,
-                    ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE, ROOT_HOME_UNKNOWN, WEB_SEARCH_MODES,
-                    WORKSPACE_HOME, WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, read_file)
+from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP,
+                    EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
+                    INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_PROFILE_SELECTOR,
+                    LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
+                    MISSING_SANDBOX, PROFILE_LOADER_VERSION, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
+                    ROOT_HOME_UNKNOWN, WEB_SEARCH_MODES, WORKSPACE_HOME, WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN,
+                    read_file)
 from .codex_rules import UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .repo_locations import setting_line
 from .rules import SANDBOX_OFF_EXPLANATION, evaluate
@@ -450,6 +451,9 @@ EXTRA_FOLDERS = "Some may be outside your workspace. Their paths are withheld."
 REVIEW_ROOTS = ("Review each folder in `writable_roots` and remove any that commands shouldn't change, "
                 "such as the Docker socket (`/var/run/docker.sock`).")
 GAPS = {
+    APPS_LAUNCH_GAP:
+        "**Not checked: launches outside a Codex session.** A session ignores the program configured in "
+        "`mcp_servers.codex_apps`. Stay-safe did not check whether other Codex operations can start it.",
     ENV_GAP: "**Not checked: other fields under `[shell_environment_policy]`.** " + ENV_SCOPE,
     MCP_LAUNCH_ENVIRONMENT: ("**Not checked: where `{label}` would run.** Its command is configured to run in a named "
                              "environment. stay-safe did not check whether the environment exists or which machine "
@@ -708,6 +712,9 @@ ABSENT = {
         "commands Codex runs are allowed to do.",
 }
 STEPS = {
+    APPS_LAUNCH_GAP:
+        "Before checking MCP server status without an active session, review `command` or `http_headers_helper` "
+        "under `[mcp_servers.codex_apps]` in your config file.",
     ENV_GAP: "Review the other fields under `[shell_environment_policy]`, including any filters or added variables.",
     MCP_LAUNCH_ENVIRONMENT: "Look up `environment_id` under `[{label}]` in your config file. Check which machine "
                             "that environment uses and what the program could access there.",
@@ -982,6 +989,7 @@ SETUP_SHAPES = {("mcp_servers", 2): "MCP server {0}", ("mcp_servers", 3, "enable
                 ("model_providers", 2): "Model provider {0}", ("hooks", 2): "{0} hooks",
                 ("prefix_rule", 2): "Saved approval, line {line}"}
 SETUP_WORDS = {
+    "app tool approval comes from [apps]": "app tool approval comes from `[apps]`",
     "configured enabled": "on", "disabled": "off", "enablement unknown": "on or off unknown",
     "disabled or enablement unknown": "off or unknown", "enabled even if destructive": "even if it can change or delete data",
     "default tools disabled or unknown": "tools off unless turned on one by one (or unknown)",
@@ -1002,6 +1010,7 @@ SETUP_WORDS = {
     "exists only if Codex is signed in with ChatGPT, which is not checked":
         "only when Codex is signed in with ChatGPT (stay-safe doesn't check sign-in)",
     "disabled by features.apps = false": "off (`features.apps = false`)",
+    APPS_SERVER_OFF: "off (`mcp_servers.codex_apps.enabled = false`)",
     "features.apps = false turns it off": "`features.apps = false` turns it off",
     "applies to apps not named in this file": "applies to apps your file doesn't name",
     "broad: one-token prefix": "covers every use of that program",

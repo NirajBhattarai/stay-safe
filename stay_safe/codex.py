@@ -156,6 +156,10 @@ def unresolved_home_alias(target, home):
 
 ENV_GAP = ("stay-safe doesn't read the other fields under [shell_environment_policy], so it can't tell "
            "which variables commands receive.")
+APPS_SERVER_OFF = "disabled by mcp_servers.codex_apps.enabled = false"
+APPS_APPROVAL = "app tool approval comes from [apps]"
+APPS_LAUNCH_GAP = ("mcp_servers.codex_apps configures a program that Codex sessions ignore. "
+                   "Stay-safe did not check whether it can start outside a session.")
 
 
 class Reader:
@@ -334,6 +338,7 @@ class Reader:
         return mode_valid
 
     def mcp_tools(self, server, parts, enabled):
+        reserved = parts == ["mcp_servers", "codex_apps"]
         valid = True
         for key in ("enabled_tools", "disabled_tools"):
             values = server.get(key, [])
@@ -345,6 +350,8 @@ class Reader:
                 if len(names) != len(values):
                     obs.append("some names withheld")
                     self.gap("A tool allow/deny list contains a name that cannot be included in a shareable report.")
+                if reserved:
+                    obs.append("Codex sessions ignore this server table's tool filter")
                 self.add(parts + [key], "tool filter", obs)
         if not valid:
             self.gap("A tool allow/deny list is invalid; tool availability is unknown.")
@@ -359,11 +366,18 @@ class Reader:
             policy_valid = policy_valid and isinstance(server["tools"], dict) and len(configs) == len(server["tools"])
             for name, config in self.named(self.table(server["tools"], "tools"), "tools"):
                 self.unknown(config, {"approval_mode", "output_token_limit"}, "tools")
-                override_valid = self.tool(parts, name, config.get("approval_mode"), mode, enabled is True and permitted(name), False)
+                if reserved:
+                    _, _, override_valid = self.tool_approval(config.get("approval_mode"), False, "per-tool")
+                    self.add(parts + ["tools", name], "tool policy", [APPS_APPROVAL])
+                else:
+                    override_valid = self.tool(parts, name, config.get("approval_mode"), mode, enabled is True and permitted(name), False)
                 policy_valid = policy_valid and override_valid
+        if reserved:
+            return [APPS_APPROVAL], {}, policy_valid
         return observations, facts, policy_valid
 
     def mcp(self, data):
+        apps_server_off = False
         servers = self.table(data.get("mcp_servers", {}), "mcp_servers")
         known = {"command", "args", "env", "env_vars", "cwd", "url", "bearer_token", *MCP_HTTP_AUTH_FIELDS,
                  "scopes", "name", "enabled",
@@ -371,6 +385,7 @@ class Reader:
                  "required", "startup_readiness", "default_tools_approval_mode", "tools", "http_headers_helper",
                  "environment_id", "supports_parallel_tool_calls", "tool_input_schema_max_bytes", "omit_tools_from"}
         for name, server in self.named(servers, "mcp_servers"):
+            reserved = name == "codex_apps"
             parts = ["mcp_servers", name]
             self.unknown(server, known, "mcp_servers")
             enabled = self.boolean(server, "enabled", True, "mcp_servers")
@@ -396,7 +411,13 @@ class Reader:
                 obs.append("Codex rejects this configuration")
                 self.gap(INVALID_MCP_MAP.format(label=config_name(parts + [field])))
             elif valid:
-                obs.append("stdio; command withheld" if stdio else "HTTP; endpoint withheld")
+                if reserved:
+                    obs.extend(["configured stdio command withheld" if stdio else "configured HTTP address withheld",
+                                "Codex reserves this name for ChatGPT Apps and ignores this transport in sessions"])
+                    if http and valid_helper:
+                        obs.append("configured HTTP header helper withheld")
+                else:
+                    obs.append("stdio; command withheld" if stdio else "HTTP; endpoint withheld")
             else:
                 obs.append("transport unknown")
                 self.gap("An MCP transport is missing, conflicting or invalid.")
@@ -406,11 +427,17 @@ class Reader:
                 self.gap(INLINE_MCP_VALUES.format(label=config_name(parts + [field])))
             if helper is not None and not stdio and not valid_helper:
                 self.gap("An MCP header-helper command is invalid; its value was withheld.")
-            facts["configured_program"] = enabled is True and valid and (stdio or valid_helper)
+            program = enabled is True and valid and (stdio or valid_helper)
+            if reserved:
+                apps_server_off = enabled is False and valid and policy_valid
+                if program:
+                    self.gap(APPS_LAUNCH_GAP)
+            facts["configured_program"] = program and not reserved
             environment = server.get("environment_id", "local")
             if stdio and facts["configured_program"] and isinstance(environment, str) and environment != "local":
                 self.gap(MCP_LAUNCH_ENVIRONMENT.format(label=config_name(parts)))
             self.add(parts, "MCP server", obs + policy, facts)
+        return apps_server_off
 
     def app_tool_settings(self, app, path, tools_enabled, errors):
         for tool, config in self.named(self.table(app.get("tools", {}), "tools"), "tools", include_withheld=True):
@@ -442,12 +469,14 @@ class Reader:
             before = set(self.gaps)
             settings = {**{k: v for k, v in default.items() if k != "enabled"}, **app}
             template = name == "_default"
-            off_reason = "disabled by features.apps = false" if apps_off and not template else None
+            off_reason = apps_off if not template or apps_off == APPS_SERVER_OFF else None
             allowed = {"enabled", "destructive_enabled", "open_world_enabled", "default_tools_approval_mode", "approvals_reviewer"}
             if not template:
                 allowed |= {"default_tools_enabled", "tools", "links", "omit_tools_from"}
             self.unknown(app, allowed, "apps._default" if template else "apps")
-            enabled = False if off_reason else self.boolean(settings, "enabled", True, "apps")
+            enabled = self.boolean(settings, "enabled", True, "apps")
+            if off_reason:
+                enabled = False
             path = config_name(["apps", name])
             load_errors = list(default_errors) if template else []
             for field in ("open_world_enabled", "destructive_enabled"):
@@ -558,7 +587,7 @@ class Reader:
         approval = next((e for e in self.entries if e["name"] == "approval_policy"), None)
         full = (data.get("sandbox_mode") == "danger-full-access" and "default_permissions" not in data)
         self.shell_environment(data)
-        self.mcp(data)
+        apps_server_off = self.mcp(data)
         if "model_providers" in data:
             for name, provider in self.named(self.table(data["model_providers"], "model_providers"), "model_providers"):
                 self.add(["model_providers", name], "model provider", ["configured; endpoint and credentials withheld"])
@@ -603,10 +632,16 @@ class Reader:
         features = self.table(data.get("features", {}), "features")
         self.unknown(features, {"apps"}, "features")
         apps_enabled = self.boolean(features, "apps", True, "features.apps")
-        if apps_enabled:
+        apps_off = None
+        if apps_server_off:
+            apps_off = APPS_SERVER_OFF
+            self.add(["features", "apps"], "MCP server", ["ChatGPT Apps", apps_off])
+        elif apps_enabled:
             self.add(["features", "apps"], "MCP server", ["ChatGPT Apps", "exists only if Codex is signed in with ChatGPT, "
                      "which is not checked", "features.apps = false turns it off", self.unnamed_apps(data)])
-        self.apps(data, apps_enabled is False and features.get("connectors", False) is False)
+        elif apps_enabled is False and features.get("connectors", False) is False:
+            apps_off = "disabled by features.apps = false"
+        self.apps(data, apps_off)
         if "web_search" in data:
             value = data["web_search"]
             if isinstance(value, str) and value in WEB_SEARCH_MODES:
@@ -622,18 +657,18 @@ class Reader:
                                "shell_environment_policy", "profile", "profiles", "features"}
         self.unknown(data, known, "Configuration")
         if approval and full:
-            self.full_access(approval)
+            self.full_access(approval, apps_enabled is True and not apps_server_off)
         self.entries.sort(key=lambda e: e["name"])
         return self.entries, sorted(self.gaps)
 
-    def full_access(self, approval):
+    def full_access(self, approval, apps_connection):
         if approval["observations"] == ["on-request"]:
             approval["observations"].append("with danger-full-access, ordinary commands can run without asking")
             approval["facts"]["commands_without_prompts"] = True
         elif approval["observations"] == ["never"]:
-            reachable = any(e["kind"] == "MCP server" and (e["name"] == "features.apps" or "configured enabled" in e["observations"])
-                            or e["kind"] == "app policy" and e["name"] != "apps._default" and "configured enabled" in e["observations"]
-                            for e in self.entries)
+            reachable = apps_connection or any(e["kind"] in {"MCP server", "app policy"}
+                                               and e["name"] not in {"mcp_servers.codex_apps", "apps._default"}
+                                               and "configured enabled" in e["observations"] for e in self.entries)
             if reachable:
                 approval["observations"].append("with danger-full-access, MCP and app tool calls can run without asking")
                 approval["facts"]["automatic_tools"] = True
