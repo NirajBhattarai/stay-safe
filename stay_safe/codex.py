@@ -29,6 +29,8 @@ EMPTY_PROFILES = "The profiles table is empty. No profile names are defined. Sta
 INVALID_APPROVAL = "Codex cannot load this configuration file because {label} is not one of " + ", ".join(APPROVALS) + "."
 INVALID_BOOLEAN = "Codex cannot load this configuration file because {label} is not a boolean."
 INLINE_MCP_VALUES = "{label} contains inline values. Check the entries for credentials."
+MCP_LAUNCH_ENVIRONMENT = ("{label} selects a named environment to run its program. stay-safe did not check whether "
+                          "the environment exists or which machine would run the program.")
 INVALID_MCP_MAP = "Codex cannot load this configuration because {label} must be a table of strings."
 MCP_HTTP_AUTH_FIELDS = ("http_headers", "env_http_headers", "bearer_token_env_var", "oauth", "oauth_resource", "auth")
 MCP_OTHER_TRANSPORT = {
@@ -405,6 +407,9 @@ class Reader:
             if helper is not None and not stdio and not valid_helper:
                 self.gap("An MCP header-helper command is invalid; its value was withheld.")
             facts["configured_program"] = enabled is True and valid and (stdio or valid_helper)
+            environment = server.get("environment_id", "local")
+            if stdio and facts["configured_program"] and isinstance(environment, str) and environment != "local":
+                self.gap(MCP_LAUNCH_ENVIRONMENT.format(label=config_name(parts)))
             self.add(parts, "MCP server", obs + policy, facts)
 
     def app_tool_settings(self, app, path, tools_enabled, errors):

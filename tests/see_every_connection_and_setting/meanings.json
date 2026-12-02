@@ -155,6 +155,13 @@
     "entry": "mcp_servers.remote"
   },
   {
+    "setting": "mcp_servers.*.environment_id",
+    "value": "non-local string on an enabled stdio server",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[mcp_servers.remote]\ncommand=\"synthetic-command\"\nenvironment_id=\"synthetic-environment\"",
+    "entry": "mcp_servers.remote.environment_id",
+    "gaps": ["mcp_servers.remote selects a named environment to run its program. stay-safe did not check whether the environment exists or which machine would run the program."]
+  },
+  {
     "setting": "mcp_servers.*.url",
     "value": "string, no command",
     "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[mcp_servers.remote]\nurl=\"localhost:8080/mcp\"",
