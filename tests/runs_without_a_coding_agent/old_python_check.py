@@ -13,10 +13,10 @@ FEEDBACK = "Report a problem or suggest an idea: https://github.com/chalkbadger/
 
 def main():
     this = "%d.%d.%d" % tuple(sys.version_info[:3])
-    if sys.version_info >= (3, 11):
-        print("FAIL: Python %s at %s is 3.11 or newer, so nothing was checked." % (this, sys.executable))
+    if sys.version_info >= (3, 9):
+        print("FAIL: Python %s at %s is 3.9 or newer, so nothing was checked." % (this, sys.executable))
         return 1
-    start = "stay-safe needs Python 3.11 or newer; this is Python %s. " % this
+    start = "stay-safe needs Python 3.9 or newer; this is Python %s. " % this
     failures = 0
     with tempfile.TemporaryDirectory() as empty, tempfile.TemporaryDirectory() as newer:
         for name, mode in (("python3.12", 0o755), ("python3.13", 0o644)):

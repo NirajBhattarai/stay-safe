@@ -109,7 +109,8 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertIn("invalid", findings[4])
         self.assertNotIn("v2.1.324", findings[4])
         encoded = json.loads(run_home(home, *args, "--format", "json").stdout)
-        for i, (finding, risk) in enumerate(zip(findings, encoded["risks"], strict=True)):
+        self.assertEqual(len(findings), len(encoded["risks"]))
+        for i, (finding, risk) in enumerate(zip(findings, encoded["risks"])):
             self.assertIn(f"<settings-{i + 1}>", finding)
             self.assertIn(risk["explanation"], finding)
         selected = json.loads(paths[0].read_text())

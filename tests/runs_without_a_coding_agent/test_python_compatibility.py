@@ -16,19 +16,21 @@ class PythonCompatibilityTests(unittest.TestCase):
             home = root / "home"
             home.mkdir()
             config = root / "config.toml"
-            for value, status in [('approval_policy = "never"', 0), ('approval_policy = [', 2)]:
+            sample = (ROOT / "tests/runs_without_a_coding_agent/sample.toml").read_text(encoding="utf-8")
+            for value, status in [(sample, 0), ('approval_policy = [', 2)]:
                 with self.subTest(value=value):
                     config.write_text(value, encoding="utf-8")
                     args = ["-I", "-B", "-S", str(ROOT / "stay_safe"), "--config", str(config), "--format", "json"]
                     env = {"HOME": str(home), "PATH": os.defpath}
                     run = subprocess.run([sys.executable, *args], cwd=root, env=env, capture_output=True, timeout=20)
                     self.assertEqual(run.returncode, status, run.stderr)
+                    self.assertTrue(run.stdout, run.stderr)
                     report = json.loads(run.stdout)
-                    self.assertEqual(report["file_inspection"], "complete" if status == 0 else "incomplete")
+                    self.assertEqual(report["file_inspection"], "complete for supported fields" if status == 0 else "incomplete")
                     if status == 0:
                         self.assertIn("approval_policy", [item["name"] for item in report["catalog"]])
                     else:
-                        self.assertTrue(report["inspection_gaps"])
+                        self.assertIn("not valid TOML", " ".join(report["inspection_gaps"]))
                     self.assertEqual(list(home.iterdir()), [])
                     reference = os.environ.get("STAY_SAFE_REFERENCE_PYTHON")
                     if reference:

@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -86,6 +87,16 @@ shell_environment_policy = { inherit = "core" }
 [sandbox_workspace_write]
 network_access = true
 """
+
+
+@contextmanager
+def chdir(directory):
+    previous = Path.cwd()
+    os.chdir(directory)
+    try:
+        yield
+    finally:
+        os.chdir(previous)
 
 
 def section(report, heading):
@@ -236,7 +247,7 @@ experimental_bearer_token = "{SEEDS['provider token']}"
 
 class ReportRuns:
     def run_cli(self, *args, env=None):
-        return subprocess.run([sys.executable, "-m", "stay_safe", *args], cwd=ROOT,
+        return subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args], cwd=ROOT,
                               env=env, text=True, capture_output=True, timeout=10)
 
     def scope_and_setup(self, run, format_name):

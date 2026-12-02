@@ -1,6 +1,6 @@
 import json
 import subprocess
-from contextlib import chdir
+from tests.support import chdir
 
 from stay_safe import report
 from stay_safe.repo_locations import selected_files

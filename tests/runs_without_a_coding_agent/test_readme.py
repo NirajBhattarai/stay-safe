@@ -5,7 +5,7 @@ import re
 import subprocess
 import sys
 import tempfile
-import tomllib
+from stay_safe import toml
 import unittest
 import zipfile
 
@@ -34,7 +34,7 @@ class ReadmeTests(unittest.TestCase):
         clone, = [block for block in blocks if "git clone " in block]
         zip_section = usage.split("### Without Git", 1)[1].split("\n##", 1)[0]
         archive_command, = re.findall(r"^```sh\n(.*?)^```$", zip_section, re.M | re.S)
-        version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+        version = toml.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             source = root / "source"
