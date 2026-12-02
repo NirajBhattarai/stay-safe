@@ -519,7 +519,9 @@ GAPS = {
                        "is not a directory, or could not be checked.",
     WORKSPACE_HOME_UNKNOWN: "**Not checked: the project settings directory.** The user Codex home is unknown "
                             "or has an unresolved path or alias.",
-    WORKSPACE_HOME: "**Not checked: user Codex home.** Codex treats this folder as its user configuration folder.",
+    WORKSPACE_HOME: "**Entry {position} in `writable_roots` lists your Codex settings folder as writable.** "
+                    "Codex looks there for settings and saved approvals that affect future sessions. "
+                    "Stay-safe didn't check whether commands in your current session can write there.",
     "sandbox_workspace_write.writable_roots is invalid; its value was withheld.":
         "**Not checked: extra folders commands can write to.** Your `writable_roots` isn't a list of folder "
         f"paths, so stay-safe can't tell where commands can write. {WITHHELD}",
@@ -764,7 +766,8 @@ STEPS = {
                        "intended user's home.",
     WORKSPACE_UNKNOWN: "Use the project's direct directory path and check the listed roots locally.",
     WORKSPACE_HOME_UNKNOWN: "Check the path to your Codex home and the workspace locally.",
-    WORKSPACE_HOME: "Select the project directory with `--workspace` to check its settings.",
+    WORKSPACE_HOME: "If your commands don't need to change those settings or approvals, remove entry {position} "
+                    "under `[sandbox_workspace_write]` and rerun stay-safe.",
     "sandbox_workspace_write.writable_roots is invalid; its value was withheld.": "Make `writable_roots` a list of folder paths, or remove it.",
     "sandbox_mode is unsupported or invalid; its value was withheld.":
         "Set it to `\"read-only\"`, `\"workspace-write\"` or `\"danger-full-access\"`.",
@@ -907,7 +910,7 @@ def lookup(table, message):
     if message in table:
         return table[message]
     for key, text in table.items():
-        if "{label}" in key:
+        if "{label}" in key or "{position}" in key:
             pattern = re.escape(key).replace(r"\{label\}", r'(?P<label>[\w./"*-]+)')
             pattern = pattern.replace(r"\{position\}", r"(?P<position>[0-9]+)")
             found = re.fullmatch(pattern, message)

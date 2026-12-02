@@ -299,6 +299,12 @@ class WorkspaceSettingsTests(ConfigCase):
                     self.assertIn("whether commands in your current session can write there", report)
                     self.assertNotIn("Select the project directory", report)
                     self.assertNotIn("private-build-output", report)
+        separate_home = self.workspace / "private-separate-home"
+        separate_home.mkdir()
+        with patch.dict(os.environ, {"CODEX_HOME": str(separate_home)}):
+            project = self.run_report(self.settings([build, home]), fmt="markdown")
+        self.assertIn("Your config lists the project's `.codex` directory as writable.", project)
+        self.assertNotIn("your Codex settings folder", project)
 
     def test_removing_only_the_settings_folder_leaves_the_other_folder_unchecked(self):
         build = str(self.workspace / "private-build-output")
