@@ -49,7 +49,7 @@ MOST_COMMANDS = "With these settings, Codex runs most commands without asking yo
 
 
 def overview(report):
-    head, found, _ = report.partition("\n\n## Findings\n\n")
+    head, found, _ = report.partition("\n\n## Findings (")
     if not found:
         raise AssertionError("The report has no Findings section.")
     return head.split("\n\n")[1:]
@@ -202,18 +202,18 @@ class OverviewTests(ConfigCase):
             finding = body.split(f"### {heading}\n\n", 1)[1].split("\n\n---\n\n", 1)[0]
             self.assertTrue(finding.startswith(f"**{SANDBOX_OFF}** "), finding)
             self.assertIn(f"*Rule `unrestricted_filesystem` · setting `config-{number}:sandbox_mode` = ", without_rule_links(finding))
-        self.assertEqual(markdown.count("\n## Not checked\n"), 1)
+        self.assertEqual(markdown.count("\n## Not checked (0)\n"), 1)
         page = Targets(render(report, "html"))
         self.assertEqual([link for link in page.links if link.startswith("#")],
                          ["#finding-1", "#finding-2", "#finding-3", "#finding-4"])
-        for target in ("finding-1", "finding-2", "not-checked"):
+        for target in ("finding-1", "finding-2", "not-checked-0"):
             self.assertEqual(page.ids.count(target), 1)
         self.assertLess(page.ids.index("finding-1"), page.ids.index("finding-2"))
-        self.assertLess(page.ids.index("finding-2"), page.ids.index("not-checked"))
+        self.assertLess(page.ids.index("finding-2"), page.ids.index("not-checked-0"))
         for number in (1, 2):
             self.assertIn(f"config-{number}:sandbox_mode", page.text[f"finding-{number}"])
             self.assertNotIn(f"config-{3 - number}:sandbox_mode", page.text[f"finding-{number}"])
-        self.assertTrue(page.text["not-checked"].startswith("Not checked"))
+        self.assertTrue(page.text["not-checked-0"].startswith("Not checked"))
         self.assertEqual(listed(render(self.report(SANDBOX_ONLY), "markdown")),
                          [(GROUP_1, 1, f"[{SANDBOX_OFF}](#finding-1)"),
                           (GROUP_1, 2, f"[{MOST_COMMANDS}](#finding-2)")])
@@ -344,9 +344,9 @@ class OverviewTests(ConfigCase):
                     self.assertIn("**Not checked:", section(markdown, "Not checked"))
                     if report["risks"]:
                         page = Targets(render(report, "html"))
-                        self.assertIn("#not-checked", page.overview_links)
-                        self.assertEqual(page.ids.count("not-checked"), 1)
-                        self.assertIn("Not checked", page.text["not-checked"])
+                        self.assertIn(f"#not-checked-{gaps}", page.overview_links)
+                        self.assertEqual(page.ids.count(f"not-checked-{gaps}"), 1)
+                        self.assertIn("Not checked", page.text[f"not-checked-{gaps}"])
                 else:
                     self.assertNotIn("could not be verified", intro)
                     self.assertNotIn("flagged", intro)

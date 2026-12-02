@@ -319,6 +319,8 @@ Tests: [tests/overview_lists_findings_first/](../tests/overview_lists_findings_f
 
 - I see the same two numbered lists in the Claude Markdown overview and saved page. `test_overview.py::test_claude_finding_groups_keep_numbered_lists_in_markdown_and_html`
 - When I scan local Claude Code findings for a credential helper, file suggestions or a status line, I see where each command comes from and when it can run. `test_overview.py::test_claude_command_titles_name_the_source_and_trigger`
+- When I give a command server `http_headers`, I see the edit under config problems before the findings. `test_report_layout.py::test_rejected_server_header_opens_with_the_edit_and_counts_once`
+- When I remove just the rejected header setting, I see the server's program finding alongside the check for writable folders. `test_report_layout.py::test_fixing_only_the_header_keeps_the_folder_question_and_reveals_the_program`
 - When I read the Codex overview, I see where my settings let commands change files without asking me. `test_overview.py::test_command_overview_explains_what_each_configured_sandbox_allows`
 - I see every finding once in the documented order, with matching details. `test_overview.py::test_every_finding_appears_once_in_policy_order_with_matching_details`
 - I see how many findings concern network access, credentials, or connected tools when that group appears. `test_overview.py::test_network_credentials_and_tools_group_uses_topic_and_count`

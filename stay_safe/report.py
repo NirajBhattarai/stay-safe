@@ -10,7 +10,7 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
                     MISSING_SANDBOX, PROFILE_LOADER_VERSION, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
                     ROOT_HOME_UNKNOWN, UNKNOWN_HEADER, WEB_SEARCH_MODES, WORKSPACE_HOME, WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN,
-                    read_file)
+                    config_name, read_file)
 from .codex_rules import UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .repo_locations import setting_line
 from .rules import SANDBOX_OFF_EXPLANATION, evaluate
@@ -1214,8 +1214,20 @@ def command_summaries(report, labelled):
         yield f"`{source}`: {summary}" if labelled else summary
 
 
-def introduction(report, files, read):
-    risks, gaps = report["risks"], report["inspection_gaps"]
+def report_problems(messages):
+    problems, unchecked = [], []
+    for text in messages:
+        found = re.fullmatch(r"(config-\d+): Codex cannot load this configuration because "
+                             r"stdio MCP server ([\w.-]+) sets http_headers\.", text)
+        if found:
+            problems.append(found.groups())
+        else:
+            unchecked.append(text)
+    return problems, unchecked
+
+
+def introduction(report, files, read, problems, gaps):
+    risks = report["risks"]
     paragraphs = []
     if read:
         names = []
@@ -1235,6 +1247,16 @@ def introduction(report, files, read):
             and not any(entry["source"] == "rules-1" for entry in report["catalog"])
             and not any(gap.startswith("rules-1: ") for gap in gaps)):
         paragraphs.append("Your rules file contains no saved approvals.")
+    if problems:
+        paragraphs.append(f"## Problems in your config file ({len(problems)})")
+        for source, name in problems:
+            label = f" (`{files.get(source) or source}`)" if len(read) > 1 else ""
+            table = config_name(["mcp_servers", name])
+            paragraphs.append(f"**Codex can't load your config file{label}.** The `{name}` server uses "
+                              f"`command` to start a program, but `http_headers` applies only to servers that "
+                              f"connect over HTTP. To keep using the program, remove `http_headers` from `[{table}]`.")
+        if gaps or risks:
+            paragraphs.append("## What else the report found")
     if risks:
         sentences = [f"stay-safe found {count(len(risks), 'risky setting', 'risky settings')}."]
         for group, (_, (one, several), _) in enumerate(GROUPS):
@@ -1243,19 +1265,27 @@ def introduction(report, files, read):
                 sentences.append(f"{number} {one if number == 1 else several}.")
         paragraphs.append(" ".join(sentences))
         paragraphs.extend(command_summaries(report, len(read) > 1))
-    if gaps:
-        one, those = len(gaps) == 1, "that file" if len(read) == 1 else "those files"
+    questions = [source for source in read if f"{source}: {MISSING_SANDBOX}" in gaps]
+    for source in questions:
+        label = f"`{files.get(source) or source}`" if len(read) > 1 else "This file"
+        next_step = "After fixing the config file, type" if any(s == source for s, _ in problems) else "Type"
+        paragraphs.append(f"**Which folders can Codex change?** {label} leaves `sandbox_mode` unset, so "
+                          f"stay-safe can't answer that from the file. {next_step} `/status` in the Codex CLI "
+                          "to see which folders the session can write to.")
+    remaining = len(gaps) - len(questions)
+    if remaining:
+        one, those = remaining == 1, "that file" if len(read) == 1 else "those files"
         reason = (f" because {'it is' if one else 'they are'} missing from {those} or outside what stay-safe covers"
                   if read else "")
         paragraphs.append(
-            f"{count(len(gaps), 'part', 'parts')} of your setup could not be verified{reason}. "
+            f"{count(remaining, 'part', 'parts')} of your setup could not be verified{reason}. "
             f"stay-safe flagged {'it' if one else 'them'} for you to review.")
     if risks:
         paragraphs.append(LEAD_IN)
     return paragraphs
 
 
-def findings_list(report, risks, titles, labelled):
+def findings_list(risks, titles, labelled, unchecked):
     paragraphs, group = [], None
     for number, (risk, title) in enumerate(zip(risks, titles), 1):
         if PLACE[risk["rule"]][0] != group:
@@ -1263,9 +1293,9 @@ def findings_list(report, risks, titles, labelled):
             paragraphs += [f"**{GROUPS[group][0]}**", ""]
         label = f" (`{risk['entry'].partition(':')[0]}`)" if labelled else ""
         paragraphs[-1] += ("\n" if paragraphs[-1] else "") + f"{number}. [{title}](#{anchor(TARGET.format(number))}){label}"
-    if report["inspection_gaps"]:
-        paragraphs.append(f"{count(len(report['inspection_gaps']), 'thing', 'things')} not checked: "
-                          "see [Not checked](#not-checked).")
+    if unchecked:
+        paragraphs.append(f"{count(unchecked, 'thing', 'things')} not checked: "
+                          f"see [Not checked](#not-checked-{unchecked}).")
     return paragraphs
 
 
@@ -1274,11 +1304,13 @@ def markdown(report, files=None):
         from .claude_report import markdown as claude_markdown
         return claude_markdown(report, files)
     files = files or {}
-    risks, gaps = ordered(report["risks"]), report["inspection_gaps"]
+    risks = ordered(report["risks"])
+    problems, gaps = report_problems(report["inspection_gaps"])
     read = files_read(report, files)
+    problem_count = count(len(problems), "config problem", "config problems") + ", " if problems else ""
     lines = ["# Codex configuration diagnostic", "",
-             f"{count(len(risks), 'finding', 'findings')}, {count(len(gaps), 'thing', 'things')} not checked.", ""]
-    for paragraph in introduction(report, files, read):
+             f"{problem_count}{count(len(risks), 'finding', 'findings')}, {count(len(gaps), 'thing', 'things')} not checked.", ""]
+    for paragraph in introduction(report, files, read, problems, gaps):
         lines += [paragraph, ""]
     files = {source: path for source, path in files.items() if path is not None}
     blocks, titles = [], []
@@ -1301,18 +1333,20 @@ def markdown(report, files=None):
             step,
             f"*Rule {rule} · {kind} `{risk['entry']}` = `{'; '.join(risk['configured_evidence'])}`*"]))
     if risks:
-        for paragraph in findings_list(report, risks, titles, len(read) > 1):
+        for paragraph in findings_list(risks, titles, len(read) > 1, len(gaps)):
             lines += [paragraph, ""]
-    lines += ["## Findings", ""]
+    lines += [f"## Findings ({len(risks)})", ""]
     if risks:
         lines += [note(report, files), "", "\n\n---\n\n".join(blocks), ""]
     else:
         lines += ["None of stay-safe's rules matched your settings. That doesn't mean your setup is safe: "
                   "see what stay-safe didn't check and what this report can't see, below.", ""]
-    lines += ["## Not checked", ""]
+    lines += [f"## Not checked ({len(gaps)})", ""]
     absent = {entry["source"] for entry in report["catalog"] if entry["kind"] == "configuration file"}
     if gaps:
         lines += [NOT_CHECKED, "", "\n\n---\n\n".join(gap(text, absent, files, contexts) for text in gaps), ""]
+    elif problems:
+        lines += ["No other checks are outstanding.", ""]
     else:
         lines += ["stay-safe checked every setting it supports in the files it read. "
                   "What this report can't see, below, still applies.", ""]
@@ -1361,7 +1395,7 @@ def markdown(report, files=None):
     return "\n".join(lines) + "\n"
 
 
-INLINE = re.compile(r"`([^`\n]*)`|\[((?:`[^`\n]*`|[^\]`\n])*)\]\((https://[^)\s]*|#finding-\d+|#not-checked|#claude-code-finding-\d+|#claude-code-not-checked)\)|\*\*|\*")
+INLINE = re.compile(r"`([^`\n]*)`|\[((?:`[^`\n]*`|[^\]`\n])*)\]\((https://[^)\s]*|#finding-\d+|#not-checked-\d+|#claude-code-finding-\d+|#claude-code-not-checked)\)|\*\*|\*")
 NUMBERED = re.compile(r"(\d+)\. (.*)")
 STYLE = """body { font-family: system-ui, sans-serif; line-height: 1.5; max-width: 52rem; margin: 2rem auto; padding: 0 1rem; }
 p, li { overflow-wrap: anywhere; }

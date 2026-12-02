@@ -87,7 +87,7 @@ class ReportLayoutTests(ConfigCase):
         self.assertTrue(heading)
         self.assertIn("1 config problem, 0 findings, 0 things not checked.", opening)
         self.assertIn("## Problems in your config file (1)", opening)
-        self.assertIn("The `team.git` server", opening)
+        self.assertIn("The `team.git` server uses `command` to start a program", opening)
         self.assertIn("only to servers that connect over HTTP", opening)
         self.assertIn('remove `http_headers` from `[mcp_servers."team.git"]`', opening)
         self.assertIn("## Not checked (0)", details)
