@@ -927,14 +927,22 @@ def finding(risk, files=None, contexts=None):
     keys = parts(risk["entry"].split(":", 1)[1])
     if risk["rule"] == "inline_bearer_token":
         table = risk["entry"].split(":", 1)[1].removesuffix(".http_headers")
-        return (f"**Sharing this file would also share the bearer token configured for `{keys[1]}`.** "
+        entries = risk["configured_evidence"][1:]
+        tokens = "bearer token" if len(entries) == 1 else "bearer tokens"
+        remove = f"Remove the `Authorization` entry ({entries[0]})"
+        move = "Put the token text after `Bearer `"
+        revoke = "Revoke the old token with the service and use a replacement."
+        if len(entries) > 1:
+            remove = f"Remove all the listed bearer entries ({', '.join(entries)})"
+            move = "Choose the token you intend to use and put its text after `Bearer `"
+            revoke = "Revoke each exposed token with the service and use a replacement."
+        return (f"**Sharing this file would also share the {tokens} configured for `{keys[1]}`.** "
                 "Anyone who gets a working token can use the access it grants.",
                 "An agent found an API token and used its access to delete production data.",
-                "*What to do:* Put the token text after `Bearer ` in an environment variable such as `EXAMPLE_TOKEN`. "
-                f'Remove the `Authorization` entry and set `bearer_token_env_var = "EXAMPLE_TOKEN"` under `[{table}]`. '
-                "Future copies of this file will contain only the variable name for this token.\n\n"
-                "**Already shared it?** Revoke the old token with the service and use a replacement. "
-                "Editing your file leaves earlier copies intact.")
+                f"*What to do:* {move} in an environment variable such as `EXAMPLE_TOKEN`. "
+                f'{remove} and set `bearer_token_env_var = "EXAMPLE_TOKEN"` under `[{table}]`. '
+                "Future copies of this file will contain only the variable name for bearer authentication.\n\n"
+                f"**Already shared it?** {revoke} Editing your file leaves earlier copies intact.")
     shape = (keys[0], len(keys))
     subject = SUBJECTS.get(shape, "").format(*[f"`{key}`" for key in keys[1::2]])
     plain = FINDINGS.get(risk["rule"])

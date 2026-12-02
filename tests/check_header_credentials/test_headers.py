@@ -91,3 +91,17 @@ class HeaderCredentialTests(ConfigCase):
         self.assertEqual(report["inspection_gaps"], [
             "config-1: mcp_servers.local.env contains inline values. Check the entries for credentials."])
         self.assertNotIn("inline_bearer_token", [r["rule"] for r in report["risks"]])
+
+    def test_case_variant_bearers_identify_every_entry_to_remove(self):
+        other_bearer = 'authorization="Bearer secondSynthetic"'
+        for first, expected in ((TOKEN, "Remove all the listed bearer entries (entry 1, entry 3)"),
+                                ('Authorization="Basic opaque"', "Remove the `Authorization` entry (entry 3)")):
+            with self.subTest(first=first):
+                run = self.scan(f"http_headers={{{first},{OTHER},{other_bearer}}}", CHECK)
+                self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                finding = section(run.stdout, "Findings")
+                self.assertIn(expected, finding)
+                if first == TOKEN:
+                    self.assertIn("Revoke each exposed token", finding)
+                    self.assertIn("the token you intend to use", finding)
+                self.assertIn("check entry 2", section(run.stdout, "Not checked"))

@@ -390,14 +390,14 @@ class Reader:
             self.gap(INLINE_HTTP_HEADERS.format(label=config_name(parts)))
             return
         field = parts + ["http_headers"]
-        bearer = False
+        bearer_entries = []
         for position, (key, value) in enumerate(values.items(), 1):
             if key.lower() == "authorization" and BEARER.fullmatch(value):
-                bearer = True
+                bearer_entries.append(f"entry {position}")
             elif key.lower() != "accept" or value != "application/json":
                 self.gap(UNKNOWN_HEADER.format(position=position, label=config_name(field)))
-        if bearer:
-            self.add(field, "HTTP headers", ["literal bearer token configured"], {"inline_bearer_token": True})
+        if bearer_entries:
+            self.add(field, "HTTP headers", ["literal bearer credentials", *bearer_entries], {"inline_bearer_token": True})
 
     def mcp(self, data):
         apps_server_off = False
