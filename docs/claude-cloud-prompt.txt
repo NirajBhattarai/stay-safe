@@ -24,14 +24,14 @@ stop_scan() { echo "No scan ran. $1" >&2; exit 1; }
 [ "${CLAUDE_CODE_REMOTE:-}" = true ] || stop_scan "Open the selected hosted session."
 root=$(git rev-parse --show-toplevel 2>/dev/null) && cd "$root" ||
   stop_scan "Reconnect the intended repository and open its checkout."
-python3 -I -B -c 'import sys; sys.exit(sys.version_info < (3, 11))' ||
-  stop_scan "Select an environment with Python 3.11 or newer."
+python3 -I -B -c 'import sys; sys.exit(sys.version_info < (3, 9))' ||
+  stop_scan "Select an environment with Python 3.9 or newer."
 scratch=$(cd -P "${TMPDIR:-/tmp}" && pwd -P) ||
   stop_scan "Choose writable temporary storage outside the checkout."
 case "$scratch/" in "$root/"*) stop_scan "Choose temporary storage outside the checkout." ;; esac
 scanner=$(mktemp -d "$scratch/stay-safe.XXXXXXXX") ||
   stop_scan "Use an environment with writable temporary storage."
-revision=9f3f95533772888ec41e95aab16c415af15c694a
+revision=eb27f7805dfc8e3d42c3ffb0934900099db5195a
 git -C "$scanner" init -q &&
   git -C "$scanner" fetch -q --depth=1 https://github.com/chalkbadger/stay-safe.git "$revision" &&
   git -C "$scanner" checkout -q --detach FETCH_HEAD ||

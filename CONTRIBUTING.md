@@ -59,7 +59,7 @@ point from `origin/main`. To choose a different base, run
 Editing only a test reference preserves the existing wording.
 
 stay-safe's Python code has no comments or docstrings, and the development tests
-fail on any. Put what a comment would say here instead:
+fail on any. The bundled [Tomli 2.3.0](https://github.com/hukkin/tomli/tree/3fccd16450d0f1d87c042473d95a07f60955206e/src/tomli) sources retain upstream comments and their MIT license. Development checks verify the pinned sources and apply the read-only source checks to them. Put what a comment would say here instead:
 
 - A fact about Codex or Claude Code: `harnesses/codex.md` or
   `harnesses/claude-code.md`, with its source at the pinned revision.

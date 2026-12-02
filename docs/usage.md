@@ -22,20 +22,20 @@ With `--format json`, a single report is an object with a `harness` field. For t
 ```text
 Use these stay-safe instructions to check my repository’s Claude Code settings.
 Show me the report. If you can’t open the instructions, stop and tell me.
-https://github.com/chalkbadger/stay-safe/blob/13ab64319af07dff31235f21ed26471d41ccaea9/docs/claude-cloud-prompt.txt
+https://github.com/chalkbadger/stay-safe/blob/e76a306f0040d2b74249f52479167827d2c976e8/docs/claude-cloud-prompt.txt
 ```
 
 Claude uses a preview of stay-safe to read the settings. If you change a setting, paste the same message again to see what changed.
 
 ## Python setup
 
-Stay Safe needs Python 3.11 or newer. In a terminal, check the Python you will use:
+This checkout and the Git and ZIP preview below run on Python 3.9 or newer. The published 0.3.1 release needs Python 3.11 or newer. In a terminal, check the Python you will use:
 
 ```sh
 python3 --version
 ```
 
-If it reports 3.11 or newer, continue with the Git or ZIP instructions below. If the command
+If it reports 3.9 or newer, continue with the Git or ZIP instructions below. If the command
 is missing or the version is older, use a supported Python already installed, or
 install one yourself:
 
@@ -58,7 +58,7 @@ quoted absolute executable path. Use that same interpreter wherever these
 instructions say `python3`. Installing a newer version does not necessarily change
 what `python3` launches. No pip install or uv is needed for the clone/ZIP flow.
 
-The older-Python error may suggest an existing 3.11–3.13 command. If another
+The older-Python error may suggest an recognized command on your PATH. If another
 supported version is installed, verify and use its command as above. Releases
 before this guidance may say to install Python and run `python3.11`; use the version
 you actually installed instead.
@@ -67,7 +67,35 @@ you actually installed instead.
 
 Keep your terminal in the project you want to scan. The last command in each example runs the scanner by its path. You can append the same options as in the README.
 
-### With Git
+### Source preview
+
+These Git and ZIP commands use a pinned revision with Python 3.9 support.
+
+#### With Git
+
+```sh
+scanner_dir=$(mktemp -d) &&
+  git -C "$scanner_dir" init --quiet &&
+  git -C "$scanner_dir" fetch --quiet --depth=1 https://github.com/chalkbadger/stay-safe.git eb27f7805dfc8e3d42c3ffb0934900099db5195a &&
+  git -C "$scanner_dir" checkout --quiet --detach FETCH_HEAD &&
+  python3 -I -B "$scanner_dir/stay_safe"
+```
+
+#### Without Git
+
+[Download the preview ZIP](https://github.com/chalkbadger/stay-safe/archive/eb27f7805dfc8e3d42c3ffb0934900099db5195a.zip) and extract it in your Downloads folder. From your project, run:
+
+```sh
+python3 -I -B "$HOME/Downloads/stay-safe-eb27f7805dfc8e3d42c3ffb0934900099db5195a/stay_safe"
+```
+
+If you extracted the ZIP elsewhere, use the absolute path to its `stay_safe` folder.
+
+### Tagged release
+
+The 0.3.1 release requires Python 3.11 or newer.
+
+#### With Git
 
 ```sh
 scanner_dir=$(mktemp -d) &&
@@ -75,7 +103,7 @@ scanner_dir=$(mktemp -d) &&
   python3 -I -B "$scanner_dir/stay-safe/stay_safe"
 ```
 
-### Without Git
+#### Without Git
 
 [Download the v0.3.1 ZIP](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.1.zip) and extract it in your Downloads folder. From your project, run:
 
@@ -87,7 +115,7 @@ If you extracted the ZIP elsewhere, use the absolute path to its `stay_safe` fol
 
 ## Options
 
-There are no third-party dependencies. From this checkout:
+Python 3.9 and 3.10 use the bundled Tomli parser. No separate installation is needed. From this checkout:
 
 ```sh
 python3 -m stay_safe
@@ -208,7 +236,7 @@ printed report. The page has the same content as the Markdown
 report, and no scripts or network requests: it uses only document structure, text and link
 elements ([HTML element index](https://html.spec.whatwg.org/multipage/indices.html#elements-3)), and its headings
 carry the [anchors GitHub gives them](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#section-links), so the report's own links work on the page. It is the only file stay-safe's code writes,
-and only with `--save`; Python itself may cache compiled code in `stay_safe/__pycache__`. If the page can't be written, for example in a read-only sandbox,
+and only with `--save`; without `-B`, Python itself may write bytecode to its cache. If the page can't be written, for example in a read-only sandbox,
 stay-safe says so in one line and prints the report. `--save` can't be combined
 with `--format json` or `--format sarif`.
 
@@ -220,7 +248,7 @@ with `O_NOFOLLOW`, which [fails when the last part of the path is a link](https:
 ## Platforms
 
 stay-safe runs only on Unix. CI runs the test suite on Linux and macOS with
-Python 3.11 and the latest 3.x; Windows is untested.
+Python 3.9, 3.10, 3.11, and the latest stable 3.x; Windows is untested.
 
 ## Exit status
 
@@ -232,6 +260,8 @@ for what accompanies a report with gaps.
 ## If the agent cannot download
 
 [Download the v0.3.1 ZIP](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.1.zip) on the computer where you use the agent. The ZIP supplies the scanner. The session also needs access to the project and home settings you want to inspect.
+
+For Python 3.9 or 3.10, use the [source preview](#source-preview) instead.
 
 In your local project session, replace `ARCHIVE_PATH` with the ZIP’s full path and paste this prompt:
 

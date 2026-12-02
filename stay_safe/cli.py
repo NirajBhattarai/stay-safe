@@ -89,7 +89,8 @@ def skills(root, found_gap, failure_gap):
 
     def mode(path, follow=True):
         try:
-            return stat.S_IFMT(path.stat(follow_symlinks=follow).st_mode)
+            info = path.stat() if follow else path.lstat()
+            return stat.S_IFMT(info.st_mode)
         except (FileNotFoundError, NotADirectoryError):
             return None
 
@@ -219,7 +220,7 @@ def repository_local_gap():
         for root in (start, *start.parents):
             marker = root / ".git"
             try:
-                mode = marker.stat(follow_symlinks=False).st_mode
+                mode = marker.lstat().st_mode
             except FileNotFoundError:
                 continue
             break
@@ -252,7 +253,7 @@ def repository_local_gap():
         if root == start or (home is not None and folder_identity(root) == folder_identity(home)):
             return None
         try:
-            (root / ".claude" / "settings.local.json").stat(follow_symlinks=False)
+            (root / ".claude" / "settings.local.json").lstat()
         except (FileNotFoundError, NotADirectoryError):
             return None
         return claude_report.ROOT_LOCAL_GAPS[label]

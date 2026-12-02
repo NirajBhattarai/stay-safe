@@ -14,7 +14,7 @@ On Unix, open a terminal in the project where you use your agent. If you have [u
 uvx --python 3.11 stay-safe@0.3.1
 ```
 
-You can also use [Git or a ZIP download with Python 3.11 or newer](docs/usage.md#other-ways-to-run). No coding agent is required. Leave the terminal in your project so stay-safe can find its `.claude/settings.json`.
+You can also use [the Git or ZIP preview with Python 3.9 or newer](docs/usage.md#other-ways-to-run). No coding agent is required. Leave the terminal in your project so stay-safe can find its `.claude/settings.json`.
 
 | What to scan | Add to the command |
 | --- | --- |

@@ -6,8 +6,8 @@ from posixpath import normpath
 import re
 import stat
 import sys
-import tomllib
 import unicodedata
+from . import toml
 
 MAX_BYTES = 1024 * 1024
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,79}\Z")
@@ -129,7 +129,7 @@ def matches_project_config(path, workspace, info):
     except (FileNotFoundError, NotADirectoryError):
         return False
     return (file_identity(path.parent.stat()) == file_identity(parent_info)
-            and file_identity(info) == file_identity((project_dir / "config.toml").stat(follow_symlinks=False)))
+            and file_identity(info) == file_identity((project_dir / "config.toml").lstat()))
 
 
 def directory_identity(path):
@@ -138,7 +138,7 @@ def directory_identity(path):
     ancestor = None
     for index, component in enumerate((*reversed(path.parents), path)):
         try:
-            info = component.stat(follow_symlinks=False)
+            info = component.lstat()
         except FileNotFoundError:
             return (ancestor, "/".join(path.parts[index:])) if ancestor is not None else UNKNOWN
         except (OSError, ValueError):
@@ -712,7 +712,7 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, loca
         if len(content) > MAX_BYTES:
             reader.gap("Input exceeds the 1 MiB size limit.")
             return [], sorted(reader.gaps)
-        data = tomllib.loads(content.decode("utf-8"))
+        data = toml.loads(content.decode("utf-8"))
     except (OSError, RecursionError, ValueError) as error:
         if not discovered and isinstance(error, FileNotFoundError):
             reader.gap('Selected config file is missing. Check the path supplied to --config.')
@@ -722,7 +722,7 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, loca
             reader.gap('Selected config file could not be read. Check its permissions and that it is a readable regular file.')
         elif not discovered and isinstance(error, UnicodeDecodeError):
             reader.gap('Selected config file is not valid UTF-8. Save a copy as UTF-8 and select it with --config.')
-        elif not discovered and isinstance(error, tomllib.TOMLDecodeError):
+        elif not discovered and isinstance(error, toml.TOMLDecodeError):
             reader.gap('Selected config file is not valid TOML. Fix the TOML syntax locally, then run stay-safe again.')
         else:
             reader.gap("Input is missing, unreadable, a symlink, or invalid UTF-8 TOML; raw errors were withheld.")

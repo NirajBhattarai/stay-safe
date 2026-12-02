@@ -3,7 +3,8 @@ import json
 import os
 import subprocess
 import sys
-from contextlib import chdir, redirect_stderr, redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
+from tests.support import chdir
 from pathlib import Path
 from unittest.mock import patch
 
@@ -207,7 +208,7 @@ class WorkspaceSettingsTests(ConfigCase):
         with patch.dict(os.environ, {"CODEX_HOME": str(user)}):
             self.settings([str(self.target)], name=project, extra='profile="work"')
             for path in paths[:2]:
-                path.hardlink_to(project)
+                os.link(project, path)
             report = self.run_report(*paths)
             self.assertEqual([r["entry"] for r in report["risks"]], ["config-3:sandbox_workspace_write.writable_roots"])
             self.assertTrue(any(g.startswith("config-1:") and "rejects a top-level profile selector" in g
@@ -228,14 +229,14 @@ class WorkspaceSettingsTests(ConfigCase):
 
     def test_unavailable_project_config_identity_names_the_unchecked_grant(self):
         selected = self.settings([str(self.target)], name=self.target / "config.toml", extra='profile="work"')
-        original_stat = Path.stat
+        original_lstat = Path.lstat
 
-        def stat(path, **kwargs):
-            if path == selected and kwargs.get("follow_symlinks") is False:
+        def lstat(path):
+            if path == selected:
                 raise PermissionError("private identity error")
-            return original_stat(path, **kwargs)
+            return original_lstat(path)
 
-        with patch.object(Path, "stat", stat):
+        with patch.object(Path, "lstat", lstat):
             report = self.run_report(selected)
             self.assertEqual(report["risks"], [])
             self.assertTrue(any("could not tell whether the selected file is the project's settings file" in gap
