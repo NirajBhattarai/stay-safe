@@ -93,6 +93,25 @@ class DefaultConfigTests(ConfigCase):
                     for path in ('harnesses/codex.md', 'stay_safe/rules.py', 'incidents.md#i23-'):
                         self.assertIn(prefix + path, run.stdout)
 
+    def test_absent_config_opens_with_the_defaults_even_when_saved_approvals_are_read(self):
+        self.require_no_system_folder()
+        rules = self.root / "rules"
+        rules.mkdir()
+        title = "By default, Codex passes environment variables to the commands it runs."
+        for with_rules in (False, True):
+            with self.subTest(with_rules=with_rules):
+                if with_rules:
+                    (rules / "default.rules").write_text(ALLOW)
+                run = self.cli("--agent", "codex", "--format", "markdown")
+                self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                self.assertEqual(run.stdout.split("\n\n")[2], "No Codex config file found. Stay-safe checked the defaults.")
+                overview = run.stdout.split("\n## Findings (", 1)[0]
+                self.assertIn(f"[{title}](#finding-", overview)
+                self.assertIn(f"**{title}** For example, a command that receives `GITHUB_TOKEN`", section(run.stdout, "Findings"))
+                self.assertNotIn("could not read any configuration files", overview)
+                if with_rules:
+                    self.assertIn("$CODEX_HOME/rules/default.rules", overview)
+
     def test_missing_home_dot_codex_with_unset_codex_home_uses_defaults(self):
         output = io.StringIO()
         with patch.dict(os.environ, {}, clear=True), patch.object(Path, 'home', return_value=self.root), redirect_stdout(output):
@@ -149,7 +168,8 @@ class DefaultConfigTests(ConfigCase):
             return original_open(file, *args, **kwargs)
         with patch('stay_safe.codex.os.open', side_effect=denied):
             status, report = self.report()
-        self.assertEqual((status, report['inspection_gaps'], report['risks']), (2, [READ_GAP], []))
+        denied_gap = "config-1: Default config file could not be read. Check its permissions and that it is a readable regular file."
+        self.assertEqual((status, report['inspection_gaps'], report['risks']), (2, [denied_gap], []))
         self.assertNotIn(NOTICE, json.dumps(report))
         self.assertNotIn('private-error', json.dumps(report))
 

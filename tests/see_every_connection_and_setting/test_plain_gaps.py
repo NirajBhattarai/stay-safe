@@ -25,8 +25,9 @@ PLAIN = {
         '**Not checked: your config file.** The selected file is missing.',
     'Selected config file is a symlink and was not followed. Select its target file explicitly with --config.':
         "**Not checked: your config file.** The selected file is a symlink, so stay-safe didn't follow it.",
-    'Selected config file could not be read. Check its permissions and that it is a readable regular file.':
-        "**Not checked: your config file.** stay-safe couldn't read the selected file. Error details are left out of this report.",
+    **{f"{kind} config file could not be read. Check its permissions and that it is a readable regular file.":
+       "**Stay-safe couldn't read your Codex config file.** Stay-safe can't tell from this file whether "
+       "Codex passes variables such as `GITHUB_TOKEN` to commands." for kind in ("Selected", "Default")},
     'Selected config file is not valid UTF-8. Save a copy as UTF-8 and select it with --config.':
         "**Not checked: your config file.** The selected file isn't valid UTF-8. Its contents are left out of this report.",
     'Selected config file is not valid TOML. Fix the TOML syntax locally, then run stay-safe again.':
@@ -233,8 +234,10 @@ STEPS = {
         'Check the path supplied to --config.',
     'Selected config file is a symlink and was not followed. Select its target file explicitly with --config.':
         'Select its target file explicitly with --config.',
-    'Selected config file could not be read. Check its permissions and that it is a readable regular file.':
-        'Check its permissions and that it is a readable regular file.',
+    **{f"{kind} config file could not be read. Check its permissions and that it is a readable regular file.":
+       "Check its permissions and that it is a readable regular file.\n\n*Check:* To see which common API key or "
+       "token names a command receives, rerun your stay-safe command with only `--check-env` in the Codex session "
+       "you want to check. A run in another terminal checks only that command." for kind in ("Selected", "Default")},
     'Selected config file is not valid UTF-8. Save a copy as UTF-8 and select it with --config.':
         'Save a copy as UTF-8 and select it with --config.',
     'Selected config file is not valid TOML. Fix the TOML syntax locally, then run stay-safe again.':

@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from stay_safe.cli import main
 from stay_safe.codex import open_input
+from stay_safe.report import inspect, render
 from tests.support import ConfigCase, INCOMPLETE, agent_home, run_home, section
 
 MISSING = 'Selected config file is missing. Check the path supplied to --config.'
@@ -17,6 +18,25 @@ TOML = 'Selected config file is not valid TOML. Fix the TOML syntax locally, the
 
 
 class SelectedConfigFailureTests(ConfigCase):
+    def test_denied_config_read_leaves_inheritance_unknown_for_that_file(self):
+        path = self.config('[shell_environment_policy]\ninherit = "all"')
+        title = "Stay-safe couldn't read your Codex config file."
+        unknown = "Stay-safe can't tell from this file whether Codex passes variables such as `GITHUB_TOKEN` to commands."
+        for discovered in (False, True):
+            with self.subTest(discovered=discovered):
+                with patch("stay_safe.codex.open_input", side_effect=PermissionError):
+                    report = inspect([path], discovered=discovered)
+                markdown = render(report, "markdown")
+                self.assertEqual(report["risks"], [])
+                self.assertIn(title, markdown.split("\n\n")[2])
+                self.assertIn(f"**{title}** {unknown}", section(markdown, "Not checked"))
+                self.assertIn("only `--check-env` in the Codex session you want to check", section(markdown, "Not checked"))
+                self.assertNotIn("No Codex config file found", markdown)
+        missing = render(inspect([self.root / "missing.toml"]), "markdown")
+        self.assertIn("The selected file is missing.", section(missing, "Not checked"))
+        self.assertNotIn("GITHUB_TOKEN", missing)
+        self.assertNotIn("--check-env", missing)
+
     def test_each_failure_has_a_distinct_private_safe_reason_and_action_in_both_formats(self):
         good = self.config('approval_policy="never"\nsandbox_mode="read-only"', 'good.toml')
         missing = self.root / 'alice@example.com-missing.toml'
@@ -57,7 +77,7 @@ class SelectedConfigFailureTests(ConfigCase):
                         self.assertIn(words, text)
                         self.assertIn(expected.split('. ', 1)[1], text.replace('`', ''))
                         self.assertIn('**With these settings, Codex runs commands without asking you.**', text)
-                        self.assertIn('**With these settings, commands Codex runs get your environment variables.**', text)
+                        self.assertIn('**By default, Codex passes environment variables to the commands it runs.**', text)
                         self.assertIn('Rule `commands_without_prompts` · setting `config-2:approval_policy`', without_rule_links(text))
                         self.assertIn('Rule `environment_inheritance` · setting `config-2:shell_environment_policy`', without_rule_links(text))
                     for private in (str(self.root), 'alice@example.com', 'private-content-marker', 'private-error-marker'):

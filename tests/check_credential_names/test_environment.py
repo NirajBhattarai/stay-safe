@@ -124,7 +124,8 @@ class EnvironmentCheckTests(ConfigCase):
                 self.assertNotIn("fixture-value", err)
 
     def test_revealing_then_saving_and_exporting_keeps_the_inventory_private(self):
-        env = {"GITHUB_TOKEN": "multiline\nfixture-value", "UNLISTED_FIXTURE_TOKEN": "unlisted-value"}
+        env = {"GITHUB_TOKEN": "multiline\nfixture-value", "GH_TOKEN": "other-fixture-value",
+               "UNLISTED_FIXTURE_TOKEN": "unlisted-value"}
         cfg = self.config('[shell_environment_policy]\ninherit="all"\n')
         with patch("stay_safe.save.ROOT", self.root):
             self.assertIn("GITHUB_TOKEN", self.check(env, REVEAL + "\n")[1])
@@ -151,6 +152,12 @@ class EnvironmentCheckTests(ConfigCase):
                     if flags == ("--save",):
                         output += (self.root / REPORT).read_text(encoding="utf-8")
                     self.assertIn("environment_inheritance", output)
-                    for private in (*env, "multiline", "fixture-value", "unlisted-value", REVEAL, NOTICE):
+                    example = ("For example, a command that receives {} can read code from private repositories "
+                               "the token has permission to read.")
+                    if flags in ((), ("--save",)):
+                        output = output.replace(example.format("`GITHUB_TOKEN`"), "", 1)
+                    if flags == ("--save",):
+                        output = output.replace(example.format("<code>GITHUB_TOKEN</code>"), "", 1)
+                    for private in (*env, "multiline", "fixture-value", "other-fixture-value", "unlisted-value", REVEAL, NOTICE):
                         self.assertNotIn(private, output)
         self.assertEqual(set(os.listdir(self.root)), {cfg.name, REPORT})
