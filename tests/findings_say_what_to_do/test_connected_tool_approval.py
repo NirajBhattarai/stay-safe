@@ -59,9 +59,9 @@ class ConnectedToolApprovalTests(ConfigCase):
                     self.assertEqual(set(messages), entries)
                     if tool == "approve":
                         message = messages["mcp_servers.git.tools.list_issues"].replace("`", "")
-                        for fragment in ('approval_mode = "approve"', "without asking", 'approval_mode = "prompt"',
-                                         "[mcp_servers.git.tools.list_issues]"):
-                            self.assertIn(fragment, message)
+                        self.assertRegex(message, r'\bapproval_mode = "approve"')
+                        self.assertRegex(message, r'\bapproval_mode = "prompt" under \[mcp_servers\.git\.tools\.list_issues\]')
+                        self.assertIn("without asking", message)
 
     def test_global_prompt_exception_names_both_settings_and_clears_when_either_changes(self):
         for policy, sandbox in (("never", "danger-full-access"), ("on-request", "danger-full-access"),
