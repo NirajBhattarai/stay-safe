@@ -22,7 +22,7 @@ From this checkout, run `python3 -m stay_safe --check-env` in an interactive ter
 
 To check a command inside Codex, ask it:
 
-> Run the private environment check in an interactive terminal in this session. Show me the recipient notice and wait for my reply. Only type “Show matching names” if I choose it here. If you cannot pause for my reply, stop.
+> Run the same stay-safe launcher with only `--check-env` in an interactive terminal in this Codex session. Show me the recipient notice and wait for my reply. Only type “Show matching names” if I choose it here. If you cannot pause for my reply, stop.
 
 Anyone who can read that terminal can see a reveal. In Codex, the names enter the conversation when you choose **Show matching names**. Press Enter to finish with the names withheld. The ordinary report, including saved HTML and exports, never starts this check.
 

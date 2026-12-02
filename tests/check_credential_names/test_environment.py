@@ -41,7 +41,8 @@ class EnvironmentCheckTests(ConfigCase):
         stdin = (Terminal if terminal_input else io.StringIO)(answer)
         stdout = Terminal() if terminal_output else io.StringIO()
         errors = io.StringIO()
-        with patch.object(os, "environ", env), patch.object(sys, "stdin", stdin), redirect_stdout(stdout), redirect_stderr(errors):
+        with patch.object(os, "environ", env), patch.object(sys, "stdin", stdin), \
+                redirect_stdout(stdout), redirect_stderr(errors):
             try:
                 status = main(list(args))
             except SystemExit as error:
@@ -51,21 +52,25 @@ class EnvironmentCheckTests(ConfigCase):
     def test_only_names_are_compared_and_each_match_names_the_service(self):
         services = {"GH_TOKEN": "GitHub", "GITHUB_TOKEN": "GitHub",
                     "OPENAI_API_KEY": "OpenAI", "ANTHROPIC_API_KEY": "Anthropic"}
-        for selected in (["GITHUB_TOKEN"], list(services)):
-            with self.subTest(selected=selected):
-                env = NamesOnly([*selected, "PRIVATE_PROJECT_TOKEN", "OPENAI_API_KEY_EXTRA"])
-                status, out, err = self.check(env, REVEAL + "\n")
+        for name, service in services.items():
+            with self.subTest(name=name):
+                status, out, err = self.check(NamesOnly([name]), REVEAL + "\n")
                 self.assertEqual((status, err), (0, ""))
-                self.assertIn(SCOPE, out)
-                self.assertIn(NOTICE, out)
-                for name, service in services.items():
-                    self.assertEqual(out.count(name), int(name in selected))
-                    if name in selected:
-                        self.assertIn(service, out)
-                for text in ("PRIVATE_PROJECT", "OPENAI_API_KEY_EXTRA", "fixture-value", "multiline"):
-                    self.assertNotIn(text, out)
-                for text in ("only the name", "start Codex without", "run the check again"):
-                    self.assertIn(text, out)
+                self.assertIn(f"This command received {name}.", out)
+                self.assertIn(f"don’t need {service} access", out)
+
+        env = NamesOnly([*services, "PRIVATE_PROJECT_TOKEN", "OPENAI_API_KEY_EXTRA"])
+        status, out, err = self.check(env, REVEAL + "\n")
+        self.assertEqual((status, err), (0, ""))
+        self.assertIn(SCOPE, out)
+        self.assertIn(NOTICE, out)
+        for name, service in services.items():
+            self.assertEqual(out.count(name), 1)
+            self.assertIn(f"{name} — {service}", out)
+        for private in ("PRIVATE_PROJECT", "OPENAI_API_KEY_EXTRA"):
+            self.assertNotIn(private, out)
+        for text in ("only the names", "start Codex without", "run the check again"):
+            self.assertIn(text, out)
 
     def test_names_are_withheld_until_the_recipient_notice_and_exact_choice(self):
         for answer in ("", "\n", "no\n", "yes\n"):
@@ -78,7 +83,11 @@ class EnvironmentCheckTests(ConfigCase):
                 self.assertNotIn("fixture-value", out)
 
     def test_two_processes_report_only_the_names_each_received(self):
-        script = ("import io, sys\nfrom stay_safe.cli import main\n"
+        script = ("import io, os, sys\nfrom stay_safe.cli import main\n"
+                  "def forbid_writes(event, args):\n"
+                  "    if event == 'open' and args[2] & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC):\n"
+                  "        raise AssertionError('private check attempted a file write')\n"
+                  "sys.addaudithook(forbid_writes)\n"
                   "sys.stdin = io.StringIO('Show matching names\\n')\n"
                   "sys.stdin.isatty = sys.stdout.isatty = lambda: True\n"
                   "sys.exit(main(['--check-env']))")
@@ -91,7 +100,7 @@ class EnvironmentCheckTests(ConfigCase):
                 self.assertNotIn(other, result.stdout)
 
     def test_unlisted_names_give_the_limit_of_a_zero_match(self):
-        status, out, err = self.check(NamesOnly(["OTHER_API_KEY"]), "")
+        status, out, err = self.check(NamesOnly(["OTHER_API_KEY", "github_token", "GITHUB_TOKEN_EXTRA"]), "")
         self.assertEqual((status, err), (0, ""))
         self.assertIn(SCOPE, out)
         self.assertIn("No matching names found. Credentials stored under other names would go undetected.", out)
@@ -99,13 +108,14 @@ class EnvironmentCheckTests(ConfigCase):
         self.assertNotIn(REVEAL, out)
 
     def test_redirected_streams_and_report_options_cannot_reveal_names(self):
-        for args, stdin, stdout in [
-            (("--check-env",), False, True), (("--check-env",), True, False),
-            *[(("--check-env", *option), True, True) for option in (
-                ("--save",), ("--format", "json"), ("--format", "markdown"), ("--format", "sarif"),
-                ("--agent", "codex"), ("--rules", "sample"), ("--config", "sample"),
-                ("--workspace", "."), ("--check-header-credentials",), ("--sarif-repo-locations",))],
-        ]:
+        options = [
+            ("--save",), ("--format", "json"), ("--format", "markdown"), ("--format", "sarif"),
+            ("--agent", "codex"), ("--rules", "sample"), ("--config", "sample"),
+            ("--workspace", "."), ("--check-header-credentials",), ("--sarif-repo-locations",),
+        ]
+        cases = [(("--check-env", *option), True, True) for option in options]
+        cases.extend([(("--check-env",), False, True), (("--check-env",), True, False)])
+        for args, stdin, stdout in cases:
             with self.subTest(args=args, stdin=stdin, stdout=stdout):
                 status, out, err = self.check({"GH_TOKEN": "fixture-value"}, REVEAL + "\n", args, stdin, stdout)
                 self.assertEqual((status, out), (2, ""))
@@ -116,15 +126,23 @@ class EnvironmentCheckTests(ConfigCase):
     def test_revealing_then_saving_and_exporting_keeps_the_inventory_private(self):
         env = {"GITHUB_TOKEN": "multiline\nfixture-value", "UNLISTED_FIXTURE_TOKEN": "unlisted-value"}
         cfg = self.config('[shell_environment_policy]\ninherit="all"\n')
-        self.assertIn("GITHUB_TOKEN", self.check(env, REVEAL + "\n")[1])
+        with patch("stay_safe.save.ROOT", self.root):
+            self.assertIn("GITHUB_TOKEN", self.check(env, REVEAL + "\n")[1])
+        self.assertEqual(set(os.listdir(self.root)), {cfg.name})
 
-        class ReportEnvironment(dict):
+        class ReportEnvironment(Mapping):
             def __iter__(self):
                 raise AssertionError("ordinary report inventoried its environment")
 
-            keys = items = values = __iter__
+            def __len__(self):
+                return len(env)
 
-        with patch.object(os, "environ", ReportEnvironment(env)), patch("stay_safe.save.ROOT", self.root):
+            def __getitem__(self, name):
+                if name in env:
+                    raise AssertionError("ordinary report checked a private variable")
+                raise KeyError(name)
+
+        with patch.object(os, "environ", ReportEnvironment()), patch("stay_safe.save.ROOT", self.root):
             for flags in ((), ("--save",), ("--format", "json"), ("--format", "sarif")):
                 out, err = io.StringIO(), io.StringIO()
                 with self.subTest(flags=flags), redirect_stdout(out), redirect_stderr(err):

@@ -297,6 +297,7 @@ Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 - When I leave auto or bypass mode and stay-safe cannot inspect the shared project settings, I know to check that file before choosing where to change sandbox approval. `test_claude_advice.py::test_an_uninspected_shared_file_changes_where_to_check_sandbox_approval_first`
 - When I discover a project file that requests bypass, I see which versions can honor it and where to check what selects the session mode. `test_claude_advice.py::test_project_bypass_advice_checks_the_version_and_applicable_mode_source`
 - I see that the auto-mode edit applies to user settings when I select a Claude Code settings file. `test_claude_advice.py::test_auto_mode_edit_is_conditional_on_user_settings`
+- When I run the manual command in the local usage guide, I see variable names even when their values span several lines. `test_what_to_do.py::test_environment_check_lists_variable_names_without_values`
 - When I read the environment warning, I see how to check a command in the Codex session I want to inspect. `test_what_to_do.py::test_environment_warning_offers_the_private_check_in_the_selected_session`
 - I get advice for a Claude Code hook finding, naming the setting to remove and, for a project file, how to see who changed it. `test_claude_advice.py::test_program_settings_say_how_to_remove_them_and_where_to_look`
 
