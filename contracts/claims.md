@@ -222,6 +222,14 @@ Tests: [tests/invalid_hook_settings_say_what_to_fix/](../tests/invalid_hook_sett
 - When I turn that hook off with `disableAllHooks`, I still see the gap and no note about running. `test_claude_hook_fields.py::test_a_disabled_hook_with_a_malformed_async_keeps_its_gap_and_drops_the_skip_note`
 - When I set a valid value, or a field the hook type doesn't document, I see no gap. `test_claude_hook_fields.py::test_valid_field_values_give_no_gap`, `test_claude_hook_fields.py::test_fields_a_hook_type_does_not_document_are_not_checked_on_it`
 - When I configure several hooks, or a hook with an invalid field, I see one entry per hook with its edit and where to make it. `test_claude_hook_fields.py::test_the_two_hook_sample_gives_each_hook_its_own_entry`
+- When I give a hook an invalid optional field, I see which entry to repair and whether a matching hook was skipped in our test. `test_skipped_hook_fields.py::test_each_invalid_field_names_its_hook_and_limits_skip_evidence_to_observed_types`
+- When I repair a field, I see the same independent findings and gaps as when I omit it. `test_skipped_hook_fields.py::test_repair_clears_only_the_field_gap_and_other_hook_types_ignore_the_field`
+- When I give an HTTP hook a header value or a variable name of the wrong type, I see which field to repair. `test_skipped_hook_fields.py::test_container_fields_check_members_and_allow_empty_containers`
+- When I configure an invalid hook beside a valid one, I see which hook to repair and what the valid hook can do. `test_skipped_hook_fields.py::test_invalid_hook_is_configured_only_and_valid_sibling_keeps_its_effect_and_edit`
+- When I configure an invalid network or MCP tool hook, I see its configured destination remains subject to review. `test_skipped_hook_fields.py::test_http_finding_and_mcp_gap_do_not_say_the_invalid_hook_sends_or_calls`
+- When I disable a hook with an invalid field, I see its repair without a claim about running it. `test_skipped_hook_fields.py::test_disabled_hook_keeps_its_repair_without_a_runtime_note`
+- When I configure two invalid fields on one hook, I see which field has a recorded skip and which has an unknown outcome. `test_skipped_hook_fields.py::test_one_hook_keeps_observed_and_unobserved_field_outcomes_separate`
+- When I export a field warning to SARIF, I see whether the affected hook was skipped in our test. `test_skipped_hook_fields.py::test_sarif_gap_distinguishes_a_recorded_prompt_skip_from_an_unverified_agent`
 
 ## [hooks_that_keep_work_going] I can see which hooks can keep Claude, a subagent or a teammate working, and how to remove each one.
 Issue: https://github.com/chalkbadger/stay-safe/issues/292

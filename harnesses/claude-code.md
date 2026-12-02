@@ -79,6 +79,22 @@ Run on macOS with `claude -p "hi" --max-turns 1`, a temporary `CLAUDE_CONFIG_DIR
 
 MCP tool, prompt and agent hooks, `PreToolUse` hooks and versions other than 2.1.333 were not run.
 
+### Malformed hook fields in Claude Code 2.1.334
+
+The [paired runs in #334](https://github.com/chalkbadger/stay-safe/issues/334) used `claude -p "hi" --max-turns 1`, a project `.claude/settings.json`, a temporary home and Claude configuration directory, and no other settings files. In each row Claude Code logged an invalid hook and ignored the entry. The corresponding valid control ran. For `shell`, the control changed only `"zsh"` to `"bash"`. The run record identifies the other controls as valid without giving their literal values.
+
+| Handler | Invalid field and value | What Claude Code reported |
+| --- | --- | --- |
+| command | `"shell": "zsh"` | Expected `"bash"` or `"powershell"`. |
+| command | `"once": "yes"` | Expected a boolean. |
+| command | `"statusMessage": 5` | Expected a string. |
+| http | `"headers": "X-Synthetic: v"` | Expected an object. No request was sent. |
+| http | `"allowedEnvVars": "SYNTHETIC_VAR"` | Expected an array. No request was sent. |
+| mcp_tool | `"input": "x"` | Expected an object. |
+| prompt | `"model": 5` | Expected a string. |
+
+The [pinned field tables](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L419-L608) list `once` and `statusMessage` for all five handler types and `model` for prompt and agent handlers. A valid boolean `once` has a one-shot effect only in skill frontmatter. HTTP headers map names to text values. The variable allowlist contains names written as text. MCP tool input is an object whose arguments may themselves contain structured values. The run record covers only the field and handler pairs listed above.
+
 [Settings locations]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L21-L65
 [account and credential files]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/sandboxing.md#L556
 [settings precedence]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L225-L245

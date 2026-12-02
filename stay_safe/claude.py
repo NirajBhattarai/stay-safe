@@ -53,11 +53,38 @@ FIELD_REASONS = {
 MATCHER_SKIP = ("In our test, Claude Code skipped a `SessionStart` matcher group whose `matcher` was a number "
                 "or a list, so none of its hooks ran; stay-safe can't tell how other Claude Code versions or events "
                 "treat it.")
-FIELD_GAP = re.compile(r"(matcher|timeout|async|asyncRewake|onFailure) under hooks\.([A-Za-z]+) in matcher group "
-                       r"([0-9]+)(?:, hooks? ([0-9, and]+))? (is .+)")
 TOOL_EVENTS = {"PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest", "PermissionDenied",
                "PreSkillShellCommand"}
 ALL_TYPES = ("command", "http", "mcp_tool", "prompt", "agent")
+
+
+class HookField:
+    def __init__(self, kinds, accepts, expected, observed_kind):
+        self.kinds = kinds
+        self.accepts = accepts
+        self.expected = expected
+        self.observed_kind = observed_kind
+
+
+def text_values(value):
+    return isinstance(value, dict) and all(isinstance(item, str) for item in value.values())
+
+
+def text_list(value):
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
+
+
+HOOK_OPTIONS = {
+    "once": HookField(ALL_TYPES, lambda v: isinstance(v, bool), "true or false", "command"),
+    "statusMessage": HookField(ALL_TYPES, lambda v: isinstance(v, str), "text", "command"),
+    "shell": HookField(("command",), lambda v: v in ("bash", "powershell"), '"bash" or "powershell"', "command"),
+    "headers": HookField(("http",), text_values, "an object with text values", "http"),
+    "allowedEnvVars": HookField(("http",), text_list, "a list of environment variable names written as text", "http"),
+    "input": HookField(("mcp_tool",), lambda v: isinstance(v, dict), "an object of tool arguments", "mcp_tool"),
+    "model": HookField(("prompt", "agent"), lambda v: isinstance(v, str), "text", "prompt"),
+}
+FIELD_GAP = re.compile(r"(" + "|".join(("matcher", *FIELD_REASONS, *HOOK_OPTIONS)) +
+                       r") under hooks\.([A-Za-z]+) in matcher group ([0-9]+)(?:, hooks? ([0-9, and]+))? (is .+)")
 EVENT_TYPES = {
     **dict.fromkeys(("PermissionDenied", "PostToolBatch", "PostToolUse", "PostToolUseFailure", "PreToolUse", "Stop",
                      "SubagentStop", "TaskCompleted", "TaskCreated", "TeammateIdle", "UserPromptExpansion",
@@ -124,6 +151,7 @@ ALLOWLIST = "allowedHttpHookUrls is set; whether this address matches was not ch
 INVALID_FLAG = "not true or false"
 MCP_GAP = ("hooks contains MCP tool hooks, which call a tool on an MCP server without asking you; that server was not "
            "evaluated.")
+MCP_INVALID_GAP = "hooks contains MCP tool hooks. The configured MCP server was not evaluated."
 UNKNOWN_EVENT = ("hooks contains an event Claude Code doesn't document; its name was withheld and its hooks were not "
                  "evaluated.")
 RULE = re.compile(r"([^\s()]+)(?:\((.*)\))?", re.DOTALL)
@@ -408,17 +436,13 @@ class SettingsReader(Reader):
                     if valid_handler(handler):
                         bad = malformed_fields(handler)
                         for field in bad:
-                            problems.setdefault((event, group, field), []).append(position)
+                            if field not in HOOK_OPTIONS:
+                                problems.setdefault((event, group, field), []).append(position)
                         found.append(handler_record(event, group, position, handler, bad, matcher_bad))
                     else:
                         self.gap("hooks contains a handler that is not a valid hook; it was not evaluated.")
         for (event, group, field), positions in problems.items():
-            where = ""
-            if positions:
-                numbers = [str(position) for position in positions]
-                where = (", hooks " + ", ".join(numbers[:-1]) + " and " + numbers[-1]) if len(numbers) > 1 else (
-                    f", hook {numbers[0]}")
-            self.gap(f"{field} under hooks.{event} in matcher group {group}{where} {field_reason(field, event)}")
+            self.gap(hook_field_gap(field, event, group, positions))
         return found
 
     def sandbox(self, value):
@@ -461,11 +485,22 @@ def valid_handler(handler):
 
 
 def field_reason(field, event):
+    if field in HOOK_OPTIONS:
+        return f"is invalid. Use {HOOK_OPTIONS[field].expected}."
     if field != "matcher":
         return FIELD_REASONS[field]
     if event not in MATCHERS:
         return "is not text, and Claude Code documents no matcher for this event. " + MATCHER_SKIP
     return "is not text. " + MATCHER_SKIP
+
+
+def hook_field_gap(field, event, group, positions):
+    where = ""
+    if positions:
+        numbers = [str(position) for position in sorted(positions)]
+        where = (", hooks " + ", ".join(numbers[:-1]) + " and " + numbers[-1]) if len(numbers) > 1 else (
+            f", hook {numbers[0]}")
+    return f"{field} under hooks.{event} in matcher group {group}{where} {field_reason(field, event)}"
 
 
 def matcher_step(event):
@@ -487,6 +522,8 @@ def malformed_fields(handler):
         bad += [field for field in BACKGROUND_FIELDS if field in handler and not isinstance(handler[field], bool)]
     if kind in FAILURE_KINDS and "onFailure" in handler and handler["onFailure"] not in ("continue", "block"):
         bad.append("onFailure")
+    bad.extend(field for field, option in HOOK_OPTIONS.items()
+               if kind in option.kinds and field in handler and not option.accepts(handler[field]))
     return bad
 
 
@@ -532,19 +569,52 @@ def field_names(fields):
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
 
 
-def invalid_note(record):
-    if record["kind"] in TESTED_KINDS:
-        return f"invalid {field_names(record['invalid'])}: Claude Code skipped such a hook in our test"
-    return f"invalid {field_names(record['invalid'])}: stay-safe can't tell whether Claude Code runs it"
+def invalid_field_groups(record):
+    grouped = {}
+    for field in record["invalid"]:
+        observed = (record["kind"] == HOOK_OPTIONS[field].observed_kind if field in HOOK_OPTIONS
+                    else record["kind"] in TESTED_KINDS)
+        grouped.setdefault(observed, []).append(field)
+    return grouped.items()
+
+
+def option_gaps(kind, records, disabled):
+    positions = {}
+    for record in records:
+        for field in record["invalid"]:
+            if field in HOOK_OPTIONS:
+                positions.setdefault((field, record["event"], record["group"]), []).append(record["position"])
+    gaps = []
+    for (field, event, group), numbers in positions.items():
+        gap = hook_field_gap(field, event, group, numbers)
+        if not disabled:
+            if kind == HOOK_OPTIONS[field].observed_kind:
+                gap += " Claude Code skipped such a hook in our test."
+            else:
+                gap += " With this field, stay-safe can't tell whether Claude Code runs it."
+        gaps.append(gap)
+    return gaps
 
 
 def handler_note(record, disabled):
     notes = [f"{record['event']}: matcher group {record['group']}, hook {record['position']}"]
+    if record["invalid"]:
+        if record["exec"]:
+            notes.append(EXEC)
+        if record["event"] == "PreSkillShellCommand":
+            notes.append(SKILL_VERSION)
+        if not disabled:
+            for observed, fields in invalid_field_groups(record):
+                outcome = ("Claude Code skipped such a hook in our test" if observed
+                           else "stay-safe can't tell whether Claude Code runs it")
+                notes.append(f"invalid {field_names(fields)}: {outcome}")
+        if not supported(record):
+            notes.append(UNSUPPORTED.format(HEADS[record["kind"]][0].split(";")[0], record["event"]))
+        return "; ".join(notes)
     notes += [EXEC] if record["exec"] else []
     notes += {"filters": [FILTERED], "never_runs": [NEVER]}.get(record["if_state"], [])
     notes += [BACKGROUND] if record["background"] else []
     notes += [SKILL_VERSION] if record["event"] == "PreSkillShellCommand" else []
-    notes += [invalid_note(record)] if record["invalid"] and not disabled else []
     notes += [DECIDES] if decides(record) else []
     notes += [effect(record, disabled)] if effect(record, disabled) else []
     if not supported(record):
@@ -597,6 +667,7 @@ def resolve(entries, discovered):
                 if discovered:
                     gaps.append(COMMAND_SUPPRESSED.format(name))
             continue
+        gaps.extend(f"{source}: {gap}" for gap in option_gaps(facts["kind"], facts["handlers"], disabled))
         active = not disabled and any(runs(record) for record in facts["handlers"])
         if facts["kind"] in FACTS:
             facts[FACTS[facts["kind"]]] = active
@@ -610,7 +681,8 @@ def resolve(entries, discovered):
         observations += [PROJECT] if facts["project"] else []
         entry["observations"] = observations
         if facts["kind"] == "mcp_tool" and active:
-            gaps.append(f"{entry['source']}: {MCP_GAP}")
+            message = MCP_INVALID_GAP if any(record["invalid"] for record in facts["handlers"]) else MCP_GAP
+            gaps.append(f"{entry['source']}: {message}")
     if discovered and disabled_any:
         gaps.append(UNREAD_ENABLE)
     return gaps
