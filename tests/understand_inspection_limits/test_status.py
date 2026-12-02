@@ -92,7 +92,8 @@ class StatusTests(ConfigCase):
             (command + 'http_headers = {}\n', [reason], []),
             (command, [], ["configured_program", "self_described_tools"]),
             (url + headers, ["config-1: mcp_servers.demo.http_headers contains inline values. "
-                             "Check the entries for credentials."], ["self_described_tools"]),
+                             "Run the same command with --check-header-credentials to check these entries "
+                             "on your computer."], ["self_described_tools"]),
             (url + 'http_headers = {}\n', [], ["self_described_tools"]),
         )
         for settings, gaps, rules in cases:

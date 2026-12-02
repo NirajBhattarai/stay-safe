@@ -29,6 +29,14 @@ EMPTY_PROFILES = "The profiles table is empty. No profile names are defined. Sta
 INVALID_APPROVAL = "Codex cannot load this configuration file because {label} is not one of " + ", ".join(APPROVALS) + "."
 INVALID_BOOLEAN = "Codex cannot load this configuration file because {label} is not a boolean."
 INLINE_MCP_VALUES = "{label} contains inline values. Check the entries for credentials."
+HEADER_CHECK_HINT = "Run the same command with --check-header-credentials to check these entries on your computer."
+INLINE_HTTP_HEADERS = "{label}.http_headers contains inline values. " + HEADER_CHECK_HINT
+HEADER_REVIEW = "Before sharing this file, check entry {position} under {label}."
+HEADER_REASON = "If the service gave you that value as a password or API key, someone with the file could use it."
+HEADER_ACTION = ("Move that credential to an environment variable and use env_http_headers to point the same header "
+                 "to that variable. If it only sets a preference, such as language or response format, leave it as it is.")
+UNKNOWN_HEADER = " ".join((HEADER_REVIEW, HEADER_REASON, HEADER_ACTION))
+BEARER = re.compile(r"Bearer +[a-zA-Z0-9._~+/-]+=*", re.ASCII | re.IGNORECASE)
 MCP_LAUNCH_ENVIRONMENT = ("{label} selects a named environment to run its program. stay-safe did not check whether "
                           "the environment exists or which machine would run the program.")
 INVALID_MCP_MAP = "Codex cannot load this configuration because {label} must be a table of strings."
@@ -163,7 +171,8 @@ APPS_LAUNCH_GAP = ("mcp_servers.codex_apps configures a program that Codex sessi
 
 
 class Reader:
-    def __init__(self, source, workspace=None):
+    def __init__(self, source, workspace=None, *, check_header_credentials=False):
+        self.check_header_credentials = check_header_credentials
         self.source = source
         self.workspace = workspace
         self.project_config = False
@@ -376,6 +385,20 @@ class Reader:
             return [APPS_APPROVAL], {}, policy_valid
         return observations, facts, policy_valid
 
+    def http_headers(self, parts, values):
+        if not self.check_header_credentials:
+            self.gap(INLINE_HTTP_HEADERS.format(label=config_name(parts)))
+            return
+        field = parts + ["http_headers"]
+        bearer = False
+        for position, (key, value) in enumerate(values.items(), 1):
+            if key.lower() == "authorization" and BEARER.fullmatch(value):
+                bearer = True
+            elif key.lower() != "accept" or value != "application/json":
+                self.gap(UNKNOWN_HEADER.format(position=position, label=config_name(field)))
+        if bearer:
+            self.add(field, "HTTP headers", ["literal bearer token configured"], {"inline_bearer_token": True})
+
     def mcp(self, data):
         apps_server_off = False
         servers = self.table(data.get("mcp_servers", {}), "mcp_servers")
@@ -424,7 +447,10 @@ class Reader:
             policy, facts, policy_valid = self.mcp_tools(server, parts, enabled is True and valid)
             if (enabled is True and valid and policy_valid and values and MCP_OTHER_TRANSPORT[field].isdisjoint(server)
                     and (helper is None or valid_helper)):
-                self.gap(INLINE_MCP_VALUES.format(label=config_name(parts + [field])))
+                if http:
+                    self.http_headers(parts, values)
+                else:
+                    self.gap(INLINE_MCP_VALUES.format(label=config_name(parts + [field])))
             if helper is not None and not stdio and not valid_helper:
                 self.gap("An MCP header-helper command is invalid; its value was withheld.")
             program = enabled is True and valid and (stdio or valid_helper)
@@ -690,9 +716,9 @@ def open_input(path, *, dir_fd=None):
 
 
 @exclude_account_files
-def read_file(path: Path, source: str, *, discovered=False, workspace=None, location=None):
+def read_file(path: Path, source: str, *, discovered=False, workspace=None, location=None, check_header_credentials=False):
     path = Path(path)
-    reader = Reader(source, workspace)
+    reader = Reader(source, workspace, check_header_credentials=check_header_credentials)
     try:
         try:
             fd = open_input(path)

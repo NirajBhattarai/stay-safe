@@ -127,6 +127,17 @@ Tests: [tests/understand_inspection_limits/](../tests/understand_inspection_limi
 - I set automatic review on `apps._default` and on a named App, follow the advice and remove only the App's reviewer, and run again. The default reviewer is still under "Not checked", the run still exits 2, and the advice says the App can still inherit automatic review from `apps._default`. `test_status.py::test_removing_an_app_reviewer_can_leave_the_default_reviewer_in_place`
 - When I check Claude permissions, I see that discovery checks user and project settings together and `--config` checks each file separately. `test_scope.py::test_permission_scope_distinguishes_discovery_from_explicit_files`
 
+## [check_header_credentials] Before I share my Codex settings, I can check which server headers need my attention.
+Issue: https://github.com/chalkbadger/stay-safe/issues/358
+Tests: [tests/check_header_credentials/](../tests/check_header_credentials/)
+
+- When I run the default check, I see how to check the server headers on my computer. `test_headers.py::test_default_warning_offers_the_local_check`
+- When I check a bearer token, I see how to move it out of the file and replace it if I already shared it. `test_headers.py::test_bearer_finding_explains_moving_and_replacing_the_token`
+- When I change a JSON request to an unfamiliar header or value, I see which entry to inspect before sharing. `test_headers.py::test_only_the_known_accept_value_clears_review`
+- When I check an Authorization header, I see a token finding only for a complete bearer credential. `test_headers.py::test_only_authorization_with_a_complete_bearer_value_is_a_finding`
+- When I check two files with mixed headers, I see each result at its position or setting alongside my other findings and gaps. `test_headers.py::test_mixed_tables_keep_positions_snapshots_and_other_results`
+- When I check headers, I see the usual results for disabled servers and for environment values passed to commands. `test_headers.py::test_opt_in_keeps_disabled_servers_and_stdio_outside_the_header_check`
+
 ## [check_workspace_settings] I name my Codex workspace and see when my settings grant commands write access to its project settings directory.
 Issue: https://github.com/chalkbadger/stay-safe/issues/35
 Tests: [tests/check_workspace_settings/](../tests/check_workspace_settings/)
@@ -297,6 +308,8 @@ Tests: [tests/overview_lists_findings_first/](../tests/overview_lists_findings_f
 ## [share_without_exposing_secrets] My report withholds commands, addresses, tokens and environment values; names need checking before sharing.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1
 Tests: [tests/share_without_exposing_secrets/](../tests/share_without_exposing_secrets/)
+
+- When I check headers locally, I can share any report format without exposing private header names or values. `test_header_privacy.py::test_checked_header_values_and_private_names_stay_out_of_every_cli_output`
 
 - When I share a report for a server in a named environment, I see the server name while the environment ID and command stay private in every report format. `test_report.py::test_named_environment_and_command_are_withheld_in_all_report_formats`
 - When I share a report about a command or URL on the reserved Apps server, I see neither private value in any format. `test_apps_server_transport.py::test_reserved_server_transport_values_are_withheld_in_each_format`

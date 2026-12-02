@@ -4,11 +4,12 @@ from pathlib import Path
 import re
 
 from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP,
-                    EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
+                    EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, HEADER_ACTION, HEADER_CHECK_HINT, HEADER_REASON, HEADER_REVIEW,
+                    INLINE_HTTP_HEADERS, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
                     INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_PROFILE_SELECTOR,
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
                     MISSING_SANDBOX, PROFILE_LOADER_VERSION, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
-                    ROOT_HOME_UNKNOWN, WEB_SEARCH_MODES, WORKSPACE_HOME, WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN,
+                    ROOT_HOME_UNKNOWN, UNKNOWN_HEADER, WEB_SEARCH_MODES, WORKSPACE_HOME, WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN,
                     read_file)
 from .codex_rules import UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .repo_locations import setting_line
@@ -46,7 +47,7 @@ SCOPE = [
 ]
 
 
-def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None, repo_files=None):
+def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None, repo_files=None, check_header_credentials=False):
     entries, gaps = [], list(gaps)
     hashes = fingerprints()
     provenance = identify(hashes=hashes)
@@ -54,7 +55,8 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     for index, path in enumerate(paths, 1):
         source = f"config-{index}"
         selected = (repo_files or {}).get(path)
-        found, missing = read_file(path, source, discovered=discovered, workspace=workspace, location=selected)
+        found, missing = read_file(path, source, discovered=discovered, workspace=workspace, location=selected,
+                                   check_header_credentials=check_header_credentials)
         if selected and selected.lines:
             repo_locations[source] = (selected.uri, selected.lines)
         entries.extend(found)
@@ -460,6 +462,8 @@ GAPS = {
     MCP_LAUNCH_ENVIRONMENT: ("**Not checked: where `{label}` would run.** Its command is configured to run in a named "
                              "environment. stay-safe did not check whether the environment exists or which machine "
                              "would run the program."),
+    INLINE_HTTP_HEADERS: "**Not checked: inline values in `{label}.http_headers`.** stay-safe did not check these entries for credentials.",
+    UNKNOWN_HEADER: "**" + HEADER_REVIEW.replace("{label}", "`{label}`") + "** " + HEADER_REASON,
     INLINE_MCP_VALUES: "**Not checked: inline values in `{label}`.** stay-safe did not check these entries for credentials.",
     INVALID_MCP_MAP: "**Codex cannot load this configuration.** `{label}` must be a table of strings.",
     "Unchecked section {label}; its settings were not evaluated.":
@@ -720,6 +724,8 @@ STEPS = {
     ENV_GAP: "Review the other fields under `[shell_environment_policy]`, including any filters or added variables.",
     MCP_LAUNCH_ENVIRONMENT: "Look up `environment_id` under `[{label}]` in your config file. Check which machine "
                             "that environment uses and what the program could access there.",
+    INLINE_HTTP_HEADERS: HEADER_CHECK_HINT.replace("--check-header-credentials", "`--check-header-credentials`"),
+    UNKNOWN_HEADER: HEADER_ACTION.replace("env_http_headers", "`env_http_headers`"),
     INLINE_MCP_VALUES: "Review the entries for credentials in your own configuration file.",
     INVALID_MCP_MAP: "Give each entry in `{label}` a quoted string value, or remove the setting.",
     "Unchecked section {label}; its settings were not evaluated.":
@@ -900,9 +906,11 @@ def lookup(table, message):
         return table[message]
     for key, text in table.items():
         if "{label}" in key:
-            found = re.fullmatch(re.escape(key).replace(r"\{label\}", r'([\w./"*-]+)'), message)
+            pattern = re.escape(key).replace(r"\{label\}", r'(?P<label>[\w./"*-]+)')
+            pattern = pattern.replace(r"\{position\}", r"(?P<position>[0-9]+)")
+            found = re.fullmatch(pattern, message)
             if found:
-                return text.replace("{label}", found[1])
+                return text.format(**found.groupdict())
     return None
 
 
@@ -917,6 +925,16 @@ SUBJECTS = {("mcp_servers", 2): "your {0} MCP server", ("mcp_servers", 4): "the 
 
 def finding(risk, files=None, contexts=None):
     keys = parts(risk["entry"].split(":", 1)[1])
+    if risk["rule"] == "inline_bearer_token":
+        table = risk["entry"].split(":", 1)[1].removesuffix(".http_headers")
+        return (f"**Sharing this file would also share the bearer token configured for `{keys[1]}`.** "
+                "Anyone who gets a working token can use the access it grants.",
+                "An agent found an API token and used its access to delete production data.",
+                "*What to do:* Put the token text after `Bearer ` in an environment variable such as `EXAMPLE_TOKEN`. "
+                f'Remove the `Authorization` entry and set `bearer_token_env_var = "EXAMPLE_TOKEN"` under `[{table}]`. '
+                "Future copies of this file will contain only the variable name for this token.\n\n"
+                "**Already shared it?** Revoke the old token with the service and use a replacement. "
+                "Editing your file leaves earlier copies intact.")
     shape = (keys[0], len(keys))
     subject = SUBJECTS.get(shape, "").format(*[f"`{key}`" for key in keys[1::2]])
     plain = FINDINGS.get(risk["rule"])
@@ -1129,7 +1147,7 @@ GROUPS = (
     ("Network access, credentials, and connected tools",
      ("is about network access, credentials, or connected tools",
       "are about network access, credentials, or connected tools"),
-     ("destructive_tools", "network_access", "environment_inheritance", "automatic_tools")),
+     ("destructive_tools", "network_access", "environment_inheritance", "automatic_tools", "inline_bearer_token")),
     ("Something else has to be tampered with first",
      ("matters only if something else is tampered with first", "matter only if something else is tampered with first"),
      ("configured_program",)),

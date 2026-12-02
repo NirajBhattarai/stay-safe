@@ -191,8 +191,15 @@
     "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[mcp_servers.docs]\nurl=\"https://example.invalid\"\ndefault_tools_approval_mode=\"prompt\"\nhttp_headers={Private=\"example\"}\n",
     "entry": "mcp_servers.docs.http_headers",
     "gaps": [
-      "mcp_servers.docs.http_headers contains inline values. Check the entries for credentials."
+      "mcp_servers.docs.http_headers contains inline values. Run the same command with --check-header-credentials to check these entries on your computer."
     ]
+  },
+  {
+    "setting": "mcp_servers.*.http_headers",
+    "value": "bearer token with local check",
+    "check_header_credentials": true,
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[mcp_servers.docs]\nurl=\"https://example.invalid\"\nhttp_headers={Authorization=\"Bearer synthetic\"}\n",
+    "entry": "mcp_servers.docs.http_headers"
   },
   {
     "setting": "mcp_servers.*.env_vars",
