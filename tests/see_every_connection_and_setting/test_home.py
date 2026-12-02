@@ -128,7 +128,8 @@ class CodexHomeTests(ConfigCase):
 
     def test_set_codex_home_is_read_when_the_home_lookup_fails(self):
         status, report = self.in_process({'CODEX_HOME': str(self.home / '.codex')})
-        self.assertEqual((status, report['inspection_gaps']), (0, []))
+        self.assertEqual((status, report['inspection_gaps']),
+                         (2, ['Could not check ~/.agents/skills because the home folder could not be determined.']))
         self.assertEqual(self.observations(report)['config-1:shell_environment_policy'],
                          ['inherit: core (explicit)', 'ignore_default_excludes: true (default)'])
 

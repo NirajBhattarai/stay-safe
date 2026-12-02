@@ -135,6 +135,9 @@ def folder_identity(path):
         return path.absolute()
 
 
+USER_SKILLS_UNKNOWN = "Could not check ~/.agents/skills because the home folder could not be determined."
+
+
 def skill_gaps(home):
     codex_root = (home / "skills").absolute()
     roots = {folder_identity(codex_root): (codex_root, (
@@ -142,7 +145,9 @@ def skill_gaps(home):
         "Codex home: Could not check the skills folder. Check that you can open skills in your Codex folder.",
     ))}
     user = user_home()
-    if user is not None and user.is_absolute():
+    if user is None:
+        yield USER_SKILLS_UNKNOWN
+    elif user.is_absolute():
         user_root = user / ".agents" / "skills"
         key = folder_identity(user_root)
         roots[key] = (roots.get(key, (user_root,))[0], (

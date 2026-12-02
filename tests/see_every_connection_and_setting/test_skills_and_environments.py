@@ -195,6 +195,38 @@ class SkillsAndEnvironmentsTests(ConfigCase):
                 self.assertEqual(self.run_report(codex, env=env),
                                  (2, ['~/.agents/skills holds Codex skills that were not inspected.']))
 
+    def test_unknown_home_folder_names_the_user_skills_folder_it_could_not_check(self):
+        unknown = 'Could not check ~/.agents/skills because the home folder could not be determined.'
+        home = self.home('no-home')
+
+        def no_home():
+            raise RuntimeError('private-error')
+
+        with self.subTest(kind='HOME is empty'):
+            self.assertEqual(self.run_report(home, env={'HOME': '', 'CODEX_HOME': str(home)}), (2, [unknown]))
+            _, report = self.run_report(home, env={'HOME': '', 'CODEX_HOME': str(home)}, fmt='markdown')
+            self.assertIn('Could not find your home folder, so `~/.agents/skills` wasn\'t checked.', report)
+            self.assertIn('Set `HOME` to your home folder and run stay-safe again.', report)
+        with self.subTest(kind='home lookup fails'), patch('pathlib.Path.home', no_home):
+            self.assertEqual(self.run_report(home, env={'CODEX_HOME': str(home)}), (2, [unknown]))
+        with self.subTest(kind='HOME is relative'):
+            self.assertEqual(self.run_report(home, env={'HOME': 'relative', 'CODEX_HOME': str(home)}), (0, []))
+
+    def test_a_found_skill_and_an_unlistable_user_skills_folder_each_give_their_gap(self):
+        home = self.home('mixed', ['deploy/SKILL.md'])
+        folder = home.parent / '.agents/skills/private-group'
+        folder.mkdir(parents=True)
+        real_listdir = os.listdir
+
+        def listdir(path):
+            if path == folder:
+                raise PermissionError('private-error')
+            return real_listdir(path)
+
+        with patch('os.listdir', listdir):
+            self.assertEqual(self.run_report(home),
+                             (2, [SKILLS_GAP, 'Could not check ~/.agents/skills. Check that you can open the folder.']))
+
     def test_unlistable_user_skills_folder_names_the_folder_it_could_not_check(self):
         home = self.home('denied')
         folder = home.parent / '.agents/skills/private-group'
