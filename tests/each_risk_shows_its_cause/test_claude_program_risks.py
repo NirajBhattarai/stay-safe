@@ -228,13 +228,16 @@ class ClaudeProgramRiskTests(ConfigCase):
         run = run_home(home, cwd=folder)
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         change = run.stdout.split("*Change it, one hook at a time, using a text editor:*", 1)[1].split("*Check:*")[0]
+        paragraphs = change.strip().split("\n\n")
+        self.assertEqual(len(paragraphs), 8)
+        entries = dict(zip(paragraphs[1::2], paragraphs[::2]))
         for event, effect in (("SessionStart", "runs a command when a session starts"),
                               ("PreToolUse", "can approve the tool call without asking you and change what it does")):
             for position in (1, 2):
                 with self.subTest(event=event, hook=position):
-                    location = f"**Where to edit:** `.claude/settings.json`, under `hooks.{event}`, matcher group 1, hook {position}."
-                    self.assertEqual(change.count(location), 1)
-                    entry, change = change.split(location, 1)
+                    location = (f"**Where to edit:** `.claude/settings.json`, under `hooks.{event}`, "
+                                f"matcher group 1, hook {position}.")
+                    entry = entries[location]
                     self.assertIn(effect, entry)
                     if event == "PreToolUse":
                         self.assertIn("before Claude uses a tool", entry)
