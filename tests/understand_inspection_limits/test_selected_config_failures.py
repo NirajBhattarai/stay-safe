@@ -64,9 +64,8 @@ class SelectedConfigFailureTests(ConfigCase):
                         self.assertNotIn(private, text)
                     self.assertNotIn('readlink', text)
 
-    def test_skipped_claude_file_has_a_private_reason_and_action_beside_the_other_files_finding(self):
+    def test_skipped_claude_file_shows_its_reason_and_fix_without_exposing_private_input(self):
         home = agent_home(self.root)
-        good = self.config('{"permissions":{"defaultMode":"plan"},"apiKeyHelper":"private-content"}', 'good.json')
         selected = self.root / 'private-filename.json'
         missing = "**stay-safe couldn't find the file you selected.**"
         listing = "**This file contains a list. Claude Code settings need a JSON object.**"
@@ -83,10 +82,25 @@ class SelectedConfigFailureTests(ConfigCase):
             with self.subTest(content=content):
                 if content is not None:
                     selected.write_text(content, encoding="utf-8")
-                run = run_home(home, "--agent", "claude", "--config", str(selected), "--config", str(good))
+                run = run_home(home, "--agent", "claude", "--config", str(selected))
                 self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
                 gaps = section(run.stdout, "Claude Code not checked").split("\n\n", 1)[1]
                 self.assertEqual(gaps, f"{reason}\n\n*What to do:* {action}\n\n*File `settings-1`*")
-                self.assertIn("setting `settings-2:apiKeyHelper`", section(run.stdout, "Claude Code findings"))
                 for private in (str(self.root), selected.name, "private-content", "Expecting value"):
                     self.assertNotIn(private, run.stdout)
+
+    def test_skipped_claude_file_and_readable_finding_keep_their_labels_in_either_order(self):
+        home = agent_home(self.root)
+        missing = self.root / "private-missing.json"
+        good = self.config('{"permissions":{"defaultMode":"plan"},"apiKeyHelper":"private-content"}', 'good.json')
+        for first, second, gap_source, finding_source in (
+            (missing, good, "settings-1", "settings-2"),
+            (good, missing, "settings-2", "settings-1"),
+        ):
+            with self.subTest(gap_source=gap_source):
+                run = run_home(home, "--agent", "claude", "--config", str(first), "--config", str(second))
+                self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                gap = section(run.stdout, "Claude Code not checked")
+                self.assertIn("**stay-safe couldn't find the file you selected.**", gap)
+                self.assertIn(f"*File `{gap_source}`*", gap)
+                self.assertIn(f"setting `{finding_source}:apiKeyHelper`", section(run.stdout, "Claude Code findings"))
