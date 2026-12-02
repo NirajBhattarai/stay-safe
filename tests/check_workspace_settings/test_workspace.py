@@ -215,6 +215,17 @@ class WorkspaceSettingsTests(ConfigCase):
         with patch.dict(os.environ, {"CODEX_HOME": str(self.target)}):
             self.assertEqual(self.run_report(project)["risks"], [])
 
+    def test_missing_project_settings_directory_preserves_the_user_selector_gaps(self):
+        user = self.root.resolve() / "user-home" / ".codex"
+        user.mkdir(parents=True)
+        selected = self.settings([str(self.target)], name=user / "config.toml", extra='profile="work"')
+        with patch.dict(os.environ, {"CODEX_HOME": str(user)}):
+            reference = self.run_report(selected)
+            self.target.rmdir()
+            report = self.run_report(selected)
+        self.assertEqual(report["risks"], [])
+        self.assertEqual(report["inspection_gaps"], reference["inspection_gaps"])
+
     def test_unavailable_project_config_identity_names_the_unchecked_grant(self):
         selected = self.settings([str(self.target)], name=self.target / "config.toml", extra='profile="work"')
         original_stat = Path.stat

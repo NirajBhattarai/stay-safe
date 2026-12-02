@@ -116,6 +116,16 @@ def file_identity(info):
     return info.st_dev, info.st_ino
 
 
+def matches_project_config(path, workspace, info):
+    project_dir = Path(workspace) / ".codex"
+    try:
+        parent_info = project_dir.stat()
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    return (file_identity(path.parent.stat()) == file_identity(parent_info)
+            and file_identity(info) == file_identity((project_dir / "config.toml").stat(follow_symlinks=False)))
+
+
 def directory_identity(path):
     if path.anchor != "/" or ".." in path.parts:
         return UNKNOWN
@@ -670,11 +680,8 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, loca
             reader.gap("Input is missing, unreadable, a symlink, or invalid UTF-8 TOML; raw errors were withheld.")
         return [], sorted(reader.gaps)
     if not discovered and workspace is not None and "profile" in data and path.name.casefold() == "config.toml":
-        project_dir = Path(workspace) / ".codex"
         try:
-            if file_identity(path.parent.stat()) == file_identity(project_dir.stat()):
-                project_info = (project_dir / "config.toml").stat(follow_symlinks=False)
-                reader.project_config = file_identity(info) == file_identity(project_info)
+            reader.project_config = matches_project_config(path, workspace, info)
         except (OSError, ValueError):
             reader.project_config = UNKNOWN
     if location:
