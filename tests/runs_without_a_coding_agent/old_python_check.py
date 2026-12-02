@@ -23,7 +23,7 @@ def main():
             (Path(newer) / name).write_text(FAKE, encoding="utf-8")
             (Path(newer) / name).chmod(mode)
         cases = ((empty, start + "Select or install a supported Python: https://github.com/chalkbadger/stay-safe/blob/main/docs/usage.md#python-setup\n" + FEEDBACK),
-                 (newer, start + "Run: python3.12 -m stay_safe\n" + FEEDBACK))
+                 (newer, start + "Rerun your original command using python3.12 as the interpreter.\n" + FEEDBACK))
         for path, expected in cases:
             for way in (["-m", "stay_safe"], ["stay_safe"]):
                 command = [sys.executable, "-B"] + way + ["--config", str(SAMPLE)]

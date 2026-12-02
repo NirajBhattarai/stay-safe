@@ -6,8 +6,8 @@ from posixpath import normpath
 import re
 import stat
 import sys
-from . import toml
 import unicodedata
+from . import toml
 
 MAX_BYTES = 1024 * 1024
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,79}\Z")

@@ -29,7 +29,7 @@ Claude uses a preview of stay-safe to read the settings. If you change a setting
 
 ## Python setup
 
-This checkout and the Git and ZIP preview below run on Python 3.9 or newer. The published v0.3.1 release needs Python 3.11 or newer. In a terminal, check the Python you will use:
+This checkout and the Git and ZIP preview below run on Python 3.9 or newer. The published 0.3.1 release needs Python 3.11 or newer. In a terminal, check the Python you will use:
 
 ```sh
 python3 --version
@@ -67,7 +67,9 @@ you actually installed instead.
 
 Keep your terminal in the project you want to scan. These commands use a pinned preview with Python 3.9 support. The last command in each example runs the scanner by its path. You can append the same options as in the README.
 
-### With Git
+### Source preview
+
+#### With Git
 
 ```sh
 scanner_dir=$(mktemp -d) &&
@@ -77,12 +79,34 @@ scanner_dir=$(mktemp -d) &&
   python3 -I -B "$scanner_dir/stay_safe"
 ```
 
-### Without Git
+#### Without Git
 
 [Download the preview ZIP](https://github.com/chalkbadger/stay-safe/archive/3c4c2f0e18a87896db780b11682849be023c6916.zip) and extract it in your Downloads folder. From your project, run:
 
 ```sh
 python3 -I -B "$HOME/Downloads/stay-safe-3c4c2f0e18a87896db780b11682849be023c6916/stay_safe"
+```
+
+If you extracted the ZIP elsewhere, use the absolute path to its `stay_safe` folder.
+
+### Tagged release
+
+The 0.3.1 release requires Python 3.11 or newer.
+
+#### With Git
+
+```sh
+scanner_dir=$(mktemp -d) &&
+  git clone --quiet --branch v0.3.1 https://github.com/chalkbadger/stay-safe.git "$scanner_dir/stay-safe" &&
+  python3 -I -B "$scanner_dir/stay-safe/stay_safe"
+```
+
+#### Without Git
+
+[Download the v0.3.1 ZIP](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.1.zip) and extract it in your Downloads folder. From your project, run:
+
+```sh
+python3 -I -B "$HOME/Downloads/stay-safe-0.3.1/stay_safe"
 ```
 
 If you extracted the ZIP elsewhere, use the absolute path to its `stay_safe` folder.
@@ -233,7 +257,9 @@ for what accompanies a report with gaps.
 
 ## If the agent cannot download
 
-[Download the preview ZIP](https://github.com/chalkbadger/stay-safe/archive/3c4c2f0e18a87896db780b11682849be023c6916.zip) on the computer where you use the agent. The ZIP supplies the scanner. The session also needs access to the project and home settings you want to inspect.
+[Download the v0.3.1 ZIP](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.1.zip) on the computer where you use the agent. The ZIP supplies the scanner. The session also needs access to the project and home settings you want to inspect.
+
+For Python 3.9 or 3.10, use the [source preview](#source-preview) instead.
 
 In your local project session, replace `ARCHIVE_PATH` with the ZIP’s full path and paste this prompt:
 
@@ -242,8 +268,8 @@ First identify where your tools run and confirm you can see my intended project,
 environment, and the ZIP at "ARCHIVE_PATH". If any is unavailable, stop and explain.
 Extract the ZIP into a new temporary folder outside my project. From my project's
 working directory, run python3 -I -B "/absolute/path/to/extracted/stay_safe",
-substituting the actual path to the stay_safe package folder. Use Python 3.9 or
-newer for this preview. If Python is missing or too old, point me to https://github.com/chalkbadger/stay-safe/blob/main/docs/usage.md#python-setup
+substituting the actual path to the stay_safe package folder. Use Python 3.11 or
+newer. If Python is missing or too old, point me to https://github.com/chalkbadger/stay-safe/blob/main/docs/usage.md#python-setup
 and let me install it. Show the report exactly as printed and its exit status,
 then your notes under "Agent's own report". Don't open auth files, run configured
 commands, or change files outside the temporary folder.

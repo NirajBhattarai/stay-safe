@@ -17,7 +17,10 @@ class PythonCompatibilityTests(unittest.TestCase):
             home.mkdir()
             config = root / "config.toml"
             sample = (ROOT / "tests/runs_without_a_coding_agent/sample.toml").read_text(encoding="utf-8")
-            for value, status in [(sample, 0), ('approval_policy = [', 2)]:
+            cases = [(sample, 0), ('approval_policy = [', 2)]
+            if sys.version_info < (3, 15):
+                cases.append((sample.replace("never", r"\x6eever"), 2))
+            for value, status in cases:
                 with self.subTest(value=value):
                     config.write_text(value, encoding="utf-8")
                     args = ["-I", "-B", "-S", str(ROOT / "stay_safe"), "--config", str(config), "--format", "json"]
@@ -28,7 +31,8 @@ class PythonCompatibilityTests(unittest.TestCase):
                     report = json.loads(run.stdout)
                     self.assertEqual(report["file_inspection"], "complete for supported fields" if status == 0 else "incomplete")
                     if status == 0:
-                        self.assertIn("approval_policy", [item["name"] for item in report["catalog"]])
+                        policy, = [item for item in report["catalog"] if item["name"] == "approval_policy"]
+                        self.assertEqual(policy["observations"], ["never"])
                     else:
                         self.assertIn("not valid TOML", " ".join(report["inspection_gaps"]))
                     self.assertEqual(list(home.iterdir()), [])

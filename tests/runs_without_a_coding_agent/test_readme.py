@@ -29,6 +29,7 @@ class ReadmeTests(unittest.TestCase):
     def test_git_and_zip_quickstarts_report_the_hook_in_my_project(self):
         readme = (ROOT / "README.md").read_text()
         usage = (ROOT / "docs/usage.md").read_text()
+        usage = usage.split("### Source preview\n", 1)[1].split("### Tagged release\n", 1)[0]
         blocks = re.findall(r"^```sh\n(.*?)^```$", readme + "\n" + usage, re.M | re.S)
         clone, = [block for block in blocks if " fetch " in block]
         zip_section = usage.split("### Without Git", 1)[1].split("\n##", 1)[0]

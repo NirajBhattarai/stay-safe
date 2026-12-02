@@ -6,8 +6,8 @@ import os
 from pathlib import Path
 import re
 import stat
-from . import toml
 from urllib.parse import quote_from_bytes
+from . import toml
 
 from .git_objects import committed_files, metadata
 
@@ -152,9 +152,9 @@ KEY = r"""(?:[A-Za-z0-9_-]+|'[^'\n]*'|"(?:\\.|[^"\\\n])*")"""
 DOTTED = re.compile(KEY + r"(?:[ \t]*\.[ \t]*" + KEY + r")*")
 KEY_PART = re.compile(KEY)
 STRING = re.compile(
-    r'"""(?:\\[\s\S]|"(?!"")|[^"\\])*"{3,5}'
-    + r"|'''(?:'(?!'')|[^'])*'{3,5}"
-    + r"""|"(?:\\.|[^"\\])*"|'[^']*'""")
+    r'"""[^"\\]*(?:(?:\\[\s\S]|"(?!""))[^"\\]*)*"{3,5}'
+    + r"|'''[^']*(?:'(?!'')[^']*)*'{3,5}"
+    + r"""|"[^"\\]*(?:\\.[^"\\]*)*"|'[^']*'""")
 DELIMITER = re.compile(r"""[#\n"'\[\]{}]""")
 SPACE = re.compile(r"\s*")
 

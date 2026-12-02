@@ -45,7 +45,7 @@ def violations(source, filename):
     writer = filename == WRITER
     modules = MODULES | WRITER_MODULES if writer else MODULES
     used_names = USED_NAMES
-    if filename.startswith("stay_safe/_tomli/"):
+    if filename in ("stay_safe/_tomli/_parser.py", "stay_safe/_tomli/_re.py", "stay_safe/_tomli/_types.py"):
         used_names = used_names | {"__init__", "group"}
         modules = modules | {"__future__", "collections.abc", "datetime", "functools", "types", "typing", "warnings"}
     os_names = OS_NAMES | WRITER_OS_NAMES if writer else OS_NAMES

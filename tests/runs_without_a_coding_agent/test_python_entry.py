@@ -72,10 +72,18 @@ class PythonEntryTests(unittest.TestCase):
                 with self.subTest(way=way):
                     result = old_python(way, path)
                     self.assertEqual((result.returncode, result.stderr, result.stdout),
-                                     (2, TOO_OLD + "Run: python3.12 -m stay_safe\n" + FEEDBACK, "[]\n"))
+                                     (2, TOO_OLD + "Rerun your original command using python3.12 as the interpreter.\n" + FEEDBACK, "[]\n"))
+            for name in ("python3.9", "python3.10"):
+                with tempfile.TemporaryDirectory() as only:
+                    commands(only, [name])
+                    result = old_python("folder", only)
+                    self.assertEqual((result.returncode, result.stderr, result.stdout),
+                                     (2, TOO_OLD + f"Rerun your original command using {name} as the interpreter.\n"
+                                      + FEEDBACK, "[]\n"))
+                    self.assertFalse((Path(only) / ("started-" + name)).exists())
             commands(second, ["python3.13"])
             result = old_python("module", path)
-            self.assertEqual((result.returncode, result.stderr), (2, TOO_OLD + "Run: python3.13 -m stay_safe\n" + FEEDBACK))
+            self.assertEqual((result.returncode, result.stderr), (2, TOO_OLD + "Rerun your original command using python3.13 as the interpreter.\n" + FEEDBACK))
             self.assertEqual(sorted(p.name for p in [*Path(first).iterdir(), *Path(second).iterdir()]
                                     if p.name.startswith("started-")), [])
 

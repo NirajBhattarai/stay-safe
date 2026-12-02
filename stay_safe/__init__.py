@@ -20,7 +20,7 @@ if sys.version_info < (3, 9):
     NEWER = [name for name in ("python3.13", "python3.12", "python3.11", "python3.10", "python3.9")
              if any(command(Path(folder, name)) for folder in FOLDERS)]
     if NEWER:
-        NEXT = "Run: %s -m stay_safe" % NEWER[0]
+        NEXT = "Rerun your original command using %s as the interpreter." % NEWER[0]
     else:
         NEXT = "Select or install a supported Python: https://github.com/chalkbadger/stay-safe/blob/main/docs/usage.md#python-setup"
     sys.stderr.write("stay-safe needs Python 3.9 or newer; this is Python %s. %s\n" % (THIS, NEXT))
