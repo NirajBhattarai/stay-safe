@@ -11,6 +11,7 @@ import unicodedata
 
 MAX_BYTES = 1024 * 1024
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,79}\Z")
+MISSING_SANDBOX = "sandbox_mode is absent; the reader does not infer its effective value."
 APPROVALS = ("auto", "prompt", "writes", "approve")
 AUTO_REVIEW_VALUES = ("auto_review", "guardian_subagent")
 APP_TOOL_REVIEWER_GAP = ("{label} requests AI review if this tool needs approval. "
@@ -243,7 +244,7 @@ class Reader:
         elif "sandbox_mode" in data:
             self.gap("sandbox_mode is unsupported or invalid; its value was withheld.")
         elif not profile:
-            self.gap("sandbox_mode is absent; the reader does not infer its effective value.")
+            self.gap(MISSING_SANDBOX)
         if profile and "sandbox_mode" in data:
             self.gap("default_permissions and sandbox_mode conflict; effective sandbox selection is unknown.")
         if "sandbox_workspace_write" in data:
