@@ -195,6 +195,8 @@ COMMANDS_CHECK = "Look for `approval_policy` and `sandbox_mode` in {where}."
 ASK_FOR_BLOCKED = "If you want Codex to ask before running some commands it currently blocks, choose "
 ORDINARY_STILL_RUN = "Ordinary commands can still run inside the sandbox without asking you."
 APPROVAL_ONLY = "`approval_policy` " + TOP
+INHERITED_APPROVAL_EDIT = ('If you set `approval_policy = "on-request"`, Codex can run some commands without a prompt '
+                           "that it would ask about in a project marked untrusted.")
 SANDBOX_CHOICE = ("Check the sandbox setting wherever you run Codex (the app or the command line). "
                   'To set it in a file, add `sandbox_mode = "{first}"` or `"{second}"` to your config file.')
 COMMANDS = {
@@ -741,8 +743,7 @@ STEPS = {
     "Input is missing, unreadable, a symlink, or invalid UTF-8 TOML; raw errors were withheld.":
         "Check that the file exists, is readable and is valid TOML; for a symlink, select the file it points to.",
     "approval_policy is absent; the reader does not infer its effective value.":
-        "Check the approval setting wherever you run Codex (the app or the command line). To set it in a file, add "
-        "`approval_policy = \"on-request\"` to your config file.",
+        "Leave `approval_policy` unset to keep the approval behavior Codex would otherwise use. " + INHERITED_APPROVAL_EDIT,
     "approval_policy has a known but unhandled value; its behavior is not evaluated.":
         "Review this setting yourself, or switch to `\"on-request\"`, which stay-safe can assess.",
     "approval_policy is unsupported or invalid; its value was withheld.":
@@ -885,13 +886,11 @@ STEPS = {
 }
 ABSENT_STEPS = {
     "approval_policy is absent; the reader does not infer its effective value.":
-        "Check the approval setting wherever you run Codex (the app or the command line). To set it in a file, "
-        "create `~/.codex/config.toml` (or `config.toml` in the folder `CODEX_HOME` names) with "
-        "`approval_policy = \"on-request\"`.",
+        "You can leave `approval_policy` unset without creating a config file. " + INHERITED_APPROVAL_EDIT,
     MISSING_SANDBOX:
-        "Check the sandbox setting wherever you run Codex (the app or the command line). To set it in a file, "
-        "create `~/.codex/config.toml` (or `config.toml` in the folder `CODEX_HOME` names) with "
-        "`sandbox_mode = \"workspace-write\"` or `\"read-only\"`.",
+        "You can leave `sandbox_mode` unset without creating a config file. "
+        'To choose a mode, set `sandbox_mode = "read-only"` to prevent workspace writes or '
+        '`"workspace-write"` to allow commands to write in the workspace.',
 }
 UNKNOWN_GAP = ("**Not checked:** {}", "Review this part of your setup yourself.")
 
