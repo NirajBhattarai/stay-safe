@@ -84,7 +84,7 @@ class ShareableTests(ReportRuns, ConfigCase):
                     (home / file).parent.mkdir(parents=True, exist_ok=True)
                     (home / file).write_text('approval_policy="on-request"\nsandbox_mode="read-only"\n'
                                              if file == "config.toml" else 'prefix_rule(pattern=["git", "status"], decision="allow")\n')
-                run = subprocess.run([sys.executable, "-B", "-m", "stay_safe"], cwd=ROOT, env={"CODEX_HOME": str(home)},
+                run = subprocess.run([sys.executable, "-B", "-m", "stay_safe"], cwd=ROOT, env={"HOME": str(self.root), "CODEX_HOME": str(home)},
                                      text=True, capture_output=True, timeout=10)
                 self.assertEqual(run.stderr, INCOMPLETE if run.returncode == 2 else "")
                 self.assertEqual(note in section(run.stdout, "What this report can't see").splitlines(), expected)
@@ -98,7 +98,7 @@ class ShareableTests(ReportRuns, ConfigCase):
         codex_home = self.root / "alice@example.com-codex"
         empty, same = self.root / "alice@example.com-empty-codex-home", self.root / "alice@example.com-same"
         cases = [("home", {"HOME": str(home)}, home / ".codex", "~/.codex", True),
-                 ("CODEX_HOME", {"CODEX_HOME": str(codex_home)}, codex_home, "$CODEX_HOME", True),
+                 ("CODEX_HOME", {"HOME": str(home), "CODEX_HOME": str(codex_home)}, codex_home, "$CODEX_HOME", True),
                  ("CODEX_HOME empty", {"HOME": str(empty), "CODEX_HOME": ""}, empty / ".codex", "~/.codex", True),
                  ("CODEX_HOME is HOME/.codex", {"HOME": str(same), "CODEX_HOME": str(same / ".codex")}, same / ".codex",
                   "$CODEX_HOME", True),
@@ -219,7 +219,7 @@ with patch('stay_safe.codex.os.open', side_effect=denied):
             for format_name in ('markdown', 'json'):
                 with self.subTest(input=name, format=format_name):
                     run = subprocess.run([sys.executable, '-B', *args, format_name], cwd=ROOT,
-                                         env={'CODEX_HOME': str(selected_home)}, text=True,
+                                         env={'HOME': str(self.root), 'CODEX_HOME': str(selected_home)}, text=True,
                                          capture_output=True, timeout=10)
                     self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
                     if format_name == 'json':

@@ -36,13 +36,13 @@ EXPLANATION = ('The selected configuration starts shell command environments fro
 class DefaultConfigTests(ConfigCase):
     def report(self, args=(), home=None):
         output = io.StringIO()
-        with patch.dict(os.environ, {'CODEX_HOME': str(home or self.root)}, clear=True), redirect_stdout(output):
+        with patch.dict(os.environ, {'HOME': str(self.root), 'CODEX_HOME': str(home or self.root)}, clear=True), redirect_stdout(output):
             status = main([*args, '--format', 'json'])
         return status, json.loads(output.getvalue())
 
     def cli(self, *args, home=None):
         return subprocess.run([sys.executable, '-B', '-m', 'stay_safe', *args], cwd=ROOT,
-                              env={'CODEX_HOME': str(home or self.root)},
+                              env={'HOME': str(self.root), 'CODEX_HOME': str(home or self.root)},
                               text=True, capture_output=True, timeout=10)
 
     def test_both_formats_report_cited_defaults_and_retained_gaps(self):
