@@ -181,6 +181,38 @@ class WorkspaceSettingsTests(ConfigCase):
                 if gap:
                     self.assertIn(gap, " ".join(report["inspection_gaps"]).lower())
 
+    def test_project_profile_keys_preserve_the_direct_grant_finding(self):
+        target = str(self.target)
+        project = self.target / "config.toml"
+        for selector in ("", 'profile="work"'):
+            for tables in ("", 'profiles.work={}'):
+                with self.subTest(selector=selector, tables=tables):
+                    self.settings([target], name=project, extra=selector + "\n" + tables)
+                    report = self.run_report(project)
+                    self.assertEqual([(r["rule"], r["entry"]) for r in report["risks"]],
+                                     [("writable_project_settings", "config-1:sandbox_workspace_write.writable_roots")])
+                    self.assertTrue(any("other effects of extra folders" in gap for gap in report["inspection_gaps"]))
+                    if selector:
+                        self.assertTrue(any("ignores this setting in project configuration" in gap
+                                            for gap in report["inspection_gaps"]))
+        self.settings([str(self.workspace)], name=project, extra='profile="work"')
+        self.assertEqual(self.run_report(project)["risks"], [])
+
+    def test_only_the_selected_workspace_config_ignores_its_legacy_selector(self):
+        user = self.root.resolve() / "user-home" / ".codex"
+        user.mkdir(parents=True)
+        project = self.target / "config.toml"
+        paths = [user / "config.toml", self.target / "other.toml", project]
+        with patch.dict(os.environ, {"CODEX_HOME": str(user)}):
+            for path in paths:
+                self.settings([str(self.target)], name=path, extra='profile="work"')
+            report = self.run_report(*paths)
+            self.assertEqual([r["entry"] for r in report["risks"]], ["config-3:sandbox_workspace_write.writable_roots"])
+            self.assertTrue(any(g.startswith("config-1:") and "rejects a top-level profile selector" in g
+                                for g in report["inspection_gaps"]))
+        with patch.dict(os.environ, {"CODEX_HOME": str(self.target)}):
+            self.assertEqual(self.run_report(project)["risks"], [])
+
     def test_missing_workspace_and_unresolved_aliases_name_the_boundary(self):
         path = self.settings([str(self.target)])
         for fmt in ["json", "markdown"]:
