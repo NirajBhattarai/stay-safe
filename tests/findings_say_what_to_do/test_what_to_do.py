@@ -75,29 +75,16 @@ def block(what, where, ask, check=None):
     return "\n\n".join(parts + ([f"*Check:* {check}"] if check else []))
 
 
-def automatic_group(kind, name, table, file=FILE):
-    allowlist = (", or list only the tools you use in `enabled_tools`"
-                 if kind == "MCP server" else "")
+def group_prompt(table, file=FILE):
     return block(
-        "Set `default_tools_approval_mode = \"writes\"` (uses server hints)"
-        f"{allowlist}. Stricter: `default_tools_approval_mode = \"prompt\"`.",
+        f'To request approval by default, set `default_tools_approval_mode = "prompt"` under `[{table}]`.',
         f"under `[{table}]`",
-        f"Edit {file} to set `default_tools_approval_mode = \"writes\"` for my `{name}` {kind}")
-
-
-def labels_group(kind, name, table, file=FILE):
-    allowlist = (", or list only the tools you use in `enabled_tools`"
-                 if kind == "MCP server" else "")
-    return block(
-        "Set `default_tools_approval_mode = \"prompt\"` with `approval_mode = \"approve\"` only for tools you trust"
-        f"{allowlist}. Stricter: `default_tools_approval_mode = \"prompt\"` for every tool.",
-        f"under `[{table}]`, with each trusted tool's `approval_mode` under `[{table}.tools.<tool>]`",
-        f"Edit {file} so my `{name}` {kind} uses `default_tools_approval_mode = \"prompt\"` with `approval_mode = \"approve\"` only for these tools I trust: <tool names>")
+        f'Edit {file} to set `default_tools_approval_mode = "prompt"` under `[{table}]`')
 
 
 def tool_prompt(tool, kind, name, table, file=FILE):
     return block(
-        "Set `approval_mode = \"prompt\"` for this tool.",
+        f'To request approval for this tool, set `approval_mode = "prompt"` under `[{table}]`.',
         f"under `[{table}]`",
         f"Edit {file} to set `approval_mode = \"prompt\"` for the `{tool}` tool of my `{name}` {kind}")
 
@@ -177,13 +164,20 @@ def commands(sandbox=None, file=FILE, where=WHERE, other=None, profile=False):
         f"Edit {file} to set `approval_policy = \"on-request\"` and `sandbox_mode = \"workspace-write\"`", check)
 
 
-def full_access_tools(file=FILE):
-    return block(
-        "Set `sandbox_mode = \"workspace-write\"` (each server's and app's tool approval mode then applies, and Codex "
-        "refuses calls that need approval instead of asking), and review any extra folders in `writable_roots`. "
-        "Stricter: `sandbox_mode = \"read-only\"` (commands "
-        "can't write files).",
-        "`sandbox_mode` " + TOP, f"Edit {file} to set `sandbox_mode = \"workspace-write\"` without changing `approval_policy`")
+def full_access_tools(file=FILE, other=None):
+    primary = block(
+        'To let Codex ask when a tool requests approval, set `approval_policy = "on-request"` at the top of the file. '
+        'This leaves the filesystem sandbox off.',
+        "`approval_policy` " + TOP,
+        f'Edit {file} to set `approval_policy = "on-request"` without changing `sandbox_mode`')
+    if other:
+        sandbox_edit = f'Set `sandbox_mode = "read-only"`, as `{other}` does (commands can\'t write files).'
+    else:
+        sandbox_edit = ('Set `sandbox_mode = "workspace-write"` (commands can write in your workspace and in any '
+                        'extra folders in `writable_roots`, so review that list). Stricter: '
+                        '`sandbox_mode = "read-only"` (commands can\'t write files).')
+    return (primary + '\n\n*Alternative if you want to keep prompts off:* Keep `approval_policy = "never"` '
+            "and restrict the sandbox so Codex refuses tool calls that require approval. " + sandbox_edit)
 
 
 def sandbox(file=FILE, other=None):
@@ -256,18 +250,18 @@ EXPECTED = {
     ("automatic_tools", "config-1:approval_policy"): full_access_tools(),
     ("configured_program", "config-1:notify"): notify(),
     ("configured_program", "config-1:mcp_servers.github"): program_server("github"),
-    ("self_described_tools", "config-1:mcp_servers.github"): labels_group("MCP server", "github", "mcp_servers.github"),
-    ("automatic_tools", "config-1:mcp_servers.search"): automatic_group("MCP server", "search", "mcp_servers.search"),
+    ("self_described_tools", "config-1:mcp_servers.github"): group_prompt("mcp_servers.github"),
+    ("automatic_tools", "config-1:mcp_servers.search"): group_prompt("mcp_servers.search"),
     ("self_described_tools", 'config-1:mcp_servers."team.wiki"'):
-        labels_group("MCP server", "team.wiki", 'mcp_servers."team.wiki"'),
+        group_prompt('mcp_servers."team.wiki"'),
     ("automatic_tools", "config-1:mcp_servers.docs.tools.publish"):
         tool_prompt("publish", "MCP server", "docs", "mcp_servers.docs.tools.publish"),
     ("self_described_tools", "config-1:mcp_servers.docs.tools.lookup"):
         tool_prompt("lookup", "MCP server", "docs", "mcp_servers.docs.tools.lookup"),
-    ("automatic_tools", "config-1:apps.calendar"): automatic_group("app", "calendar", "apps.calendar"),
+    ("automatic_tools", "config-1:apps.calendar"): group_prompt("apps.calendar"),
     ("destructive_tools", "config-1:apps.calendar"): destructive_app("calendar"),
     ("destructive_tools", "config-1:apps.drive"): destructive_app("drive"),
-    ("self_described_tools", "config-1:apps.drive"): labels_group("app", "drive", "apps.drive"),
+    ("self_described_tools", "config-1:apps.drive"): group_prompt("apps.drive"),
     ("automatic_tools", "config-1:apps.files.tools.delete"):
         tool_prompt("delete", "app", "files", "apps.files.tools.delete"),
     ("destructive_tools", "config-1:apps.files.tools.delete"): destructive_tool("delete", "files"),
@@ -382,10 +376,10 @@ class WhatToDoTests(ConfigCase):
         args = self.files(text)
         found = self.findings(*args)
         self.assertEqual(found[("automatic_tools", "config-1:apps._default")], block(
-            'Set `default_tools_approval_mode = "writes"` (uses server hints). Stricter: '
-            '`default_tools_approval_mode = "prompt"`. Apps you name without their own mode change too.',
+            'To request approval by default, set `default_tools_approval_mode = "prompt"` under `[apps._default]`. '
+            "Named apps that inherit this setting also change.",
             "under `[apps._default]`",
-            f'Edit {FILE} to set `default_tools_approval_mode = "writes"` under `[apps._default]`'))
+            f'Edit {FILE} to set `default_tools_approval_mode = "prompt"` under `[apps._default]`'))
         self.assertEqual(found[("destructive_tools", "config-1:apps._default")], block(
             "Set `destructive_enabled = false` (tools marked as not destructive stay on; tools marked destructive, or "
             "not marked, turn off). Stricter: `enabled = false` (apps your config doesn't name turn off; apps you "
@@ -393,8 +387,8 @@ class WhatToDoTests(ConfigCase):
             "under `[apps._default]`",
             f"Edit {FILE} to set `destructive_enabled = false` under `[apps._default]`"))
         markdown = self.run_cli(*args).stdout
-        self.assertIn("**Apps your config doesn't name use tool approval mode `approve`, set in `apps._default`.** "
-                      "Untrusted tool content could lead to unwanted actions.", markdown)
+        self.assertIn("**Codex can use tools of apps this file doesn't name without asking by default.** "
+                      'The setting is `default_tools_approval_mode = "approve"` under `[apps._default]`.', markdown)
         self.assertIn("**Apps your config doesn't name have tools that can change or delete data turned on, set in "
                       "`apps._default`.** A mistaken operation could change or delete data in the connected service.",
                       markdown)
@@ -432,7 +426,7 @@ class WhatToDoTests(ConfigCase):
                 self.assertIn("**Not checked: your sandbox setting.**", gap)
                 self.assertIn(f'add `sandbox_mode = "{first}"` or `"{second}"` to your config file.', gap)
 
-    def test_full_access_findings_on_the_approval_policy_say_to_change_the_sandbox(self):
+    def test_full_access_command_finding_with_on_request_recommends_a_sandbox(self):
         args = ("--config", str(self.config('approval_policy = "on-request"\nsandbox_mode = "danger-full-access"\n')))
         found = self.findings(*args)
         self.assertEqual(found[("commands_without_prompts", "config-1:approval_policy")], block(
@@ -447,7 +441,11 @@ class WhatToDoTests(ConfigCase):
                       '`sandbox_mode = "danger-full-access"`, ordinary commands can run without asking, including ones '
                       "that delete or change files. For commands without a matching rule, Codex asks first only if it "
                       "flags the command as dangerous, such as a forced `rm`.", self.run_cli(*args).stdout)
-        found = self.findings("--config", str(self.config('approval_policy = "never"\nsandbox_mode = "danger-full-access"\n')))
+
+    def test_full_access_tool_finding_offers_a_copyable_approval_edit_and_a_separate_sandbox_option(self):
+        file = self.config('approval_policy = "never"\nsandbox_mode = "danger-full-access"\n'
+                           '[mcp_servers.git]\nurl = "https://example.invalid"\ndefault_tools_approval_mode = "prompt"\n')
+        found = self.findings("--config", str(file))
         self.assertEqual(found[("automatic_tools", "config-1:approval_policy")], full_access_tools())
 
     def test_following_the_sandbox_advice_with_writable_roots_leaves_them_to_review(self):
@@ -504,11 +502,10 @@ class WhatToDoTests(ConfigCase):
                 found = self.findings(*self.files(full, read_only))
                 self.assertEqual(found[("unrestricted_filesystem", "config-1:sandbox_mode")], sandbox(first, other="config-2"))
                 what = found[key]
-                self.assertTrue(what.startswith('*What to do:* Set `sandbox_mode = "read-only"`, as `config-2` does'), what)
-                self.assertIn(f'ask Codex: "Edit {first} to set `sandbox_mode = "read-only"` without changing '
-                              '`approval_policy`', what)
                 self.assertNotIn("workspace-write", what)
-                if approval == "on-request":
+                if approval == "never":
+                    self.assertEqual(what, full_access_tools(first, other="config-2"))
+                else:
                     self.assertEqual(what, block(
                         'Set `sandbox_mode = "read-only"`, as `config-2` does, and keep `approval_policy = "on-request"` '
                         f"(commands can't write files). {ORDINARY} But {SAVED_STILL}",
@@ -517,7 +514,10 @@ class WhatToDoTests(ConfigCase):
                         f"Look for `approval_policy` and `sandbox_mode` in {first}."))
             with self.subTest(approval=approval, files="alone"):
                 what = self.findings(*self.files(full))[key]
-                self.assertTrue(what.startswith('*What to do:* Set `sandbox_mode = "workspace-write"`'), what)
+                if approval == "never":
+                    self.assertEqual(what, full_access_tools(first))
+                else:
+                    self.assertTrue(what.startswith('*What to do:* Set `sandbox_mode = "workspace-write"`'), what)
 
     def test_a_selected_permission_profile_gets_no_sandbox_mode_advice(self):
         for mode in (None, "read-only", "danger-full-access"):
@@ -590,7 +590,7 @@ class WhatToDoTests(ConfigCase):
                     ("configured_program", "config-1:notify"): notify(file, file),
                     ("configured_program", "config-1:mcp_servers.github"): program_server("github", file, file),
                     ("self_described_tools", "config-1:mcp_servers.github"):
-                        labels_group("MCP server", "github", "mcp_servers.github", file),
+                        group_prompt("mcp_servers.github", file),
                     ("environment_inheritance", "config-1:shell_environment_policy"): environment(file),
                     ("saved_approval", "rules-1:prefix_rule.1"): saved(1, rules),
                 })

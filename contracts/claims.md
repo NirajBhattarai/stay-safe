@@ -284,6 +284,10 @@ Tests: [tests/hooks_that_keep_work_going/](../tests/hooks_that_keep_work_going/)
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
 Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 
+- When I select a server approval mode, I see when its tools can run without asking and where to request approval by default. `test_connected_tool_approval.py::test_server_modes_explain_their_distinct_approval_conditions_and_edit`
+- When I change my server to request approval, I see which tool still has its own automatic approval. `test_connected_tool_approval.py::test_requesting_approval_for_the_server_keeps_only_the_tool_override_until_edited`
+- When I configure Codex to skip a requested tool prompt, I see the two settings responsible in my report and exports. `test_connected_tool_approval.py::test_global_prompt_exception_names_both_settings_and_clears_when_either_changes`
+- When I leave a named app to inherit its approval mode, I see which template supplied it. `test_connected_tool_approval.py::test_inherited_app_approval_names_the_template_until_the_app_sets_its_own_mode`
 - I get advice for each finding, including the setting to change and stricter options where supported. `test_what_to_do.py::test_each_finding_gives_lower_friction_then_stricter_option_then_how_to_change_it`
 - I see how to check whether Codex used each saved approval when stay-safe skips a line in its file. `test_plain_findings.py::test_unchecked_rules_put_the_startup_check_beside_each_saved_approval`
 - I get this startup check only when the same file contains a saved approval and an unchecked line. `test_plain_findings.py::test_startup_check_needs_both_an_approval_and_unchecked_lines_in_its_file`
@@ -291,7 +295,8 @@ Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 - When I turn prompts off without setting a sandbox mode, I see read-only first in the missing sandbox advice. `test_what_to_do.py::test_missing_sandbox_gap_leads_with_read_only_when_prompts_are_off`
 - I select a permission profile in one file and can follow the approval finding and sandbox gap advice without replacing it. `test_what_to_do.py::test_profile_in_either_file_preserves_approval_and_gap_advice`
 - I see that configured approvals do not establish what Codex will allow. `test_what_to_do.py::test_shared_note_keeps_approval_outcomes_unassessed_for_each_policy`
-- I use `danger-full-access` with `on-request` or `never` and the advice tells me to change the sandbox. `test_what_to_do.py::test_full_access_findings_on_the_approval_policy_say_to_change_the_sandbox`
+- When I use `danger-full-access` with `on-request`, I see which sandbox setting restricts commands. `test_what_to_do.py::test_full_access_command_finding_with_on_request_recommends_a_sandbox`
+- When I see the full-access tool warning, I can copy the edit that lets Codex ask for approval. `test_what_to_do.py::test_full_access_tool_finding_offers_a_copyable_approval_edit_and_a_separate_sandbox_option`
 - I follow the sandbox advice in a file with extra writable folders and see that the advice and the new report both tell me to review `writable_roots`. `test_what_to_do.py::test_following_the_sandbox_advice_with_writable_roots_leaves_them_to_review`
 - I combine a `danger-full-access` file with another file that sets `read-only`, and every finding on the first file suggests `read-only`; with `on-request`, it says ordinary commands can still run without asking. `test_what_to_do.py::test_full_access_advice_matches_the_read_only_edit_when_another_file_sets_read_only`
 - I get a finding from `apps._default` and its advice says it covers apps my file doesn't name. `test_what_to_do.py::test_app_template_findings_cover_apps_the_file_does_not_name`

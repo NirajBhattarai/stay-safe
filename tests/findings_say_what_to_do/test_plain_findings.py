@@ -6,11 +6,11 @@ from tests.support import INCOMPLETE
 from tests.support import finding_items, FIRST, SECOND, ConfigCase, ROOT, items, section
 
 PROGRAM = "If that program or your config file were tampered with, it could run code you didn't intend."
-AUTOMATIC = 'Untrusted tool content could lead to unwanted actions.'
 DESTRUCTIVE = "A mistaken operation could change or delete data in the connected service."
 SOURCE_ONLY = "Based on Codex's source code, not yet seen in a live run."
-GROUP_HINTS = '`auto` and `writes` use hints supplied by the server. ' + SOURCE_ONLY
-TOOL_HINTS = GROUP_HINTS
+AUTO = ("A read-only label can clear this check. Without it, the server must explicitly say the tool "
+        "is non-destructive and closed to outside interactions (open-world hint false). " + SOURCE_ONLY)
+DEFAULT_AUTO = "With `default_tools_approval_mode` unset, Codex uses `auto`. " + AUTO
 HOW = {
     "saved_approval": "A Codex user reported that a saved approval for `curl` let later `curl` commands run without "
                       "asking, even after restarting in another workspace. A Claude Code user reported that a broad "
@@ -48,39 +48,48 @@ EXPECTED = {
         "**With these settings, Codex runs commands without asking you.** It won't ask before any command it's "
         "allowed to run, so injected or mistaken instructions could make it run code you didn't want.",
     ("automatic_tools", "config-1:approval_policy"):
-        "**With these settings, Codex can use MCP server and app tools without asking you.** "
-        "`approval_policy = \"never\"` with `sandbox_mode = \"danger-full-access\"` can allow MCP server and app tools "
-        f"to run without asking you, even when a tool's approval mode requests approval. {AUTOMATIC}",
+        "**Codex can skip a prompt that an MCP server or app tool requests.** "
+        'Top-level `approval_policy = "never"` with `sandbox_mode = "danger-full-access"` can allow a call '
+        "without asking even when a server or tool requests approval with `prompt`.",
     ("automatic_tools", "config-1:apps.calendar"):
-        f"**Your `calendar` app's tool approval mode is `approve`.** {AUTOMATIC}",
+        "**Codex can use tools of your `calendar` app without asking by default.** "
+        'The setting is `default_tools_approval_mode = "approve"` under `[apps.calendar]`.',
     ("destructive_tools", "config-1:apps.calendar"):
         f"**Your `calendar` app's tools that can change or delete data are turned on.** {DESTRUCTIVE}",
     ("destructive_tools", "config-1:apps.drive"):
         f"**Your `drive` app's tools that can change or delete data are turned on.** {DESTRUCTIVE}",
     ("self_described_tools", "config-1:apps.drive"):
-        f"**Your `drive` app uses server hints for tool approval.** {GROUP_HINTS}",
+        "**Codex can use tools of your `drive` app without asking based on how the server labels the tool.** "
+        + DEFAULT_AUTO,
     ("automatic_tools", "config-1:apps.files.tools.delete"):
-        f"**The `delete` tool of your `files` app has approval mode `approve`.** {AUTOMATIC}",
+        "**Codex can use the `delete` tool of your `files` app without asking.** "
+        'The setting is `approval_mode = "approve"` under `[apps.files.tools.delete]`.',
     ("destructive_tools", "config-1:apps.files.tools.delete"):
         f"**The `delete` tool of your `files` app is turned on, even if it can change or delete data.** {DESTRUCTIVE}",
     ("destructive_tools", "config-1:apps.files.tools.read"):
         f"**The `read` tool of your `files` app is turned on, even if it can change or delete data.** {DESTRUCTIVE}",
     ("self_described_tools", "config-1:apps.files.tools.read"):
-        f"**The `read` tool of your `files` app uses server hints for tool approval.** {TOOL_HINTS}",
+        "**Codex can use the `read` tool of your `files` app without asking based on how the server labels the tool.** "
+        'The setting is `approval_mode = "auto"` under `[apps.files.tools.read]`. ' + AUTO,
     ("configured_program", "config-1:hooks.PreToolUse"):
         f"**Your `PreToolUse` hooks can start a program on your computer.** {PROGRAM}",
     ("self_described_tools", "config-1:mcp_servers.docs.tools.lookup"):
-        f"**The `lookup` tool of your `docs` MCP server uses server hints for tool approval.** {TOOL_HINTS}",
+        "**Codex can use the `lookup` tool of your `docs` MCP server without asking when the server labels it read-only.** "
+        'The setting is `approval_mode = "writes"` under `[mcp_servers.docs.tools.lookup]`. ' + SOURCE_ONLY,
     ("automatic_tools", "config-1:mcp_servers.docs.tools.publish"):
-        f"**The `publish` tool of your `docs` MCP server has approval mode `approve`.** {AUTOMATIC}",
+        "**Codex can use the `publish` tool of your `docs` MCP server without asking.** "
+        'The setting is `approval_mode = "approve"` under `[mcp_servers.docs.tools.publish]`.',
     ("configured_program", "config-1:mcp_servers.github"):
         f"**Your `github` MCP server can start a program on your computer.** {PROGRAM}",
     ("self_described_tools", "config-1:mcp_servers.github"):
-        f"**Your `github` MCP server uses server hints for tool approval.** {GROUP_HINTS}",
+        "**Codex can use tools of your `github` MCP server without asking based on how the server labels the tool.** "
+        + DEFAULT_AUTO,
     ("automatic_tools", "config-1:mcp_servers.search"):
-        f"**Your `search` MCP server's tool approval mode is `approve`.** {AUTOMATIC}",
+        "**Codex can use tools of your `search` MCP server without asking by default.** "
+        'The setting is `default_tools_approval_mode = "approve"` under `[mcp_servers.search]`.',
     ("self_described_tools", 'config-1:mcp_servers."team.wiki"'):
-        f"**Your `team.wiki` MCP server uses server hints for tool approval.** {GROUP_HINTS}",
+        "**Codex can use tools of your `team.wiki` MCP server without asking based on how the server labels the tool.** "
+        + DEFAULT_AUTO,
     ("configured_program", "config-1:notify"):
         f"**Your `notify` setting can start a program on your computer.** {PROGRAM}",
     ("unrestricted_filesystem", "config-1:sandbox_mode"):
@@ -163,9 +172,6 @@ class PlainFindingTests(ConfigCase):
         self.assertTrue(report["incident_links"], "This checkout must link its incidents for the links to be checked.")
         expected = []
         for risk in report["risks"]:
-            if risk["rule"] == "automatic_tools":
-                self.assertEqual(risk["explanation"], "Tool approval mode is approve; untrusted tool content "
-                                 "could lead to unwanted operations.")
             lead = EXPECTED[(risk["rule"], risk["entry"])]
             citations = ", ".join(f"[{i}]({report['incident_links'][i]})" for i in risk["incidents"])
             kind = "rules entry" if risk["entry"].startswith("rules-") else "setting"

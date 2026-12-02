@@ -76,6 +76,10 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
+        if risk["rule"] in TOOL_APPROVAL_RULES:
+            if entry["facts"].get("inherits_app_approval"):
+                risk["configured_evidence"].append("tool approval inherited from apps._default")
+            risk["explanation"] = " ".join(tool_approval_copy(risk)).replace("`", "")
         if entry["facts"].get("unchecked_environment_fields"):
             risk["scope_note"] = ENV_SCOPE
             risk["explanation"] += " " + ENV_SCOPE
@@ -106,7 +110,7 @@ def cell(value):
 
 
 PROGRAM = "If that program or your config file were tampered with, it could run code you didn't intend."
-AUTOMATIC = "Untrusted tool content could lead to unwanted actions."
+TOOL_APPROVAL_RULES = {"automatic_tools", "self_described_tools"}
 DESTRUCTIVE = "A mistaken operation could change or delete data in the connected service."
 SOURCE_ONLY = "Based on Codex's source code, not yet seen in a live run."
 INJECTION = ("Instructions hidden in public GitHub issues and issue comments could take over agents that read them.")
@@ -145,8 +149,6 @@ FINDINGS = {
                "wrote itself into an agent's settings so its code ran at every start. Google reported that intruders "
                "changed project settings so Claude Code would download a backdoor at startup."},
     "automatic_tools": {
-        "headline": ("{Subject}'s tool approval mode is `approve`.", "{Subject} has approval mode `approve`."),
-        "why": AUTOMATIC,
         "how": "Hidden instructions in public GitHub issues could take over agents using a GitHub MCP server, and "
                "injected text got another agent to turn off its own approvals."},
     "destructive_tools": {
@@ -161,8 +163,6 @@ FINDINGS = {
                "outside service.",
         "how": INJECTION},
     "self_described_tools": {
-        "headline": ("{Subject} uses server hints for tool approval.", "{Subject} uses server hints for tool approval."),
-        "why": '`auto` and `writes` use hints supplied by the server. ' + SOURCE_ONLY,
         "how": INJECTION},
     "environment_inheritance": {
         "headline": "By default, Codex passes environment variables to the commands it runs.",
@@ -179,21 +179,13 @@ PLACEHOLDERS = ("`<config-1>` and similar labels stand for a file you passed wit
 TOP = "near the top of the file, before any `[section]`"
 SAVED_STILL = "commands a saved approval allows still run outside the sandbox."
 TOOL_PROMPT = {
-    "what": "Set `approval_mode = \"prompt\"` for this tool.",
+    "what": "{tool_edit}",
     "where": "under `[{table}]`",
-    "ask": "Edit {file} to set `approval_mode = \"prompt\"` for the `{tool}` tool of my `{name}` {kind}"}
-AUTOMATIC_GROUP = {
-    "what": "Set `default_tools_approval_mode = \"writes\"` (uses server hints){allowlist}. "
-            "Stricter: `default_tools_approval_mode = \"prompt\"`.",
-    "allowlist": ", or list only the tools you use in `enabled_tools`",
+    "ask": 'Edit {file} to set `approval_mode = "prompt"` for the `{tool}` tool of my `{name}` {kind}'}
+GROUP_PROMPT = {
+    "what": "{tool_edit}",
     "where": "under `[{table}]`",
-    "ask": "Edit {file} to set `default_tools_approval_mode = \"writes\"` for my `{name}` {kind}"}
-LABELS_GROUP = {
-    "what": "Set `default_tools_approval_mode = \"prompt\"` with `approval_mode = \"approve\"` only for tools you trust"
-            "{allowlist}. Stricter: `default_tools_approval_mode = \"prompt\"` for every tool.",
-    "allowlist": ", or list only the tools you use in `enabled_tools`",
-    "where": "under `[{table}]`, with each trusted tool's `approval_mode` under `[{table}.tools.<tool>]`",
-    "ask": "Edit {file} so my `{name}` {kind} uses `default_tools_approval_mode = \"prompt\"` with `approval_mode = \"approve\"` only for these tools I trust: <tool names>"}
+    "ask": 'Edit {file} to set `default_tools_approval_mode = "prompt"` under `[{table}]`'}
 KEEP_SANDBOX = "Edit {file} to set `approval_policy = \"on-request\"` without changing `sandbox_mode`"
 PROFILE_CHECK = "Review `default_permissions` in {profile} and any profile it names."
 COMMANDS_CHECK = "Look for `approval_policy` and `sandbox_mode` in {where}."
@@ -261,29 +253,12 @@ SANDBOX = {
                 "folders in `writable_roots`, so review that list). Stricter: "
                 "`sandbox_mode = \"read-only\"` (commands can't write files).",
         "where": TOP, "ask": "Edit {file} to set `sandbox_mode = \"workspace-write\"`"}}
-FULL_ACCESS_TOOLS = {
-    "read-only": {
-        "what": "Set `sandbox_mode = \"read-only\"`, as `{label}` does (each server's and app's tool approval mode then "
-                "applies, Codex refuses calls that need approval instead of asking, and commands can't write files).",
-        "where": "`sandbox_mode` " + TOP,
-        "ask": "Edit {file} to set `sandbox_mode = \"read-only\"` without changing `approval_policy`"},
-    None: {
-        "what": "Set `sandbox_mode = \"workspace-write\"` (each server's and app's tool approval mode then applies, and "
-                "Codex refuses calls that need approval instead of asking), and review any extra folders in "
-                "`writable_roots`. Stricter: `sandbox_mode = \"read-only\"` "
-                "(commands can't write files).",
-        "where": "`sandbox_mode` " + TOP,
-        "ask": "Edit {file} to set `sandbox_mode = \"workspace-write\"` without changing `approval_policy`"}}
-FULL_ACCESS_HEADLINES = {
-    "commands_without_prompts": ("With these settings, Codex runs most commands without asking you.",
-                                 "With `sandbox_mode = \"danger-full-access\"`, ordinary commands can run without "
-                                 "asking, including ones that delete or change files. For commands without a matching "
-                                 "rule, Codex asks first only if it flags the command as dangerous, such as a forced "
-                                 "`rm`."),
-    "automatic_tools": ("With these settings, Codex can use MCP server and app tools without asking you.",
-                        "`approval_policy = \"never\"` with `sandbox_mode = \"danger-full-access\"` can allow MCP "
-                        "server and app tools to run without asking you, even when a tool's approval mode requests "
-                        "approval. " + AUTOMATIC)}
+FULL_ACCESS_TOOLS = {"what": "{tool_edit}", "where": APPROVAL_ONLY, "ask": KEEP_SANDBOX}
+FULL_ACCESS_COMMANDS = ("With these settings, Codex runs most commands without asking you.",
+                        'With `sandbox_mode = "danger-full-access"`, ordinary commands can run without '
+                        "asking, including ones that delete or change files. For commands without a matching "
+                        "rule, Codex asks first only if it flags the command as dangerous, such as a forced "
+                        "`rm`.")
 ADVICE = {
     ("commands_without_prompts", "approval_policy", 1): COMMANDS,
     ("automatic_tools", "approval_policy", 1): FULL_ACCESS_TOOLS,
@@ -309,12 +284,12 @@ ADVICE = {
         "ask": "Edit {file} to remove my `{name}` hooks",
         "check": "In {where}, each `command` in the `hooks` of `[[{table}]]`, often written as `[[{table}.hooks]]` "
                  "sections, is a command they run. Find out who publishes the program it starts before you trust it."},
-    ("automatic_tools", "mcp_servers", 2): AUTOMATIC_GROUP,
-    ("automatic_tools", "apps", 2): AUTOMATIC_GROUP,
+    ("automatic_tools", "mcp_servers", 2): GROUP_PROMPT,
+    ("automatic_tools", "apps", 2): GROUP_PROMPT,
     ("automatic_tools", "mcp_servers", 4): TOOL_PROMPT,
     ("automatic_tools", "apps", 4): TOOL_PROMPT,
-    ("self_described_tools", "mcp_servers", 2): LABELS_GROUP,
-    ("self_described_tools", "apps", 2): LABELS_GROUP,
+    ("self_described_tools", "mcp_servers", 2): GROUP_PROMPT,
+    ("self_described_tools", "apps", 2): GROUP_PROMPT,
     ("self_described_tools", "mcp_servers", 4): TOOL_PROMPT,
     ("self_described_tools", "apps", 4): TOOL_PROMPT,
     ("destructive_tools", "apps", 2): {
@@ -352,15 +327,10 @@ ADVICE = {
         "check": "Open {where} and read line {line}: its `pattern` lists the words a command must start with."},
 }
 TEMPLATE_HEADLINES = {
-    "automatic_tools": "Apps your config doesn't name use tool approval mode `approve`, set in `apps._default`.",
     "destructive_tools": "Apps your config doesn't name have tools that can change or delete data turned on, set in "
                          "`apps._default`."}
 TEMPLATE_ADVICE = {
-    "automatic_tools": {
-        "what": "Set `default_tools_approval_mode = \"writes\"` (uses server hints). Stricter: "
-                "`default_tools_approval_mode = \"prompt\"`. Apps you name without their own mode change too.",
-        "where": "under `[apps._default]`",
-        "ask": "Edit {file} to set `default_tools_approval_mode = \"writes\"` under `[apps._default]`"},
+    "automatic_tools": GROUP_PROMPT,
     "destructive_tools": {
         "what": "Set `destructive_enabled = false` (tools marked as not destructive stay on; tools marked destructive, "
                 "or not marked, turn off). Stricter: `enabled = false` (apps your config doesn't name turn off; apps "
@@ -415,12 +385,12 @@ def pick_spec(spec, context):
         if context.get("other"):
             return COMMANDS["other"]
         return COMMANDS["missing" if context.get("never_without_sandbox") else None]
-    if spec is SANDBOX or spec is FULL_ACCESS_TOOLS:
+    if spec is SANDBOX:
         return spec["read-only"] if context.get("other") else spec[None]
     return spec
 
 
-def advice(risk, files, contexts):
+def advice(risk, files, contexts, tool_edit=""):
     source, _, name = risk["entry"].partition(":")
     keys = parts(name)
     spec = (TEMPLATE_ADVICE.get(risk["rule"]) if keys == ["apps", "_default"]
@@ -435,12 +405,16 @@ def advice(risk, files, contexts):
     fields = {"file": f"`{path}`" if path else f"`<{source}>`", "where": f"`{path}`" if path else f"`<{source}>`",
               "table": name, "name": keys[1] if len(keys) > 1 else "", "tool": keys[3] if len(keys) == 4 else "",
               "kind": KINDS.get(keys[0], ""), "line": keys[1] if len(keys) > 1 else "",
-              "allowlist": spec.get("allowlist", "") if keys[0] == "mcp_servers" else "",
+              "tool_edit": tool_edit,
               "value": other[0], "label": other[1], "profile": context.get("profile", ""),
               "mode_note": f"This file sets `sandbox_mode` to `{mode}`. " if mode else ""}
     fill = lambda text: text.format(**fields)
     paragraphs = [f"*What to do:* {fill(spec['what'])}",
                   f"*Change it:* {fill(spec['where'])}, or ask Codex: \"{fill(spec['ask'])}; show only what you change.\""]
+    if spec is FULL_ACCESS_TOOLS:
+        sandbox_edit = fill(pick_spec(SANDBOX, context)["what"])
+        paragraphs.append('*Alternative if you want to keep prompts off:* Keep `approval_policy = "never"` '
+                          "and restrict the sandbox so Codex refuses tool calls that require approval. " + sandbox_edit)
     if "check" in spec:
         paragraphs.append(f"*Check:* {fill(spec['check'])}")
     return "\n\n".join(paragraphs)
@@ -923,6 +897,54 @@ SUBJECTS = {("mcp_servers", 2): "your {0} MCP server", ("mcp_servers", 4): "the 
             ("hooks", 2): "your {0} hooks", ("notify", 1): "your `notify` setting"}
 
 
+def tool_approval_copy(risk):
+    table = risk["entry"].partition(":")[2]
+    if table == "approval_policy":
+        return ("Codex can skip a prompt that an MCP server or app tool requests.",
+                'Top-level `approval_policy = "never"` with `sandbox_mode = "danger-full-access"` can allow a call '
+                "without asking even when a server or tool requests approval with `prompt`.",
+                'To let Codex ask when a tool requests approval, set `approval_policy = "on-request"` at the top of '
+                "the file. This leaves the filesystem sandbox off.")
+
+    keys = parts(table)
+    tool = len(keys) == 4
+    template = keys == ["apps", "_default"]
+    evidence = risk["configured_evidence"]
+    mode = next(value.split()[2] for value in evidence if value.startswith("tool approval: "))
+    field = "approval_mode" if tool else "default_tools_approval_mode"
+    if template:
+        target = "tools of apps this file doesn't name"
+    elif tool:
+        target = f"the `{keys[3]}` tool of your `{keys[1]}` {KINDS[keys[0]]}"
+    else:
+        target = f"tools of your `{keys[1]}` {KINDS[keys[0]]}"
+    if mode == "approve":
+        headline = f"Codex can use {target} without asking" + ("." if tool else " by default.")
+    elif mode == "auto":
+        headline = f"Codex can use {target} without asking based on how the server labels the tool."
+    elif not tool and keys[0] == "mcp_servers":
+        headline = f"Codex can use a tool without asking when the `{keys[1]}` server labels it read-only."
+    else:
+        labels = "it" if tool else "them"
+        headline = f"Codex can use {target} without asking when the server labels {labels} read-only."
+    if "tool approval: auto (default)" in evidence:
+        cause = f"With `{field}` unset, Codex uses `auto`."
+    elif "tool approval inherited from apps._default" in evidence:
+        cause = f'This app inherits `{field} = "{mode}"` from `[apps._default]`.'
+    else:
+        cause = f'The setting is `{field} = "{mode}"` under `[{table}]`.'
+    if mode == "auto":
+        cause += (" A read-only label can clear this check. Without it, the server must explicitly say the tool "
+                  "is non-destructive and closed to outside interactions (open-world hint false).")
+    if mode != "approve":
+        cause += " " + SOURCE_ONLY
+    scope = "for this tool" if tool else "by default"
+    edit = f'To request approval {scope}, set `{field} = "prompt"` under `[{table}]`.'
+    if template:
+        edit += " Named apps that inherit this setting also change."
+    return headline, cause, edit
+
+
 def finding(risk, files=None, contexts=None):
     keys = parts(risk["entry"].split(":", 1)[1])
     if risk["rule"] == "inline_bearer_token":
@@ -943,6 +965,10 @@ def finding(risk, files=None, contexts=None):
                 f'{remove} and set `bearer_token_env_var = "EXAMPLE_TOKEN"` under `[{table}]`. '
                 "Future copies of this file will contain only the variable name for bearer authentication.\n\n"
                 f"**Already shared it?** {revoke} Editing your file leaves earlier copies intact.")
+    if risk["rule"] in TOOL_APPROVAL_RULES:
+        headline, why, edit = tool_approval_copy(risk)
+        step = advice(risk, files or {}, contexts or {}, edit)
+        return f"**{headline}** {why}", FINDINGS[risk["rule"]]["how"], step
     shape = (keys[0], len(keys))
     subject = SUBJECTS.get(shape, "").format(*[f"`{key}`" for key in keys[1::2]])
     plain = FINDINGS.get(risk["rule"])
@@ -968,10 +994,8 @@ def finding(risk, files=None, contexts=None):
                "If this approval applies, matching commands may run outside the sandbox without asking you."
                "\n\n*What to check:* Look for a rules error when you start Codex. "
                "If you see one, Codex didn't use any of your saved approvals.")
-    full_access = context.get("full_access")
-    if keys == ["approval_policy"] and (risk["rule"], full_access) in {("commands_without_prompts", "on-request"),
-                                                                      ("automatic_tools", "never")}:
-        headline, why = FULL_ACCESS_HEADLINES[risk["rule"]]
+    if risk["rule"] == "commands_without_prompts" and context.get("full_access") == "on-request":
+        headline, why = FULL_ACCESS_COMMANDS
     if "{line}" in headline:
         if shape != ("prefix_rule", 2):
             return None
