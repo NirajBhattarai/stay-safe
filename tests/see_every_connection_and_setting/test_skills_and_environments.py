@@ -2,6 +2,7 @@ from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
 import os
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
@@ -397,15 +398,15 @@ class SkillsAndEnvironmentsTests(ConfigCase):
         home = self.home('private-env-home')
         (home / 'environments.toml').write_text(ENVIRONMENTS)
         denied_path = home / 'environments.toml'
-        real = os.stat
+        real = Path.stat
 
         def denied(path, *args, **kwargs):
-            if os.fspath(path) == os.fspath(denied_path):
+            if path == denied_path:
                 raise PermissionError(13, 'private-error', str(path))
             return real(path, *args, **kwargs)
 
         for fmt in ('json', 'markdown'):
-            with self.subTest(format=fmt), patch('os.stat', denied):
+            with self.subTest(format=fmt), patch.object(Path, 'stat', denied):
                 code, result = self.run_report(home, fmt=fmt)
                 self.assertEqual(code, 2)
                 if fmt == 'json':

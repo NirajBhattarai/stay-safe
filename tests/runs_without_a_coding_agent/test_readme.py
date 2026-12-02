@@ -5,7 +5,6 @@ import re
 import subprocess
 import sys
 import tempfile
-from stay_safe import toml
 import unittest
 import zipfile
 
@@ -31,34 +30,38 @@ class ReadmeTests(unittest.TestCase):
         readme = (ROOT / "README.md").read_text()
         usage = (ROOT / "docs/usage.md").read_text()
         blocks = re.findall(r"^```sh\n(.*?)^```$", readme + "\n" + usage, re.M | re.S)
-        clone, = [block for block in blocks if "git clone " in block]
+        clone, = [block for block in blocks if " fetch " in block]
         zip_section = usage.split("### Without Git", 1)[1].split("\n##", 1)[0]
         archive_command, = re.findall(r"^```sh\n(.*?)^```$", zip_section, re.M | re.S)
-        version = toml.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+        revision, = re.findall(r"https://github\.com/chalkbadger/stay-safe/archive/([0-9a-f]{40})\.zip", zip_section)
+        self.assertIn(revision, clone)
+        self.assertIn(revision, archive_command)
+        candidate = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        clone = clone.replace(revision, candidate)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            source = root / "source"
-            env = dict(HOME=tmp, TMPDIR=tmp, GIT_CONFIG_NOSYSTEM="1", GIT_ALLOW_PROTOCOL="file")
+            home = root / "home"
+            home.mkdir()
+            env = dict(HOME=str(home), TMPDIR=tmp, GIT_CONFIG_NOSYSTEM="1", GIT_ALLOW_PROTOCOL="file",
+                       GIT_CONFIG_GLOBAL=str(root / "gitconfig"))
             binaries = root / "bin"
             binaries.mkdir()
             (binaries / "python3").symlink_to(sys.executable)
             env["PATH"] = str(binaries) + os.pathsep + os.environ["PATH"]
-            subprocess.run(["git", "clone", "-q", "--no-tags", "--local", str(ROOT), str(source)],
-                           env=env, check=True, timeout=30)
-            subprocess.run(["git", "tag", "v" + version], cwd=source, env=env, check=True, timeout=10)
-            subprocess.run(["git", "config", "--global", f"url.{source.as_uri()}.insteadOf",
+            subprocess.run(["git", "config", "--global", f"url.{ROOT.as_uri()}.insteadOf",
                             "https://github.com/chalkbadger/stay-safe.git"], env=env, check=True, timeout=10)
-            downloads = root / "Downloads"
+            downloads = home / "Downloads"
             downloads.mkdir()
-            archive = downloads / "source.zip"
-            subprocess.run(["git", "archive", "--format=zip", f"--prefix=stay-safe-{version}/",
-                            "-o", str(archive), "v" + version], cwd=source, env=env, check=True, timeout=10)
+            archive = root / "source.zip"
+            subprocess.run(["git", "archive", "--format=zip", f"--prefix=stay-safe-{revision}/",
+                            "-o", str(archive), candidate], cwd=ROOT, env=env, check=True, timeout=10)
             with zipfile.ZipFile(archive) as release:
                 release.extractall(downloads)
             project = root / "my project"
             (project / ".claude").mkdir(parents=True)
             hook = {"type": "command", "command": "true"}
             (project / ".claude/settings.json").write_text(json.dumps({"hooks": {"SessionStart": [{"hooks": [hook]}]}}))
+            before = set(home.rglob("*"))
             for route, command in (("Git", clone), ("ZIP", archive_command)):
                 with self.subTest(route=route):
                     run = subprocess.run(["sh", "-ec", command], cwd=project, env=env,
@@ -66,6 +69,7 @@ class ReadmeTests(unittest.TestCase):
                     self.assertIn("stay-safe read your Claude Code settings (`.claude/settings.json`)", run.stdout)
                     self.assertIn("hook 1 of matcher group 1 under `hooks.SessionStart`", run.stdout)
                     self.assertEqual(run.returncode, 0, run.stderr)
+                    self.assertEqual(set(home.rglob("*")), before)
 
     def test_cloud_quickstart_distinguishes_stopped_setup_from_scanner_status(self):
         usage = (ROOT / "docs/usage.md").read_text()

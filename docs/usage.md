@@ -29,13 +29,13 @@ Claude uses a preview of stay-safe to read the settings. If you change a setting
 
 ## Python setup
 
-Stay Safe needs Python 3.11 or newer. In a terminal, check the Python you will use:
+This checkout and the Git and ZIP preview below run on Python 3.9 or newer. The published v0.3.1 release needs Python 3.11 or newer. In a terminal, check the Python you will use:
 
 ```sh
 python3 --version
 ```
 
-If it reports 3.11 or newer, continue with the Git or ZIP instructions below. If the command
+If it reports 3.9 or newer, continue with the Git or ZIP instructions below. If the command
 is missing or the version is older, use a supported Python already installed, or
 install one yourself:
 
@@ -58,36 +58,38 @@ quoted absolute executable path. Use that same interpreter wherever these
 instructions say `python3`. Installing a newer version does not necessarily change
 what `python3` launches. No pip install or uv is needed for the clone/ZIP flow.
 
-The older-Python error may suggest an existing 3.11–3.13 command. If another
+The older-Python error may suggest an recognized command on your PATH. If another
 supported version is installed, verify and use its command as above. Releases
 before this guidance may say to install Python and run `python3.11`; use the version
 you actually installed instead.
 
 ## Other ways to run
 
-Keep your terminal in the project you want to scan. The last command in each example runs the scanner by its path. You can append the same options as in the README.
+Keep your terminal in the project you want to scan. These commands use a pinned preview with Python 3.9 support. The last command in each example runs the scanner by its path. You can append the same options as in the README.
 
 ### With Git
 
 ```sh
 scanner_dir=$(mktemp -d) &&
-  git clone --quiet --branch v0.3.1 https://github.com/chalkbadger/stay-safe.git "$scanner_dir/stay-safe" &&
-  python3 -I -B "$scanner_dir/stay-safe/stay_safe"
+  git -C "$scanner_dir" init --quiet &&
+  git -C "$scanner_dir" fetch --quiet --depth=1 https://github.com/chalkbadger/stay-safe.git 3c4c2f0e18a87896db780b11682849be023c6916 &&
+  git -C "$scanner_dir" checkout --quiet --detach FETCH_HEAD &&
+  python3 -I -B "$scanner_dir/stay_safe"
 ```
 
 ### Without Git
 
-[Download the v0.3.1 ZIP](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.1.zip) and extract it in your Downloads folder. From your project, run:
+[Download the preview ZIP](https://github.com/chalkbadger/stay-safe/archive/3c4c2f0e18a87896db780b11682849be023c6916.zip) and extract it in your Downloads folder. From your project, run:
 
 ```sh
-python3 -I -B "$HOME/Downloads/stay-safe-0.3.1/stay_safe"
+python3 -I -B "$HOME/Downloads/stay-safe-3c4c2f0e18a87896db780b11682849be023c6916/stay_safe"
 ```
 
 If you extracted the ZIP elsewhere, use the absolute path to its `stay_safe` folder.
 
 ## Options
 
-There are no third-party dependencies. From this checkout:
+Python 3.9 and 3.10 use the bundled Tomli parser. No separate installation is needed. From this checkout:
 
 ```sh
 python3 -m stay_safe
@@ -208,7 +210,7 @@ printed report. The page has the same content as the Markdown
 report, and no scripts or network requests: it uses only document structure, text and link
 elements ([HTML element index](https://html.spec.whatwg.org/multipage/indices.html#elements-3)), and its headings
 carry the [anchors GitHub gives them](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#section-links), so the report's own links work on the page. It is the only file stay-safe's code writes,
-and only with `--save`; Python itself may cache compiled code in `stay_safe/__pycache__`. If the page can't be written, for example in a read-only sandbox,
+and only with `--save`; without `-B`, Python itself may write bytecode to its cache. If the page can't be written, for example in a read-only sandbox,
 stay-safe says so in one line and prints the report. `--save` can't be combined
 with `--format json` or `--format sarif`.
 
@@ -220,7 +222,7 @@ with `O_NOFOLLOW`, which [fails when the last part of the path is a link](https:
 ## Platforms
 
 stay-safe runs only on Unix. CI runs the test suite on Linux and macOS with
-Python 3.11 and the latest 3.x; Windows is untested.
+Python 3.9, 3.10, 3.11, and the latest stable 3.x; Windows is untested.
 
 ## Exit status
 
@@ -231,7 +233,7 @@ for what accompanies a report with gaps.
 
 ## If the agent cannot download
 
-[Download the v0.3.1 ZIP](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.1.zip) on the computer where you use the agent. The ZIP supplies the scanner. The session also needs access to the project and home settings you want to inspect.
+[Download the preview ZIP](https://github.com/chalkbadger/stay-safe/archive/3c4c2f0e18a87896db780b11682849be023c6916.zip) on the computer where you use the agent. The ZIP supplies the scanner. The session also needs access to the project and home settings you want to inspect.
 
 In your local project session, replace `ARCHIVE_PATH` with the ZIP’s full path and paste this prompt:
 
@@ -240,8 +242,8 @@ First identify where your tools run and confirm you can see my intended project,
 environment, and the ZIP at "ARCHIVE_PATH". If any is unavailable, stop and explain.
 Extract the ZIP into a new temporary folder outside my project. From my project's
 working directory, run python3 -I -B "/absolute/path/to/extracted/stay_safe",
-substituting the actual path to the stay_safe package folder. Use Python 3.11 or
-newer. If Python is missing or too old, point me to https://github.com/chalkbadger/stay-safe/blob/main/docs/usage.md#python-setup
+substituting the actual path to the stay_safe package folder. Use Python 3.9 or
+newer for this preview. If Python is missing or too old, point me to https://github.com/chalkbadger/stay-safe/blob/main/docs/usage.md#python-setup
 and let me install it. Show the report exactly as printed and its exit status,
 then your notes under "Agent's own report". Don't open auth files, run configured
 commands, or change files outside the temporary folder.
