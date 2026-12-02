@@ -23,9 +23,10 @@ class WebSearchTests(ConfigCase, ReportRuns):
         self.assertIn("Web search: `cached` (Codex can switch this preference to live search with full access)",
                       section(human.stdout, "Your setup"))
         gap = section(human.stdout, "Not checked")
-        for detail in ("live search", "provider", "search-mode requirements",
-                       'web_search = "disabled"', "restricted sandbox"):
-            self.assertIn(detail, gap)
+        self.assertIn("Codex prefers live search over your cached setting if your model provider allows "
+                      "external web access and your search-mode requirements allow live search.", gap)
+        self.assertIn('web_search = "disabled"', gap)
+        self.assertIn("restricted sandbox", gap)
 
     def test_other_search_and_sandbox_modes_keep_the_configured_preference(self):
         for sandbox, mode in (("workspace-write", "cached"), ("read-only", "cached"),
