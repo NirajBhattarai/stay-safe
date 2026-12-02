@@ -340,6 +340,8 @@ def discover_runs(args, agents):
 def main(argv=None):
     parser = Parser(prog=PROG, description="Read Codex and Claude Code settings and print a shareable report.")
     parser.add_argument("--config", action="append", metavar="FILE", help="Inspect this file independently; repeat for more files.")
+    parser.add_argument("--check-header-credentials", action="store_true",
+                        help="Check inline headers of enabled Codex HTTP servers for bearer tokens.")
     parser.add_argument("--workspace", action="append", metavar="DIR",
                         help="Compare Codex extra writable folders with this project's .codex directory.")
     parser.add_argument("--rules", action="append", metavar="FILE", help="Inspect one saved-rules file independently.")
@@ -431,4 +433,5 @@ def codex_run(args, repo_files=None):
                 gaps.append(environment_gap)
             if system_config():
                 gaps.append("System config folder: /etc/codex holds Codex configuration that was not inspected.")
-    return inspect(paths, rules_path=rules, discovered=defaults, gaps=gaps, workspace=args.workspace, repo_files=repo_files), files
+    return inspect(paths, rules_path=rules, discovered=defaults, gaps=gaps, workspace=args.workspace,
+                   repo_files=repo_files, check_header_credentials=args.check_header_credentials), files

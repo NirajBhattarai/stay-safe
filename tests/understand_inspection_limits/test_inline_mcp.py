@@ -36,8 +36,11 @@ class InlineMcpTests(ConfigCase):
         text += '[mcp_servers.local]\n' + STDIO + 'env={Private="first",Another="second"}\n'
         paths = [self.config(text, "one.toml"), self.config(text, "two.toml")]
         report = inspect(paths)
-        expected = [f'config-{n}: mcp_servers.{field} contains inline values. Check the entries for credentials.'
-                    for n in (1, 2) for field in ('"team.api".http_headers', 'local.env')]
+        expected = [f'config-{n}: mcp_servers."team.api".http_headers contains inline values. '
+                    'Run the same command with --check-header-credentials to check these entries on your computer.'
+                    for n in (1, 2)]
+        expected.extend(f"config-{n}: mcp_servers.local.env contains inline values. Check the entries for credentials."
+                        for n in (1, 2))
         self.assertCountEqual(report["inspection_gaps"], expected)
         self.assertIn(("automatic_tools", 'config-2:mcp_servers."team.api"'),
                       [(r["rule"], r["entry"]) for r in report["risks"]])
