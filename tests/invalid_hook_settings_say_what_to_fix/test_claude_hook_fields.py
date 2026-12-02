@@ -277,7 +277,7 @@ class ClaudeHookFieldTests(ConfigCase):
             "**Where to edit:** `~/.claude/settings.json`, under `hooks.PreToolUse`, matcher group 1, hook 1."
             "\n\n"
             "**Hook 2 can run before Claude uses a tool.** A command in this position can approve the tool call without "
-            "asking you and change what it does.\n\n"
+            "asking you and change what it does. To stop this hook from running, delete hook 2.\n\n"
             "**Where to edit:** `~/.claude/settings.json`, under `hooks.PreToolUse`, matcher group 1, hook 2.",
             markdown)
         headline = markdown.split("### Claude Code finding 1", 1)[1].split("\n\n", 2)[1]

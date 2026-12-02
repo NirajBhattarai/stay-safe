@@ -221,6 +221,18 @@ class ClaudeProgramRiskTests(ConfigCase):
                     f"{kind} hook; prompt withheld", f"{event}: matcher group 1, hook 1; {effect}"]})
                 self.assertNotIn("seed", run.stdout)
 
+    def test_repeated_hook_numbers_name_the_group_that_can_decide(self):
+        command = {"type": "command", "command": "private-command"}
+        for flag in ("async", "asyncRewake"):
+            with self.subTest(flag=flag):
+                groups = [{"hooks": [{**command, flag: True}]}, {"hooks": [command]}]
+                home, folder = self.case(flag, {"hooks": {"PreToolUse": groups}})
+                report = run_home(home, cwd=folder).stdout
+                self.assertIn("1. [Hook 1 in group 2 under `hooks.PreToolUse` can change a matching tool call "
+                              "or approve it without asking you.](#claude-code-finding-1)", report)
+                self.assertIn("*What to do:* If you don’t want hook 1 to make that decision, remove hook 1 "
+                              "from group 2 under `hooks.PreToolUse`.", report)
+
     def test_each_command_hook_has_its_trigger_effect_and_edit_location(self):
         command = {"type": "command", "command": "private-program"}
         group = {"hooks": [command, command]}

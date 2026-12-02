@@ -416,11 +416,9 @@ def hook_entry(record, label, short, path):
                 f"{fixes}. If you want the hook gone, delete {short}.")
     elif decides(record):
         lead, detail = CAN_DO[event]
-        text = f"**{label} {lead}.** {detail}"
-        if kind == "http":
-            text += f" To stop this hook from running, delete {short}."
-        elif record["if_state"] == "filters":
-            text += " It runs only for tool calls that match its `if` rule."
+        if kind == "command" and record["if_state"] == "filters":
+            detail += " It runs only for tool calls that match its `if` rule."
+        text = f"**{label} {lead}.** {detail} To stop this hook from running, delete {short}."
     elif effect(record, False):
         text = effect_text(record, label, short)
     elif record["background"]:
