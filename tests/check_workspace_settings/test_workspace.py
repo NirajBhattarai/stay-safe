@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 from contextlib import chdir, redirect_stderr, redirect_stdout
+from pathlib import Path
 from unittest.mock import patch
 
 from stay_safe.cli import main
@@ -213,6 +214,25 @@ class WorkspaceSettingsTests(ConfigCase):
                                 for g in report["inspection_gaps"]))
         with patch.dict(os.environ, {"CODEX_HOME": str(self.target)}):
             self.assertEqual(self.run_report(project)["risks"], [])
+
+    def test_unavailable_project_config_identity_names_the_unchecked_grant(self):
+        selected = self.settings([str(self.target)], name=self.target / "config.toml", extra='profile="work"')
+        original_stat = Path.stat
+
+        def stat(path, **kwargs):
+            if path == selected and kwargs.get("follow_symlinks") is False:
+                raise PermissionError("private identity error")
+            return original_stat(path, **kwargs)
+
+        with patch.object(Path, "stat", stat):
+            report = self.run_report(selected)
+            self.assertEqual(report["risks"], [])
+            self.assertTrue(any("could not identify the selected project settings file" in gap
+                                for gap in report["inspection_gaps"]))
+            markdown = self.run_report(selected, fmt="markdown")
+            self.assertIn("could not check the direct grant", markdown)
+            self.assertNotIn("check covers a direct grant", markdown)
+            self.assertNotIn("private identity error", markdown)
 
     def test_missing_workspace_and_unresolved_aliases_name_the_boundary(self):
         path = self.settings([str(self.target)])

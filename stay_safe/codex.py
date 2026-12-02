@@ -45,6 +45,8 @@ ROOTS_NO_WORKSPACE = EXTRA_ROOTS + ("No --workspace was supplied to check projec
                                    "The folders' other effects were not assessed.")
 ROOTS_SCOPE = EXTRA_ROOTS + ("Only a direct grant to project .codex is checked. "
                              "Aliases and other effects of extra folders are unassessed.")
+ROOTS_CONFIG_UNKNOWN = EXTRA_ROOTS + ("Stay-safe could not identify the selected project settings file to check the "
+                                     "direct grant with its legacy profile setting.")
 ROOT_HOME_UNKNOWN = ("sandbox_workspace_write.writable_roots contains a home-relative path but HOME is missing "
                      "or is not absolute. The home-relative roots could not be compared with project .codex.")
 WORKSPACE_UNKNOWN = ("The project .codex comparison depends on an unresolved path, symlink or directory "
@@ -205,6 +207,9 @@ class Reader:
     def writable_roots(self, roots, selected_profile):
         if self.workspace is None:
             self.gap(ROOTS_NO_WORKSPACE)
+            return
+        if selected_profile and self.project_config is UNKNOWN:
+            self.gap(ROOTS_CONFIG_UNKNOWN)
             return
         self.gap(ROOTS_SCOPE)
         if selected_profile and not self.project_config:
@@ -671,7 +676,7 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, loca
                 project_info = (project_dir / "config.toml").stat(follow_symlinks=False)
                 reader.project_config = file_identity(info) == file_identity(project_info)
         except (OSError, ValueError):
-            pass
+            reader.project_config = UNKNOWN
     if location:
         location.capture(info, content, "Codex")
     return reader.read(data)
