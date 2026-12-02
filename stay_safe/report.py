@@ -3,11 +3,13 @@ import json
 from pathlib import Path
 import re
 
-from .codex import (APP_TOOL_REVIEWER_GAP, APPROVALS, EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, INLINE_MCP_VALUES,
-                    INLINE_PROFILE_OVERRIDE, INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_PROFILE_SELECTOR,
-                    MCP_HTTP_AUTH_FIELDS, LEGACY_PROFILE_SELECTOR,
-                    LEGACY_PROFILE_TABLES, PROFILE_LOADER_VERSION, ROOT_HOME_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
-                    WORKSPACE_HOME, WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, read_file)
+from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP,
+                    EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
+                    INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_PROFILE_SELECTOR,
+                    LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
+                    MISSING_SANDBOX, PROFILE_LOADER_VERSION, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
+                    ROOT_HOME_UNKNOWN, WEB_SEARCH_MODES, WORKSPACE_HOME, WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN,
+                    read_file)
 from .codex_rules import UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .repo_locations import setting_line
 from .rules import SANDBOX_OFF_EXPLANATION, evaluate
@@ -193,6 +195,10 @@ COMMANDS_CHECK = "Look for `approval_policy` and `sandbox_mode` in {where}."
 ASK_FOR_BLOCKED = "If you want Codex to ask before running some commands it currently blocks, choose "
 ORDINARY_STILL_RUN = "Ordinary commands can still run inside the sandbox without asking you."
 APPROVAL_ONLY = "`approval_policy` " + TOP
+INHERITED_APPROVAL_EDIT = ('If you set `approval_policy = "on-request"`, Codex can run some commands without a prompt '
+                           "that it would ask about in a project marked untrusted.")
+SANDBOX_CHOICE = ("Check the sandbox setting wherever you run Codex (the app or the command line). "
+                  'To set it in a file, add `sandbox_mode = "{first}"` or `"{second}"` to your config file.')
 COMMANDS = {
     "profile": {
         "what": ASK_FOR_BLOCKED + '`approval_policy = "on-request"`. ' + ORDINARY_STILL_RUN +
@@ -224,6 +230,14 @@ COMMANDS = {
                 "(commands can't write files). " + ORDINARY_STILL_RUN + " But " + SAVED_STILL,
         "where": "`sandbox_mode` " + TOP,
         "ask": "Edit {file} to set `sandbox_mode = \"read-only\"` without changing `approval_policy`",
+        "check": COMMANDS_CHECK},
+    "missing": {
+        "what": ASK_FOR_BLOCKED + '`approval_policy = "on-request"` with `sandbox_mode = "read-only"` '
+                "(commands can't write files). " + ORDINARY_STILL_RUN +
+                ' If you want commands to write in your workspace, choose `sandbox_mode = "workspace-write"` '
+                'instead and review any extra folders in `writable_roots`. Either way, ' + SAVED_STILL,
+        "where": TOP,
+        "ask": 'Edit {file} to set `approval_policy = "on-request"` and `sandbox_mode = "read-only"`',
         "check": COMMANDS_CHECK},
     None: {
         "what": ASK_FOR_BLOCKED + "`approval_policy = \"on-request\"` with `sandbox_mode = \"workspace-write\"` "
@@ -363,6 +377,8 @@ def finding_context(report, files):
     sources |= {source for source in gaps if source.startswith("config-")}
     own = {entry["source"]: entry["observations"][0] for entry in report["catalog"]
            if entry["name"] == "sandbox_mode" and entry["observations"]}
+    never = {entry["source"] for entry in report["catalog"]
+             if entry["name"] == "approval_policy" and entry["observations"] == ["never"]}
     full = {entry["source"]: entry["observations"][0] for entry in report["catalog"]
             if entry["name"] == "approval_policy" and len(entry["observations"]) == 2
             and entry["observations"][1].startswith("with danger-full-access")}
@@ -370,7 +386,7 @@ def finding_context(report, files):
                 if "default_permissions and sandbox_mode conflict; effective sandbox selection is unknown." in messages
                 or ("Named permission profiles are outside reader coverage; sandbox settings are not "
                     "effective-permission evidence." in messages
-                    and "sandbox_mode is absent; the reader does not infer its effective value." not in messages
+                    and MISSING_SANDBOX not in messages
                     and "sandbox_mode is unsupported or invalid; its value was withheld." not in messages
                     and source not in own)]
     profile_files = ", ".join(f"`{files.get(source, source)}`" for source in sorted(profiles, key=source_order))
@@ -380,6 +396,7 @@ def finding_context(report, files):
         others = sorted((int(other.split("-")[1]), other) for other, value in own.items()
                         if other != source and value == "read-only")
         context[source] = {"sandbox": own.get(source), "profile": profile_files, "full_access": full.get(source),
+                           "never_without_sandbox": source in never and MISSING_SANDBOX in gaps.get(source, ()),
                            "other": ("read-only", others[0][1]) if others else None}
     return context
 
@@ -392,7 +409,9 @@ def pick_spec(spec, context):
             return COMMANDS["profile"]
         if context.get("sandbox") in STRICTNESS:
             return COMMANDS[context["sandbox"]]
-        return COMMANDS["other"] if context.get("other") else COMMANDS[None]
+        if context.get("other"):
+            return COMMANDS["other"]
+        return COMMANDS["missing" if context.get("never_without_sandbox") else None]
     if spec is SANDBOX or spec is FULL_ACCESS_TOOLS:
         return spec["read-only"] if context.get("other") else spec[None]
     return spec
@@ -434,7 +453,13 @@ EXTRA_FOLDERS = "Some may be outside your workspace. Their paths are withheld."
 REVIEW_ROOTS = ("Review each folder in `writable_roots` and remove any that commands shouldn't change, "
                 "such as the Docker socket (`/var/run/docker.sock`).")
 GAPS = {
+    APPS_LAUNCH_GAP:
+        "**Not checked: launches outside a Codex session.** A session ignores the program configured in "
+        "`mcp_servers.codex_apps`. Stay-safe did not check whether other Codex operations can start it.",
     ENV_GAP: "**Not checked: other fields under `[shell_environment_policy]`.** " + ENV_SCOPE,
+    MCP_LAUNCH_ENVIRONMENT: ("**Not checked: where `{label}` would run.** Its command is configured to run in a named "
+                             "environment. stay-safe did not check whether the environment exists or which machine "
+                             "would run the program."),
     INLINE_MCP_VALUES: "**Not checked: inline values in `{label}`.** stay-safe did not check these entries for credentials.",
     INVALID_MCP_MAP: "**Codex cannot load this configuration.** `{label}` must be a table of strings.",
     "Unchecked section {label}; its settings were not evaluated.":
@@ -471,7 +496,7 @@ GAPS = {
     "approval_policy is unsupported or invalid; its value was withheld.":
         "**Not checked: your approval setting.** Your `approval_policy` value isn't one stay-safe supports, so it "
         f"can't tell whether Codex asks before running commands. {WITHHELD}",
-    "sandbox_mode is absent; the reader does not infer its effective value.":
+    MISSING_SANDBOX:
         "**Not checked: your sandbox setting.** `sandbox_mode` isn't in your config file, so stay-safe can't tell "
         "what commands Codex runs are allowed to do.",
     ROOTS_NO_WORKSPACE: "**Not checked: extra writable folders.** Your config lists folders commands may write. "
@@ -479,6 +504,8 @@ GAPS = {
     ROOTS_SCOPE: f"**Not checked: other effects of extra writable folders.** {EXTRA_FOLDERS} The project settings "
                  "check covers a direct grant to `.codex`. It leaves other relative paths, aliases and the folders' "
                  "contents unchecked.",
+    ROOTS_CONFIG_UNKNOWN: f"**Not checked: write access to project settings.** {EXTRA_FOLDERS} Stay-safe could not "
+                          "identify the selected file as the project's settings file, so it could not check the direct grant.",
     ROOT_HOME_UNKNOWN: "**Not checked: home-relative writable folders.** The file uses `~` or `~/`, "
                        "but `HOME` does not give an absolute path for the comparison.",
     WORKSPACE_UNKNOWN: "**Not checked: the project settings directory.** A path component is a symlink, "
@@ -602,6 +629,10 @@ GAPS = {
     "Hook execution policy is outside reader coverage.":
         "**Not checked: whether your hooks are trusted and turned on.** stay-safe doesn't read the settings that "
         "decide whether Codex runs your hooks, so it treats each hook command as able to run.",
+    CACHED_FULL_ACCESS_GAP:
+        "**Not checked: whether Codex can use live search.** With full access, Codex prefers live search "
+        "over your cached setting if your model provider allows external web access and your search-mode "
+        "requirements allow live search. Stay-safe doesn't check either condition.",
     "web_search is unsupported or invalid; its value was withheld.":
         f"**Not checked: your web search setting.** Your `web_search` value isn't one stay-safe supports. {WITHHELD}",
     "Rules input is not a regular file.":
@@ -650,6 +681,12 @@ GAPS = {
         "**Not checked: your Codex skills.** Your Codex folder has skills in `skills`, which stay-safe doesn't read.",
     "Codex home: Could not check the skills folder. Check that you can open skills in your Codex folder.":
         "**Not checked: your Codex skills.** Could not check the skills folder.",
+    "~/.agents/skills holds Codex skills that were not inspected.":
+        "**Not checked: your Codex skills.** Your `~/.agents/skills` folder has skills that stay-safe doesn't read.",
+    "Could not check ~/.agents/skills. Check that you can open the folder.":
+        "**Not checked: your Codex skills.** Could not check `~/.agents/skills`.",
+    "Could not check ~/.agents/skills because the home folder could not be determined.":
+        "**Not checked: your Codex skills.** Could not find your home folder, so `~/.agents/skills` wasn't checked.",
     "Codex home: environments.toml exists and was not inspected.":
         "**Not checked: your `environments.toml` file.** Your Codex folder has an `environments.toml` file, which "
         "stay-safe doesn't read.",
@@ -672,12 +709,17 @@ ABSENT = {
     "approval_policy is absent; the reader does not infer its effective value.":
         "**Not checked: your approval setting.** stay-safe found no Codex config file, so it can't tell whether "
         "Codex asks before running commands.",
-    "sandbox_mode is absent; the reader does not infer its effective value.":
+    MISSING_SANDBOX:
         "**Not checked: your sandbox setting.** stay-safe found no Codex config file, so it can't tell what "
         "commands Codex runs are allowed to do.",
 }
 STEPS = {
+    APPS_LAUNCH_GAP:
+        "Before checking MCP server status without an active session, review `command` or `http_headers_helper` "
+        "under `[mcp_servers.codex_apps]` in your config file.",
     ENV_GAP: "Review the other fields under `[shell_environment_policy]`, including any filters or added variables.",
+    MCP_LAUNCH_ENVIRONMENT: "Look up `environment_id` under `[{label}]` in your config file. Check which machine "
+                            "that environment uses and what the program could access there.",
     INLINE_MCP_VALUES: "Review the entries for credentials in your own configuration file.",
     INVALID_MCP_MAP: "Give each entry in `{label}` a quoted string value, or remove the setting.",
     "Unchecked section {label}; its settings were not evaluated.":
@@ -701,17 +743,15 @@ STEPS = {
     "Input is missing, unreadable, a symlink, or invalid UTF-8 TOML; raw errors were withheld.":
         "Check that the file exists, is readable and is valid TOML; for a symlink, select the file it points to.",
     "approval_policy is absent; the reader does not infer its effective value.":
-        "Check the approval setting wherever you run Codex (the app or the command line). To set it in a file, add "
-        "`approval_policy = \"on-request\"` to your config file.",
+        "Leave `approval_policy` unset to keep the approval behavior Codex would otherwise use. " + INHERITED_APPROVAL_EDIT,
     "approval_policy has a known but unhandled value; its behavior is not evaluated.":
         "Review this setting yourself, or switch to `\"on-request\"`, which stay-safe can assess.",
     "approval_policy is unsupported or invalid; its value was withheld.":
         "Set it to a supported value such as `\"on-request\"`.",
-    "sandbox_mode is absent; the reader does not infer its effective value.":
-        "Check the sandbox setting wherever you run Codex (the app or the command line). To set it in a file, add "
-        "`sandbox_mode = \"workspace-write\"` or `\"read-only\"` to your config file.",
+    MISSING_SANDBOX: SANDBOX_CHOICE.format(first="workspace-write", second="read-only"),
     ROOTS_NO_WORKSPACE: REVIEW_ROOTS,
     ROOTS_SCOPE: REVIEW_ROOTS,
+    ROOTS_CONFIG_UNKNOWN: "Check that the selected workspace and its settings file are accessible, then rerun the check.",
     ROOT_HOME_UNKNOWN: "Check these entries locally or rerun with `HOME` set to the absolute path of the "
                        "intended user's home.",
     WORKSPACE_UNKNOWN: "Use the project's direct directory path and check the listed roots locally.",
@@ -795,6 +835,9 @@ STEPS = {
     "hooks contains an invalid handler group.": "Fix or remove that hook group.",
     "Hook execution policy is outside reader coverage.":
         "Check which hooks Codex trusts and has turned on, and remove any you don't use.",
+    CACHED_FULL_ACCESS_GAP:
+        'Set `web_search = "disabled"` to turn off the built-in search tool, or keep `"cached"` and switch '
+        'to a restricted sandbox such as `sandbox_mode = "read-only"` so full access no longer promotes it to live search.',
     "web_search is unsupported or invalid; its value was withheld.":
         "Set it to `\"disabled\"`, `\"cached\"`, `\"indexed\"` or `\"live\"`.",
     "Rules input is not a regular file.": "Select the rules file itself with `--rules`.",
@@ -817,6 +860,10 @@ STEPS = {
         "Set `HOME` or `CODEX_HOME`, or select files with `--config` and `--rules`.",
     "Codex home: hooks.json exists and was not inspected.": "Review the hooks in `hooks.json` yourself.",
     "Codex home: skills holds Codex skills that were not inspected.": "Review the skills in `skills` yourself.",
+    "~/.agents/skills holds Codex skills that were not inspected.": "Review the skills in `~/.agents/skills` yourself.",
+    "Could not check ~/.agents/skills. Check that you can open the folder.": "Check that you can open `~/.agents/skills`.",
+    "Could not check ~/.agents/skills because the home folder could not be determined.":
+        "Set `HOME` to your home folder and run stay-safe again.",
     "Codex home: Could not check the skills folder. Check that you can open skills in your Codex folder.":
         "Check that you can open `skills` in your Codex folder.",
     "Codex home: environments.toml exists and was not inspected.":
@@ -839,13 +886,11 @@ STEPS = {
 }
 ABSENT_STEPS = {
     "approval_policy is absent; the reader does not infer its effective value.":
-        "Check the approval setting wherever you run Codex (the app or the command line). To set it in a file, "
-        "create `~/.codex/config.toml` (or `config.toml` in the folder `CODEX_HOME` names) with "
-        "`approval_policy = \"on-request\"`.",
-    "sandbox_mode is absent; the reader does not infer its effective value.":
-        "Check the sandbox setting wherever you run Codex (the app or the command line). To set it in a file, "
-        "create `~/.codex/config.toml` (or `config.toml` in the folder `CODEX_HOME` names) with "
-        "`sandbox_mode = \"workspace-write\"` or `\"read-only\"`.",
+        "You can leave `approval_policy` unset without creating a config file. " + INHERITED_APPROVAL_EDIT,
+    MISSING_SANDBOX:
+        "You can leave `sandbox_mode` unset without creating a config file. "
+        'To choose a mode, set `sandbox_mode = "read-only"` to prevent workspace writes or '
+        '`"workspace-write"` to allow commands to write in the workspace.',
 }
 UNKNOWN_GAP = ("**Not checked:** {}", "Review this part of your setup yourself.")
 
@@ -920,9 +965,12 @@ def gap(text, absent, files, contexts=None):
         lead, step = ABSENT[message], ABSENT_STEPS[message]
     else:
         lead, step = lookup(GAPS, message), lookup(STEPS, message)
-    if (message == "sandbox_mode is absent; the reader does not infer its effective value."
-            and contexts and contexts.get(source, {}).get("profile")):
-        step = PROFILE_CHECK.format(profile=contexts[source]["profile"])
+    if message == MISSING_SANDBOX and contexts:
+        context = contexts.get(source, {})
+        if context.get("profile"):
+            step = PROFILE_CHECK.format(profile=context["profile"])
+        elif context.get("never_without_sandbox"):
+            step = SANDBOX_CHOICE.format(first="read-only", second="workspace-write")
     if lead is None or step is None:
         lead, step = UNKNOWN_GAP[0].format(cell(message)), UNKNOWN_GAP[1]
     return f"{lead}\n\n*What to do:* {step}" + (f"\n\n*File `{files.get(source, source)}`*" if source else "")
@@ -940,6 +988,7 @@ SETUP_SHAPES = {("mcp_servers", 2): "MCP server {0}", ("mcp_servers", 3, "enable
                 ("model_providers", 2): "Model provider {0}", ("hooks", 2): "{0} hooks",
                 ("prefix_rule", 2): "Saved approval, line {line}"}
 SETUP_WORDS = {
+    "app tool approval comes from [apps]": "app tool approval comes from `[apps]`",
     "configured enabled": "on", "disabled": "off", "enablement unknown": "on or off unknown",
     "disabled or enablement unknown": "off or unknown", "enabled even if destructive": "even if it can change or delete data",
     "default tools disabled or unknown": "tools off unless turned on one by one (or unknown)",
@@ -960,6 +1009,7 @@ SETUP_WORDS = {
     "exists only if Codex is signed in with ChatGPT, which is not checked":
         "only when Codex is signed in with ChatGPT (stay-safe doesn't check sign-in)",
     "disabled by features.apps = false": "off (`features.apps = false`)",
+    APPS_SERVER_OFF: "off (`mcp_servers.codex_apps.enabled = false`)",
     "features.apps = false turns it off": "`features.apps = false` turns it off",
     "applies to apps not named in this file": "applies to apps your file doesn't name",
     "broad: one-token prefix": "covers every use of that program",
@@ -978,7 +1028,7 @@ ORIGIN = {"explicit": "you set this", "default": "default"}
 
 def setup_words(keys, observation):
     if keys == ["web_search"]:
-        return f"`{observation}`"
+        return f"`{observation}`" if observation in WEB_SEARCH_MODES else f"({cell(observation)})"
     if keys == ["apps", "_default"] and observation == "disabled":
         return "off (this doesn't turn off your named apps)"
     if observation in SETUP_WORDS:

@@ -6,6 +6,7 @@ import sys
 
 from . import claude_report
 from .codex import codex_home_override
+from .git_objects import metadata
 from .report import inspect, render_all
 from .repo_locations import selected_files
 from .save import NAME, save
@@ -36,6 +37,15 @@ class Parser(argparse.ArgumentParser):
         self.exit(2, "Invalid arguments. Use --help.\n")
 
 
+def user_home():
+    if os.environ.get("HOME") != "":
+        try:
+            return Path.home()
+        except RuntimeError:
+            pass
+    return None
+
+
 def codex_home():
     value = codex_home_override()
     if value:
@@ -46,11 +56,9 @@ def codex_home():
             pass
         return None, ("Codex home: CODEX_HOME is set but is missing, not a directory or cannot be checked; "
                       "Codex would not start, so no default files were inspected.")
-    if os.environ.get("HOME") != "":
-        try:
-            return Path.home() / ".codex", None
-        except RuntimeError:
-            pass
+    home = user_home()
+    if home is not None:
+        return home / ".codex", None
     return None, ("Codex home: CODEX_HOME is unset and the home directory cannot be determined; "
                   "no default files were inspected.")
 
@@ -76,8 +84,7 @@ def plugins_cache(home):
     return None
 
 
-def skills(home):
-    root = home / "skills"
+def skills(root, found_gap, failure_gap):
     failed = False
 
     def mode(path, follow=True):
@@ -104,7 +111,7 @@ def skills(home):
                     if mode(path, follow=False) == stat.S_IFLNK and kind != stat.S_IFDIR:
                         continue
                     if name == "SKILL.md" and kind == stat.S_IFREG:
-                        return "Codex home: skills holds Codex skills that were not inspected."
+                        return found_gap
                     if kind == stat.S_IFDIR and depth < 6 and not name.startswith(".") and path.resolve() not in seen:
                         seen.add(path.resolve())
                         queue.append((path, depth + 1))
@@ -113,9 +120,45 @@ def skills(home):
     except OSError:
         failed = True
     if failed:
-        return ("Codex home: Could not check the skills folder. "
-                "Check that you can open skills in your Codex folder.")
+        return failure_gap
     return None
+
+
+def folder_identity(path):
+    try:
+        info = path.stat()
+        return info.st_dev, info.st_ino
+    except OSError:
+        pass
+    try:
+        return path.resolve()
+    except (OSError, RuntimeError):
+        return path.absolute()
+
+
+USER_SKILLS_UNKNOWN = "Could not check ~/.agents/skills because the home folder could not be determined."
+
+
+def skill_gaps(home):
+    codex_root = (home / "skills").absolute()
+    roots = {folder_identity(codex_root): (codex_root, (
+        "Codex home: skills holds Codex skills that were not inspected.",
+        "Codex home: Could not check the skills folder. Check that you can open skills in your Codex folder.",
+    ))}
+    user = user_home()
+    if user is None:
+        yield USER_SKILLS_UNKNOWN
+    elif user.is_absolute():
+        user_root = user / ".agents" / "skills"
+        key = folder_identity(user_root)
+        roots[key] = (roots.get(key, (user_root,))[0], (
+            "~/.agents/skills holds Codex skills that were not inspected.",
+            "Could not check ~/.agents/skills. Check that you can open the folder.",
+        ))
+    for root, (found_gap, failure_gap) in roots.values():
+        gap = skills(root, found_gap, failure_gap)
+        if gap:
+            yield gap
 
 
 def environments_toml(home):
@@ -168,6 +211,55 @@ def claude_home(chosen):
     return home, label, status
 
 
+def repository_local_gap():
+    if sys.platform == "win32":
+        return None
+    try:
+        start = Path(".").resolve(strict=True)
+        for root in (start, *start.parents):
+            marker = root / ".git"
+            try:
+                mode = marker.stat(follow_symlinks=False).st_mode
+            except FileNotFoundError:
+                continue
+            break
+        else:
+            return None
+
+        label = "repository root"
+        if stat.S_ISREG(mode):
+            pointer = os.fsdecode(metadata(marker, 8192)).rstrip("\r\n")
+            if not pointer.startswith("gitdir: ") or not pointer[8:]:
+                return claude_report.LOCAL_LOCATION_GAP
+            gitdir = (root / pointer[8:]).resolve(strict=True)
+            try:
+                common_path = os.fsdecode(metadata(gitdir / "commondir", 8192)).rstrip("\r\n")
+            except FileNotFoundError:
+                if gitdir.parent.name == "worktrees":
+                    return claude_report.LOCAL_LOCATION_GAP
+                (gitdir / "HEAD").stat()
+            else:
+                common = (gitdir / common_path).resolve(strict=True)
+                if not common_path or common.name != ".git" or not stat.S_ISDIR(common.stat().st_mode):
+                    return claude_report.LOCAL_LOCATION_GAP
+                (common / "HEAD").stat()
+                root, label = common.parent, "main checkout"
+        elif not stat.S_ISDIR(mode):
+            return claude_report.LOCAL_LOCATION_GAP
+        else:
+            (marker / "HEAD").stat()
+        home = user_home()
+        if root == start or (home is not None and folder_identity(root) == folder_identity(home)):
+            return None
+        try:
+            (root / ".claude" / "settings.local.json").stat(follow_symlinks=False)
+        except (FileNotFoundError, NotADirectoryError):
+            return None
+        return claude_report.ROOT_LOCAL_GAPS[label]
+    except (OSError, ValueError, RuntimeError):
+        return claude_report.LOCAL_LOCATION_GAP
+
+
 def claude_project(home):
     folder = Path(".claude")
     unchecked = claude_report.PROJECT_FOLDER_GAP
@@ -192,9 +284,8 @@ def claude_project(home):
     return folder / "settings.json", has_local, None
 
 
-def claude_run(home, label, status, project, required):
+def claude_run(home, label, status, path, local_gaps, project_gap, required):
     paths, scopes, files, gaps = [], [], {}, []
-    path, has_local, project_gap = project
     if status == "directory":
         paths, scopes, files = [home / "settings.json"], ["user"], {"settings-1": f"{label}/settings.json"}
     elif required:
@@ -207,8 +298,7 @@ def claude_run(home, label, status, project, required):
         paths.append(path)
         scopes.append("project")
         files[f"settings-{len(paths)}"] = ".claude/settings.json"
-    if has_local:
-        gaps.append(claude_report.PROJECT_LOCAL_GAP)
+    gaps.extend(local_gaps)
     if project_gap:
         gaps.append(project_gap)
     return claude_report.inspect(paths, discovered=True, scopes=scopes, gaps=gaps, discovered_files=files), files
@@ -224,21 +314,25 @@ def discover_runs(args, agents):
         report = claude_report.inspect([path], discovered=True, scopes=["project"], discovered_files=files, cloud=True)
         return [*runs, (report, files)]
     home, label, status = claude_home(chosen=bool(agents))
-    project = claude_project(home if status == "directory" else None)
+    path, has_local, project_gap = claude_project(home if status == "directory" else None)
+    local_gaps = [claude_report.PROJECT_LOCAL_GAP] if has_local else []
+    root_gap = repository_local_gap()
+    if root_gap:
+        local_gaps.append(root_gap)
     configured = bool(os.environ.get("CLAUDE_CONFIG_DIR"))
     if agents:
         include_claude, include_codex = "claude" in agents, "codex" in agents
     else:
-        path, has_local, project_gap = project
-        include_claude = status != "missing" or configured or path is not None or has_local or project_gap is not None
+        found_project = path is not None or has_local or root_gap in claude_report.ROOT_LOCAL_GAPS.values()
+        include_claude = status != "missing" or configured or found_project or project_gap is not None
         include_codex = True
-        if (status == "directory" or path is not None or has_local) and not codex_home_override():
+        if (status == "directory" or found_project) and not codex_home_override():
             codex, _ = codex_home()
             include_codex = codex is not None and directory_status(codex) != "missing"
     runs = [codex_run(args)] if include_codex else []
     if include_claude:
         required = bool(agents) or configured or status != "missing"
-        runs.append(claude_run(home, label, status, project, required))
+        runs.append(claude_run(home, label, status, path, local_gaps, project_gap, required))
     return runs
 
 
@@ -330,7 +424,10 @@ def codex_run(args, repo_files=None):
             cache_gap = plugins_cache(home)
             if cache_gap:
                 gaps.append(cache_gap)
-            gaps.extend(gap for gap in (skills(home), environments_toml(home)) if gap)
+            gaps.extend(skill_gaps(home))
+            environment_gap = environments_toml(home)
+            if environment_gap:
+                gaps.append(environment_gap)
             if system_config():
                 gaps.append("System config folder: /etc/codex holds Codex configuration that was not inspected.")
     return inspect(paths, rules_path=rules, discovered=defaults, gaps=gaps, workspace=args.workspace, repo_files=repo_files), files

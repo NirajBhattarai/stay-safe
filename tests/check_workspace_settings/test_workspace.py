@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 from contextlib import chdir, redirect_stderr, redirect_stdout
+from pathlib import Path
 from unittest.mock import patch
 
 from stay_safe.cli import main
@@ -180,6 +181,69 @@ class WorkspaceSettingsTests(ConfigCase):
                 self.assertEqual(report["risks"], [])
                 if gap:
                     self.assertIn(gap, " ".join(report["inspection_gaps"]).lower())
+
+    def test_project_profile_keys_preserve_the_direct_grant_finding(self):
+        target = str(self.target)
+        project = self.target / "config.toml"
+        for selector in ("", 'profile="work"'):
+            for tables in ("", 'profiles.work={}'):
+                with self.subTest(selector=selector, tables=tables):
+                    self.settings([target], name=project, extra=selector + "\n" + tables)
+                    report = self.run_report(project)
+                    self.assertEqual([(r["rule"], r["entry"]) for r in report["risks"]],
+                                     [("writable_project_settings", "config-1:sandbox_workspace_write.writable_roots")])
+                    self.assertTrue(any("other effects of extra folders" in gap for gap in report["inspection_gaps"]))
+                    if selector:
+                        self.assertTrue(any("ignores this setting in project configuration" in gap
+                                            for gap in report["inspection_gaps"]))
+        self.settings([str(self.workspace)], name=project, extra='profile="work"')
+        self.assertEqual(self.run_report(project)["risks"], [])
+
+    def test_only_the_selected_workspace_config_ignores_its_legacy_selector(self):
+        user = self.root.resolve() / "user-home" / ".codex"
+        user.mkdir(parents=True)
+        project = self.target / "config.toml"
+        paths = [user / "config.toml", self.target / "other.toml", project]
+        with patch.dict(os.environ, {"CODEX_HOME": str(user)}):
+            self.settings([str(self.target)], name=project, extra='profile="work"')
+            for path in paths[:2]:
+                path.hardlink_to(project)
+            report = self.run_report(*paths)
+            self.assertEqual([r["entry"] for r in report["risks"]], ["config-3:sandbox_workspace_write.writable_roots"])
+            self.assertTrue(any(g.startswith("config-1:") and "rejects a top-level profile selector" in g
+                                for g in report["inspection_gaps"]))
+        with patch.dict(os.environ, {"CODEX_HOME": str(self.target)}):
+            self.assertEqual(self.run_report(project)["risks"], [])
+
+    def test_missing_project_settings_directory_preserves_the_user_selector_gaps(self):
+        user = self.root.resolve() / "user-home" / ".codex"
+        user.mkdir(parents=True)
+        selected = self.settings([str(self.target)], name=user / "config.toml", extra='profile="work"')
+        with patch.dict(os.environ, {"CODEX_HOME": str(user)}):
+            reference = self.run_report(selected)
+            self.target.rmdir()
+            report = self.run_report(selected)
+        self.assertEqual(report["risks"], [])
+        self.assertEqual(report["inspection_gaps"], reference["inspection_gaps"])
+
+    def test_unavailable_project_config_identity_names_the_unchecked_grant(self):
+        selected = self.settings([str(self.target)], name=self.target / "config.toml", extra='profile="work"')
+        original_stat = Path.stat
+
+        def stat(path, **kwargs):
+            if path == selected and kwargs.get("follow_symlinks") is False:
+                raise PermissionError("private identity error")
+            return original_stat(path, **kwargs)
+
+        with patch.object(Path, "stat", stat):
+            report = self.run_report(selected)
+            self.assertEqual(report["risks"], [])
+            self.assertTrue(any("could not tell whether the selected file is the project's settings file" in gap
+                                for gap in report["inspection_gaps"]))
+            markdown = self.run_report(selected, fmt="markdown")
+            self.assertIn("could not check the direct grant", markdown)
+            self.assertNotIn("check covers a direct grant", markdown)
+            self.assertNotIn("private identity error", markdown)
 
     def test_missing_workspace_and_unresolved_aliases_name_the_boundary(self):
         path = self.settings([str(self.target)])

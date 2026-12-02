@@ -23,7 +23,7 @@ class PluginsCacheTests(ConfigCase):
 
     def run_report(self, home, args=()):
         out, err = io.StringIO(), io.StringIO()
-        with patch.dict(os.environ, {'CODEX_HOME': str(home)}, clear=True), \
+        with patch.dict(os.environ, {'HOME': str(self.root), 'CODEX_HOME': str(home)}, clear=True), \
                 redirect_stdout(out), redirect_stderr(err):
             code = main(['--format', 'json', *args])
         self.assertEqual(err.getvalue(), INCOMPLETE if code == 2 else "")
@@ -77,7 +77,7 @@ class PluginsCacheTests(ConfigCase):
             for fmt in ('json', 'markdown'):
                 with self.subTest(level=level, format=fmt):
                     out, err = io.StringIO(), io.StringIO()
-                    with patch.dict(os.environ, {'CODEX_HOME': str(home)}, clear=True), \
+                    with patch.dict(os.environ, {'HOME': str(self.root), 'CODEX_HOME': str(home)}, clear=True), \
                             patch('os.listdir', denied), redirect_stdout(out), redirect_stderr(err):
                         code = main(['--format', fmt])
                     self.assertEqual(code, 2)

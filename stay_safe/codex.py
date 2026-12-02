@@ -11,6 +11,7 @@ import unicodedata
 
 MAX_BYTES = 1024 * 1024
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,79}\Z")
+MISSING_SANDBOX = "sandbox_mode is absent; the reader does not infer its effective value."
 APPROVALS = ("auto", "prompt", "writes", "approve")
 AUTO_REVIEW_VALUES = ("auto_review", "guardian_subagent")
 APP_TOOL_REVIEWER_GAP = ("{label} requests AI review if this tool needs approval. "
@@ -28,12 +29,17 @@ EMPTY_PROFILES = "The profiles table is empty. No profile names are defined. Sta
 INVALID_APPROVAL = "Codex cannot load this configuration file because {label} is not one of " + ", ".join(APPROVALS) + "."
 INVALID_BOOLEAN = "Codex cannot load this configuration file because {label} is not a boolean."
 INLINE_MCP_VALUES = "{label} contains inline values. Check the entries for credentials."
+MCP_LAUNCH_ENVIRONMENT = ("{label} selects a named environment to run its program. stay-safe did not check whether "
+                          "the environment exists or which machine would run the program.")
 INVALID_MCP_MAP = "Codex cannot load this configuration because {label} must be a table of strings."
 MCP_HTTP_AUTH_FIELDS = ("http_headers", "env_http_headers", "bearer_token_env_var", "oauth", "oauth_resource", "auth")
 MCP_OTHER_TRANSPORT = {
     "env": {"http_headers_helper", *MCP_HTTP_AUTH_FIELDS, "bearer_token"},
     "http_headers": {"args", "env", "env_vars", "cwd", "bearer_token"},
 }
+WEB_SEARCH_MODES = {"disabled", "cached", "indexed", "live"}
+CACHED_FULL_ACCESS_GAP = ("With cached web search and full access, the provider's external web access "
+                          "and the allowed search modes were not checked.")
 SANDBOXES = {"read-only", "workspace-write", "danger-full-access"}
 HOOKS = {"SessionStart", "SessionEnd", "PreToolUse", "PostToolUse", "UserPromptSubmit",
          "Stop", "SubagentStart", "SubagentStop", "PreCompact", "PostCompact",
@@ -45,6 +51,8 @@ ROOTS_NO_WORKSPACE = EXTRA_ROOTS + ("No --workspace was supplied to check projec
                                    "The folders' other effects were not assessed.")
 ROOTS_SCOPE = EXTRA_ROOTS + ("Only a direct grant to project .codex is checked. "
                              "Aliases and other effects of extra folders are unassessed.")
+ROOTS_CONFIG_UNKNOWN = EXTRA_ROOTS + ("Stay-safe could not tell whether the selected file is the project's settings "
+                                     "file, so the direct grant with its legacy profile setting was not checked.")
 ROOT_HOME_UNKNOWN = ("sandbox_workspace_write.writable_roots contains a home-relative path but HOME is missing "
                      "or is not absolute. The home-relative roots could not be compared with project .codex.")
 WORKSPACE_UNKNOWN = ("The project .codex comparison depends on an unresolved path, symlink or directory "
@@ -110,6 +118,20 @@ def configured_root(value):
     return Path(normpath("/" + value.lstrip("/")))
 
 
+def file_identity(info):
+    return info.st_dev, info.st_ino
+
+
+def matches_project_config(path, workspace, info):
+    project_dir = Path(workspace) / ".codex"
+    try:
+        parent_info = project_dir.stat()
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    return (file_identity(path.parent.stat()) == file_identity(parent_info)
+            and file_identity(info) == file_identity((project_dir / "config.toml").stat(follow_symlinks=False)))
+
+
 def directory_identity(path):
     if path.anchor != "/" or ".." in path.parts:
         return UNKNOWN
@@ -123,7 +145,7 @@ def directory_identity(path):
             return UNKNOWN
         if not stat.S_ISDIR(info.st_mode):
             return UNKNOWN
-        ancestor = (info.st_dev, info.st_ino)
+        ancestor = file_identity(info)
     return ancestor, ""
 
 
@@ -134,12 +156,17 @@ def unresolved_home_alias(target, home):
 
 ENV_GAP = ("stay-safe doesn't read the other fields under [shell_environment_policy], so it can't tell "
            "which variables commands receive.")
+APPS_SERVER_OFF = "disabled by mcp_servers.codex_apps.enabled = false"
+APPS_APPROVAL = "app tool approval comes from [apps]"
+APPS_LAUNCH_GAP = ("mcp_servers.codex_apps configures a program that Codex sessions ignore. "
+                   "Stay-safe did not check whether it can start outside a session.")
 
 
 class Reader:
     def __init__(self, source, workspace=None):
         self.source = source
         self.workspace = workspace
+        self.project_config = False
         self.entries = []
         self.gaps = set()
 
@@ -201,8 +228,11 @@ class Reader:
         if self.workspace is None:
             self.gap(ROOTS_NO_WORKSPACE)
             return
+        if selected_profile and self.project_config is UNKNOWN:
+            self.gap(ROOTS_CONFIG_UNKNOWN)
+            return
         self.gap(ROOTS_SCOPE)
-        if selected_profile:
+        if selected_profile and not self.project_config:
             return
         normalized = {configured_root(root) for root in roots}
         if UNKNOWN in normalized:
@@ -240,7 +270,7 @@ class Reader:
         elif "sandbox_mode" in data:
             self.gap("sandbox_mode is unsupported or invalid; its value was withheld.")
         elif not profile:
-            self.gap("sandbox_mode is absent; the reader does not infer its effective value.")
+            self.gap(MISSING_SANDBOX)
         if profile and "sandbox_mode" in data:
             self.gap("default_permissions and sandbox_mode conflict; effective sandbox selection is unknown.")
         if "sandbox_workspace_write" in data:
@@ -308,6 +338,7 @@ class Reader:
         return mode_valid
 
     def mcp_tools(self, server, parts, enabled):
+        reserved = parts == ["mcp_servers", "codex_apps"]
         valid = True
         for key in ("enabled_tools", "disabled_tools"):
             values = server.get(key, [])
@@ -319,6 +350,8 @@ class Reader:
                 if len(names) != len(values):
                     obs.append("some names withheld")
                     self.gap("A tool allow/deny list contains a name that cannot be included in a shareable report.")
+                if reserved:
+                    obs.append("Codex sessions ignore this server table's tool filter")
                 self.add(parts + [key], "tool filter", obs)
         if not valid:
             self.gap("A tool allow/deny list is invalid; tool availability is unknown.")
@@ -333,11 +366,18 @@ class Reader:
             policy_valid = policy_valid and isinstance(server["tools"], dict) and len(configs) == len(server["tools"])
             for name, config in self.named(self.table(server["tools"], "tools"), "tools"):
                 self.unknown(config, {"approval_mode", "output_token_limit"}, "tools")
-                override_valid = self.tool(parts, name, config.get("approval_mode"), mode, enabled is True and permitted(name), False)
+                if reserved:
+                    _, _, override_valid = self.tool_approval(config.get("approval_mode"), False, "per-tool")
+                    self.add(parts + ["tools", name], "tool policy", [APPS_APPROVAL])
+                else:
+                    override_valid = self.tool(parts, name, config.get("approval_mode"), mode, enabled is True and permitted(name), False)
                 policy_valid = policy_valid and override_valid
+        if reserved:
+            return [APPS_APPROVAL], {}, policy_valid
         return observations, facts, policy_valid
 
     def mcp(self, data):
+        apps_server_off = False
         servers = self.table(data.get("mcp_servers", {}), "mcp_servers")
         known = {"command", "args", "env", "env_vars", "cwd", "url", "bearer_token", *MCP_HTTP_AUTH_FIELDS,
                  "scopes", "name", "enabled",
@@ -345,6 +385,7 @@ class Reader:
                  "required", "startup_readiness", "default_tools_approval_mode", "tools", "http_headers_helper",
                  "environment_id", "supports_parallel_tool_calls", "tool_input_schema_max_bytes", "omit_tools_from"}
         for name, server in self.named(servers, "mcp_servers"):
+            reserved = name == "codex_apps"
             parts = ["mcp_servers", name]
             self.unknown(server, known, "mcp_servers")
             enabled = self.boolean(server, "enabled", True, "mcp_servers")
@@ -370,7 +411,13 @@ class Reader:
                 obs.append("Codex rejects this configuration")
                 self.gap(INVALID_MCP_MAP.format(label=config_name(parts + [field])))
             elif valid:
-                obs.append("stdio; command withheld" if stdio else "HTTP; endpoint withheld")
+                if reserved:
+                    obs.extend(["configured stdio command withheld" if stdio else "configured HTTP address withheld",
+                                "Codex reserves this name for ChatGPT Apps and ignores this transport in sessions"])
+                    if http and valid_helper:
+                        obs.append("configured HTTP header helper withheld")
+                else:
+                    obs.append("stdio; command withheld" if stdio else "HTTP; endpoint withheld")
             else:
                 obs.append("transport unknown")
                 self.gap("An MCP transport is missing, conflicting or invalid.")
@@ -380,8 +427,17 @@ class Reader:
                 self.gap(INLINE_MCP_VALUES.format(label=config_name(parts + [field])))
             if helper is not None and not stdio and not valid_helper:
                 self.gap("An MCP header-helper command is invalid; its value was withheld.")
-            facts["configured_program"] = enabled is True and valid and (stdio or valid_helper)
+            program = enabled is True and valid and (stdio or valid_helper)
+            if reserved:
+                apps_server_off = enabled is False and valid and policy_valid
+                if program:
+                    self.gap(APPS_LAUNCH_GAP)
+            facts["configured_program"] = program and not reserved
+            environment = server.get("environment_id", "local")
+            if stdio and facts["configured_program"] and isinstance(environment, str) and environment != "local":
+                self.gap(MCP_LAUNCH_ENVIRONMENT.format(label=config_name(parts)))
             self.add(parts, "MCP server", obs + policy, facts)
+        return apps_server_off
 
     def app_tool_settings(self, app, path, tools_enabled, errors):
         for tool, config in self.named(self.table(app.get("tools", {}), "tools"), "tools", include_withheld=True):
@@ -413,12 +469,14 @@ class Reader:
             before = set(self.gaps)
             settings = {**{k: v for k, v in default.items() if k != "enabled"}, **app}
             template = name == "_default"
-            off_reason = "disabled by features.apps = false" if apps_off and not template else None
+            off_reason = apps_off if not template or apps_off == APPS_SERVER_OFF else None
             allowed = {"enabled", "destructive_enabled", "open_world_enabled", "default_tools_approval_mode", "approvals_reviewer"}
             if not template:
                 allowed |= {"default_tools_enabled", "tools", "links", "omit_tools_from"}
             self.unknown(app, allowed, "apps._default" if template else "apps")
-            enabled = False if off_reason else self.boolean(settings, "enabled", True, "apps")
+            enabled = self.boolean(settings, "enabled", True, "apps")
+            if off_reason:
+                enabled = False
             path = config_name(["apps", name])
             load_errors = list(default_errors) if template else []
             for field in ("open_world_enabled", "destructive_enabled"):
@@ -529,7 +587,7 @@ class Reader:
         approval = next((e for e in self.entries if e["name"] == "approval_policy"), None)
         full = (data.get("sandbox_mode") == "danger-full-access" and "default_permissions" not in data)
         self.shell_environment(data)
-        self.mcp(data)
+        apps_server_off = self.mcp(data)
         if "model_providers" in data:
             for name, provider in self.named(self.table(data["model_providers"], "model_providers"), "model_providers"):
                 self.add(["model_providers", name], "model provider", ["configured; endpoint and credentials withheld"])
@@ -574,14 +632,24 @@ class Reader:
         features = self.table(data.get("features", {}), "features")
         self.unknown(features, {"apps"}, "features")
         apps_enabled = self.boolean(features, "apps", True, "features.apps")
-        if apps_enabled:
+        apps_off = None
+        if apps_server_off:
+            apps_off = APPS_SERVER_OFF
+            self.add(["features", "apps"], "MCP server", ["ChatGPT Apps", apps_off])
+        elif apps_enabled:
             self.add(["features", "apps"], "MCP server", ["ChatGPT Apps", "exists only if Codex is signed in with ChatGPT, "
                      "which is not checked", "features.apps = false turns it off", self.unnamed_apps(data)])
-        self.apps(data, apps_enabled is False and features.get("connectors", False) is False)
+        elif apps_enabled is False and features.get("connectors", False) is False:
+            apps_off = "disabled by features.apps = false"
+        self.apps(data, apps_off)
         if "web_search" in data:
             value = data["web_search"]
-            if isinstance(value, str) and value in {"disabled", "cached", "indexed", "live"}:
-                self.add(["web_search"], "connection policy", [value])
+            if isinstance(value, str) and value in WEB_SEARCH_MODES:
+                observations = [value]
+                if value == "cached" and full:
+                    observations.append("Codex can switch this preference to live search with full access")
+                    self.gap(CACHED_FULL_ACCESS_GAP)
+                self.add(["web_search"], "connection policy", observations)
             else:
                 self.gap("web_search is unsupported or invalid; its value was withheld.")
         known = PREFERENCES | unchecked | {"projects", "approval_policy", "sandbox_mode", "sandbox_workspace_write", "mcp_servers", "apps",
@@ -589,18 +657,18 @@ class Reader:
                                "shell_environment_policy", "profile", "profiles", "features"}
         self.unknown(data, known, "Configuration")
         if approval and full:
-            self.full_access(approval)
+            self.full_access(approval, apps_enabled is True and not apps_server_off)
         self.entries.sort(key=lambda e: e["name"])
         return self.entries, sorted(self.gaps)
 
-    def full_access(self, approval):
+    def full_access(self, approval, apps_connection):
         if approval["observations"] == ["on-request"]:
             approval["observations"].append("with danger-full-access, ordinary commands can run without asking")
             approval["facts"]["commands_without_prompts"] = True
         elif approval["observations"] == ["never"]:
-            reachable = any(e["kind"] == "MCP server" and (e["name"] == "features.apps" or "configured enabled" in e["observations"])
-                            or e["kind"] == "app policy" and e["name"] != "apps._default" and "configured enabled" in e["observations"]
-                            for e in self.entries)
+            reachable = apps_connection or any(e["kind"] in {"MCP server", "app policy"}
+                                               and e["name"] not in {"mcp_servers.codex_apps", "apps._default"}
+                                               and "configured enabled" in e["observations"] for e in self.entries)
             if reachable:
                 approval["observations"].append("with danger-full-access, MCP and app tool calls can run without asking")
                 approval["facts"]["automatic_tools"] = True
@@ -623,6 +691,7 @@ def open_input(path, *, dir_fd=None):
 
 @exclude_account_files
 def read_file(path: Path, source: str, *, discovered=False, workspace=None, location=None):
+    path = Path(path)
     reader = Reader(source, workspace)
     try:
         try:
@@ -658,6 +727,11 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, loca
         else:
             reader.gap("Input is missing, unreadable, a symlink, or invalid UTF-8 TOML; raw errors were withheld.")
         return [], sorted(reader.gaps)
+    if not discovered and workspace is not None and "profile" in data and path.name.casefold() == "config.toml":
+        try:
+            reader.project_config = matches_project_config(path, workspace, info)
+        except (OSError, ValueError):
+            reader.project_config = UNKNOWN
     if location:
         location.capture(info, content, "Codex")
     return reader.read(data)

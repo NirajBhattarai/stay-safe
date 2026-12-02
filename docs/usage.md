@@ -10,7 +10,7 @@ Append `--agent codex` or `--agent claude` to choose one agent. Append `--agent 
 
 To scan a particular Claude file, append `--agent claude --config /path/to/settings.json`. Bare `--config` selects Codex. Each selected file is an independent snapshot. Only Codex accepts `--rules`. Both file options skip `.claude.json` and `.credentials.json` and report a gap.
 
-Claude Code command hooks appear as programs and HTTP hooks as network access. Commands and addresses are withheld. Account data, managed settings and plugin contents are outside discovery. The 0.3.1 release skips `.claude/settings.local.json`. Starting with the [project-local discovery change](https://github.com/chalkbadger/stay-safe/commit/a807b2b60223c22d1aae6852f32663b1d0c830bb), a project containing that file gets a Claude Code report naming it as unchecked and exit status 2. See the [Claude Code meanings table](../harnesses/claude-code.md) for supported settings and sources.
+Claude Code command hooks appear as programs and HTTP hooks as network access. Commands and addresses are withheld. Account data, managed settings and plugin contents are outside discovery. The 0.3.1 release skips `.claude/settings.local.json`. Starting with the [project-local discovery change](https://github.com/chalkbadger/stay-safe/commit/a807b2b60223c22d1aae6852f32663b1d0c830bb), a project containing that file gets a Claude Code report naming it as unchecked and exit status 2. Local discovery on macOS and Linux also checks for an unread local file at the repository root, or at the main checkout for a linked worktree. An older copy can still exist in the starting folder. [Claude Code’s local settings locations](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L83-L95). See the [Claude Code meanings table](../harnesses/claude-code.md) for supported settings and sources.
 
 With `--format json`, a single report is an object with a `harness` field. For two agents the outer object contains a `reports` array, with Codex first and Claude Code second.
 
@@ -126,10 +126,10 @@ under `$CODEX_HOME`. If the variable is unset or empty, the reader falls back to
 It uses the same fallback for invalid UTF-8 on Unix or an unpaired UTF-16 surrogate on Windows, as
 Codex does. Other `.rules` files in that `rules/` directory are not read; their
 presence, or a `rules/` directory that cannot be listed, is an [inspection gap](../contracts/claims.md#see_every_connection_and_setting-i-see-supported-settings-and-saved-approvals-from-my-files-with-defaults-identified).
-So are a `hooks.json` file, plugins in `plugins/cache`, skills in `skills` and an
+So are a `hooks.json` file, plugins in `plugins/cache`, user skills and an
 `environments.toml` file, which are not read, an `environments.toml` that is not a
 file, and a failure to check the last three. The default scan looks for visible user
-skills under the Codex skills folder. It skips hidden folders, including the bundled
+skills under `$CODEX_HOME/skills` and `~/.agents/skills`. It skips hidden folders, including the bundled
 `.system` folder. A
 `CODEX_HOME` that is missing or not a directory, or a home directory that cannot
 be determined, is an inspection gap and no defaults are assessed.

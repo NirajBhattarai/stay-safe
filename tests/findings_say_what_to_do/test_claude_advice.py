@@ -398,7 +398,7 @@ class ClaudeAdviceTests(ConfigCase):
         project = self.root / "repo"
         (project / ".claude").mkdir(parents=True)
         (project / ".claude" / "settings.json").write_text(
-            '{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "seed-hook"}]}]}}')
+            '{"hooks": {"SessionEnd": [{"hooks": [{"type": "command", "command": "seed-hook"}]}]}}')
         run = run_home(home, "--agent", "claude", cwd=project)
         self.assertEqual(run.returncode, 0, run.stderr)
         found = items(section(run.stdout, "Claude Code findings").split("\n\n", 1)[1])
@@ -409,7 +409,7 @@ class ClaudeAdviceTests(ConfigCase):
         script = ("If it runs a script file, check that file too: changes to the script don't show in {}. Find out who "
                   "wrote them before you trust them.")
         user = "hook 1 of matcher group 1 under `hooks.PostToolUse`"
-        project = "hook 1 of matcher group 1 under `hooks.Stop`"
+        project = "hook 1 of matcher group 1 under `hooks.SessionEnd`"
         self.assertEqual(steps, [
             [keep,
              f"*Change it:* in `~/.claude/settings.json`, remove {user} using a text editor.",

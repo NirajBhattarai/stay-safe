@@ -51,11 +51,33 @@ This comparison covers the Claude Code docs update from `161fdcb` to `cd01e4e`.
 
 ### Other changes affecting the interpretation of a report
 
-- **Optional hook fields.** The new event uses the existing hook fields. On a `PreToolUse` command hook with `"async": "true"`, the reader reports a gap that names `async` and the hook position, keeps the program finding, and doesn't say the hook can approve tool calls. It reports the same kind of gap for a wrong-typed `matcher`, `timeout`, `asyncRewake` or `onFailure`. [Command hook fields] · [Matcher by event] · [Reader fix #263](https://github.com/chalkbadger/stay-safe/issues/263)
+- **Optional hook fields.** The new event uses the existing hook fields. The reader reports a gap for a wrong-typed `matcher`, `timeout`, `async`, `asyncRewake` or `onFailure`, and for a `timeout` of 0 or less, naming the field and each hook position. The finding keeps the program or network risk, lists each hook in its own entry with a **Where to edit** line, and doesn't say a hook with an invalid field can approve tool calls. The pinned reference gives no range for `timeout` and doesn't say what Claude Code does with these values; the [settings guide](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L199) says Claude Code skips individual entries that fail and keeps the rest of the file. The gap's statement about Claude Code rests on [the 2.1.333 run below](#malformed-hook-fields-in-claude-code-21333), which covered command and HTTP hooks only; for MCP tool, prompt and agent hooks the reader says it can't tell whether Claude Code runs them. [Command hook fields] · [Matcher by event] · [Reader fix #263](https://github.com/chalkbadger/stay-safe/issues/263)
 - **Permission hooks.** In a `-p` run outside `dontAsk` with no permission-prompt tool or SDK callback, Claude Code denies a call that would prompt unless something approves it. The report already describes how a `PermissionRequest` hook can approve that call. [Headless permission requests] · [PermissionRequest decisions]
 - **Permission rules and modes.** Claude Code combines rules across files and the command line. The report identifies competing rules in the files it reads and leaves matching unchecked. The new file-tool wildcard guidance applies to tools outside its Bash and WebFetch allow-rule checks. In an interactive terminal with bypass permissions available, Claude Code can edit a file or run a shell command during planning without prompting. It still prompts when an explicit ask rule matches or when it recognizes an `rm` or `rmdir` command as a critical-path removal. The report identifies the configured mode and leaves the session mode open. [Combined permission rules] · [File-tool allow rules] · [Planning with bypass available]
 - **Desktop SSH.** Desktop can check host allowlists from both server and local managed policy. The finding describes the configured launcher and leaves the host policy unchecked. [Desktop SSH limits] · [Desktop host allowlists]
 - **MCP skills.** The new `disableDirectMcpSkills` setting controls skills supplied by MCP servers. It falls under the existing inspection gap for fields outside reader coverage. [MCP skills setting]
+
+### Malformed hook fields in Claude Code 2.1.333
+
+Run on macOS with `claude -p "hi" --max-turns 1`, a temporary `CLAUDE_CONFIG_DIR`, no login, and the hook in the project's `.claude/settings.json`. A command hook on `SessionStart` touched a marker file; an HTTP hook on `UserPromptSubmit` posted to a local server. Both events fire before the login check.
+
+| Hook and value | Claude Code 2.1.333 |
+| --- | --- |
+| command, `"timeout": -1` | Skipped: `Invalid command hook (timeout: Too small: expected number to be >0); entry ignored.` |
+| command, `"timeout": 0` | Skipped |
+| command, `"timeout": "abc"` | Skipped |
+| command, `"timeout": true` | Skipped: `Invalid command hook (timeout: Invalid input: expected number, received boolean); entry ignored.` |
+| command, `"async": "true"` | Skipped |
+| command, `"asyncRewake": "yes"` | Skipped |
+| command, `"onFailure": "stop"` | Skipped |
+| HTTP, `"timeout": "abc"` | No request: `Invalid http hook (timeout: Invalid input: expected number, received string); entry ignored.` |
+| HTTP, `"timeout": -1` | No request: `Invalid http hook (timeout: Too small: expected number to be >0); entry ignored.` |
+| HTTP, `"onFailure": "stop"` | No request: `Invalid http hook (onFailure: Invalid option: expected one of "continue"\|"block"); entry ignored.` |
+| command group, `"matcher": 5` beside a group without a matcher | Only the second group's hook ran: `Invalid hook matcher (matcher: Invalid input: expected string, received number); matcher ignored.` |
+| command group, `"matcher": ["startup"]` | Skipped: `Invalid hook matcher (matcher: Invalid input: expected string, received array); matcher ignored.` |
+| Controls: command `"async": true`, `"timeout": 5`, `"matcher": "startup"`; HTTP `"timeout": 5` | Ran, and the HTTP hook sent its request |
+
+MCP tool, prompt and agent hooks, `PreToolUse` hooks and versions other than 2.1.333 were not run.
 
 [Settings locations]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L21-L65
 [account and credential files]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/sandboxing.md#L556

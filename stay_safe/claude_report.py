@@ -1,7 +1,7 @@
 import re
 
 from .claude import (RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
-                     CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, effect, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, matcher_step, read_file,
+                     CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, TESTED_KINDS, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, matcher_step, read_file,
                      MISSING_FILE_MODE, MISSING_MODE, WORKSPACE_COMMANDS, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link
 from .rules import evaluate
@@ -9,6 +9,11 @@ from .rules import evaluate
 HARNESS = "Claude Code"
 PROJECT_LOCAL_GAP = (".claude/settings.local.json is present and was not inspected. "
                      "It can override settings in the user and shared project files.")
+ROOT_LOCAL_GAPS = {place: f".claude/settings.local.json at the {place} was not inspected. "
+                          "It can override settings in the user and shared project files."
+                   for place in ("repository root", "main checkout")}
+LOCAL_LOCATION_GAP = ("The location of .claude/settings.local.json could not be checked. "
+                      "Repository metadata or the settings folder was inaccessible or invalid.")
 SCOPE = [
     "Discovery reads the user settings file and `.claude/settings.json` in the current folder. It does not read "
     "`.claude/settings.local.json`, account files, `.mcp.json`, managed settings, extension folders or "
@@ -100,6 +105,14 @@ GAPS = {
         "**Not checked: `.claude/settings.local.json`.** This project-local file can override the user and "
         "shared project settings.",
         "Check the project-local file before relying on the settings listed here."),
+    **{message: (f"**Not checked: `.claude/settings.local.json` at the {place}.** This local file can override "
+                 "the user and shared project settings.",
+                 f"Check the local file at the {place} before relying on the settings listed here.")
+       for place, message in ROOT_LOCAL_GAPS.items()},
+    LOCAL_LOCATION_GAP: (
+        "**Not checked: the location of `.claude/settings.local.json`.** The repository metadata or settings "
+        "folder could not be checked.",
+        "Check the local settings at the repository root or, for a linked worktree, in the main checkout."),
     AUTO_MODE_GAP: (
         "**Not checked: auto mode.** Claude Code accepts `auto` in user settings (usually `~/.claude/settings.json`) "
         "and ignores `auto` in project and project-local settings. When this mode applies, a classifier decides "
@@ -195,7 +208,7 @@ GAPS = {
         "may not have been inspected.",
         "Check that `.claude/settings.json` is readable, or pass it with `--config`."),
 }
-FIELD_STEPS = {"timeout": "Set `timeout` to a number of seconds, or remove it.",
+FIELD_STEPS = {"timeout": "Set `timeout` to a number of seconds above 0, or remove it.",
                "async": "Set `async` to `true` or `false`, or remove it.",
                "asyncRewake": "Set `asyncRewake` to `true` or `false`, or remove it.",
                "onFailure": 'Set `onFailure` to `"continue"` or `"block"`, or remove it.'}
@@ -310,6 +323,107 @@ def where(record):
     return f"hook {record['position']} of matcher group {record['group']} under `hooks.{record['event']}`"
 
 
+def skip_clause(record):
+    if record["kind"] in TESTED_KINDS:
+        return ", and Claude Code skipped such a hook in our test"
+    return "; stay-safe can't tell whether Claude Code runs it"
+
+
+FIXES = {"timeout": "set `timeout` to a number of seconds above 0 or delete the `timeout` field",
+         "async": "set `async` to `true` or `false` or delete the `async` field",
+         "asyncRewake": "set `asyncRewake` to `true` or `false` or delete the `asyncRewake` field",
+         "onFailure": 'set `onFailure` to `"continue"` or `"block"` or delete the `onFailure` field'}
+TESTED_NAMES = {"command": "command hook", "http": "HTTP hook"}
+CAN_DO = {"PreToolUse": ("can run before Claude uses a tool",
+                         "A command in this position can approve the tool call without asking you and change what "
+                         "it does."),
+          "PermissionRequest": ("can run when Claude Code asks for your permission",
+                                "A hook in this position can grant the permission without asking you and change the "
+                                "call.")}
+
+
+EFFECT_ENTRIES = {"Stop": ("can keep Claude working when it would otherwise stop", "sending Claude back to work"),
+                  "SubagentStop": ("can keep a subagent working when it would otherwise stop",
+                                   "sending the subagent back to work"),
+                  "TeammateIdle": ("can tell a teammate to keep working when it would otherwise go idle",
+                                   "sending the teammate back to work"),
+                  "TaskCompleted": ("can keep a task open when it would otherwise be marked complete",
+                                    "keeping tasks open"),
+                  "TaskCreated": ("can cancel a task when it is created", "cancelling tasks")}
+
+
+def effect_text(record, label, short):
+    lead, undo = EFFECT_ENTRIES[record["event"]]
+    return f"**{label} {lead}.** If you want to stop this check from {undo}, delete {short}."
+
+
+def where_to_edit(record, path):
+    return (f"**Where to edit:** {path}, under `hooks.{record['event']}`, matcher group {record['group']}, "
+            f"hook {record['position']}.")
+
+
+def effect_entries(entry, hooks, files):
+    details = hooks.get(entry["id"])
+    if details is None or entry["name"] not in ("hooks.prompt", "hooks.agent"):
+        return []
+    disabled = any(note.startswith("turned off by disableAllHooks") for note in entry["observations"])
+    path = f"`{files[entry['source']]}`" if entry["source"] in files else f"`{entry['source']}`"
+    lines = []
+    for record in details["handlers"]:
+        if effect(record, disabled):
+            label = f"The `{record['event']}` hook at matcher group {record['group']}, hook {record['position']}"
+            lines += [f"  - {effect_text(record, label, 'that hook')}", "", f"    {where_to_edit(record, path)}"]
+    return lines
+
+
+def field_fix(field, event):
+    if field != "matcher":
+        return FIXES[field]
+    step = matcher_step(event)
+    return step[0].lower() + step[1:].removesuffix(".")
+
+
+def hook_entry(record, label, short, path):
+    event, kind = record["event"], record["kind"]
+    on = "" if f"`{event}`" in label else f" on `{event}`"
+    if record["invalid"]:
+        if kind in TESTED_KINDS:
+            outcome = f"In our test, Claude Code skipped a {TESTED_NAMES[kind]} with such a value."
+        else:
+            outcome = "stay-safe can't tell whether Claude Code runs it."
+        fixes = " and ".join(field_fix(field, event) for field in record["invalid"])
+        text = (f"**{label} has an invalid {field_names(record['invalid'])}.** {outcome} If you want this hook to run, "
+                f"{fixes}. If you want the hook gone, delete {short}.")
+    elif decides(record):
+        lead, detail = CAN_DO[event]
+        text = f"**{label} {lead}.** {detail} To stop this hook from running, delete {short}."
+    elif effect(record, False):
+        text = effect_text(record, label, short)
+    elif record["background"]:
+        text = (f"**{label} runs in the background{on}.** It can't block, approve or rewrite the call. "
+                f"To stop it, delete {short}.")
+    elif record["if_state"] == "filters":
+        text = (f"**{label} runs{on} only for tool calls that match its `if` rule.** To stop it, delete {short}.")
+    elif kind == "http":
+        text = f"**{label} sends event data to a web address{on}.** To stop it, delete {short}."
+    else:
+        text = f"**{label} runs a command{on}.** To stop it, delete {short}."
+    return f"{text}\n\n{where_to_edit(record, path)}"
+
+
+def hook_entries(running, path):
+    single = len({(record["event"], record["group"]) for record in running}) == 1
+    entries = []
+    for record in running:
+        if single:
+            label, short = f"Hook {record['position']}", f"hook {record['position']}"
+        else:
+            label = f"The `{record['event']}` hook at matcher group {record['group']}, hook {record['position']}"
+            short = "that hook"
+        entries.append(hook_entry(record, label, short, path))
+    return "*Change it, one hook at a time, using a text editor:*\n\n" + "\n\n".join(entries)
+
+
 def series(items, last):
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + last + items[-1]
 
@@ -335,10 +449,8 @@ def hook_headline(rule, facts, cloud):
             lead += f" {subject(record)} {effect(record, False)}."
         if record["event"] == "PreSkillShellCommand" and runs(record):
             lead += f" {subject(record)} needs Claude Code v2.1.332 or later."
-        if record["wait_unknown"]:
-            lead += f" {subject(record)} configures a command, and stay-safe can't determine whether Claude Code waits for it."
-        if record["match_unknown"]:
-            lead += f" {subject(record)} has a match unknown: its matcher group's `matcher` is not text."
+        if record["invalid"]:
+            lead += f" {subject(record)} has an invalid {field_names(record['invalid'])}{skip_clause(record)}."
         if record["background"]:
             lead += f" {subject(record)} runs in the background, so it can't block, approve or rewrite the call."
         if record["if_state"] == "filters":
@@ -445,7 +557,9 @@ def sandbox_mode_change(source, entries, gaps, discovered_files, project_unread)
 def hook_advice(rule, details, path):
     running = [record for record in details["handlers"] if runs(record)]
     places = [where(record) for record in running]
-    if len(places) == 1:
+    if len(running) > 1 or any(record["invalid"] or decides(record) or effect(record, False) for record in running):
+        change = hook_entries(running, path)
+    elif len(places) == 1:
         change = f"*Change it:* in {path}, remove {places[0]} using a text editor."
     else:
         change = f"*Change it:* in {path}, remove only the hook you don't want: {series(places, ', or ')}. Use a text editor."
@@ -532,7 +646,8 @@ def gap(text, files, entries, gaps):
         diagnosis = re.sub(r"\b(sshHostCommands|sshConfigs|id|name|command)\b", r"`\1`", diagnosis)
         lead_step = (f"**{diagnosis}.**", repair)
     elif message in (MISSING_MODE, MISSING_FILE_MODE) and files and (
-            PROJECT_LOCAL_GAP in gaps or any(entry["name"] == "permissions.defaultMode" for entry in entries.values())):
+            any(gap in gaps for gap in (PROJECT_LOCAL_GAP, LOCAL_LOCATION_GAP, *ROOT_LOCAL_GAPS.values()))
+            or any(entry["name"] == "permissions.defaultMode" for entry in entries.values())):
         lead_step = (GAPS[message][0], CHECK_MODE)
     if lead_step is None and message.startswith("Settings outside reader coverage were not evaluated: "):
         names = message.removeprefix("Settings outside reader coverage were not evaluated: ").removesuffix(".")
@@ -669,6 +784,7 @@ def markdown(report, files=None):
     groups = {}
     for entry in report["catalog"]:
         groups.setdefault(entry["source"], []).append(setup_line(entry, files, cloud))
+        groups[entry["source"]] += effect_entries(entry, report.get("_hooks", {}), files)
     for source, entries in groups.items():
         where = f"`{files[source]}` (`{source}`)" if source in files else f"`{source}`, the file you passed with `--config`"
         lines += [f"**Settings file {where}**", *entries, ""]
