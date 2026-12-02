@@ -110,6 +110,10 @@ def configured_root(value):
     return Path(normpath("/" + value.lstrip("/")))
 
 
+def file_identity(info):
+    return info.st_dev, info.st_ino
+
+
 def directory_identity(path):
     if path.anchor != "/" or ".." in path.parts:
         return UNKNOWN
@@ -123,7 +127,7 @@ def directory_identity(path):
             return UNKNOWN
         if not stat.S_ISDIR(info.st_mode):
             return UNKNOWN
-        ancestor = (info.st_dev, info.st_ino)
+        ancestor = file_identity(info)
     return ancestor, ""
 
 
@@ -663,8 +667,9 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, loca
     if not discovered and workspace is not None and "profile" in data and path.name.casefold() == "config.toml":
         project_dir = Path(workspace) / ".codex"
         try:
-            reader.project_config = (path.parent.samefile(project_dir)
-                                     and os.path.samestat(info, (project_dir / "config.toml").lstat()))
+            if file_identity(path.parent.stat()) == file_identity(project_dir.stat()):
+                project_info = (project_dir / "config.toml").stat(follow_symlinks=False)
+                reader.project_config = file_identity(info) == file_identity(project_info)
         except (OSError, ValueError):
             pass
     if location:
