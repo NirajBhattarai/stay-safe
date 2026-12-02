@@ -186,6 +186,10 @@ class OverviewTests(ConfigCase):
                           (GROUP_1, 2, f"[{MOST_COMMANDS}](#finding-2)")])
 
     def test_command_overview_explains_what_each_configured_sandbox_allows(self):
+        def summary(markdown):
+            paragraphs = overview(markdown)
+            return " ".join(paragraphs[:paragraphs.index(LEAD_IN)])
+
         sample = (ROOT / "tests/runs_without_a_coding_agent/sample.toml").read_text()
         full = sample.replace('"read-only"', '"danger-full-access"')
         read_only_summary = ("Permitted commands can run without asking. "
@@ -195,18 +199,26 @@ class OverviewTests(ConfigCase):
         for config, expected, other in ((sample, read_only_summary, full_summary), (full, full_summary, read_only_summary)):
             with self.subTest(config=config):
                 report = render(self.report(config), "markdown")
-                summary = " ".join(overview(report)).split(LEAD_IN)[0]
-                self.assertIn(expected, summary)
-                self.assertNotIn(other, summary)
-                self.assertNotIn("whole computer unchecked", summary)
-                self.assertEqual(listed(report)[0][0], "**Command approvals and file access**")
+                opening = summary(report)
+                self.assertIn(expected, opening)
+                self.assertNotIn(other, opening)
+                self.assertNotIn("whole computer unchecked", opening)
+                self.assertEqual(listed(report)[0][0], GROUP_1)
 
-        mixed = " ".join(overview(render(self.report(full, sample), "markdown"))).split(LEAD_IN)[0]
+        mixed = summary(render(self.report(full, sample), "markdown"))
         self.assertIn(f"`config-1`: {full_summary}", mixed)
         self.assertIn(f"`config-2`: {read_only_summary}", mixed)
-        conflict = sample + 'default_permissions = "custom"\n'
-        summary = " ".join(overview(render(self.report(conflict), "markdown"))).split(LEAD_IN)[0]
-        self.assertNotIn(read_only_summary, summary)
+        workspace = sample.replace("read-only", "workspace-write")
+        opening = summary(render(self.report(workspace), "markdown"))
+        self.assertIn("Permitted commands can run without asking. Commands in the sandbox can change files "
+                      "in your workspace and other writable folders.", opening)
+        for config in (sample, full):
+            with self.subTest(conflict=config):
+                conflict = config + 'default_permissions = "custom"\n'
+                opening = summary(render(self.report(conflict), "markdown"))
+                self.assertIn("Permitted commands can run without asking.", opening)
+                self.assertNotIn("read-only sandbox", opening)
+                self.assertNotIn("turn off the filesystem sandbox", opening)
 
     def test_network_credentials_and_tools_group_uses_topic_and_count(self):
         network = QUIET.replace("read-only", "workspace-write") + "[sandbox_workspace_write]\nnetwork_access = true\n"
