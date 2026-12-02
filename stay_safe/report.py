@@ -1123,8 +1123,8 @@ def made_by(provenance):
 
 
 GROUPS = (
-    ("Nothing stands between a mistaken or injected instruction and your computer",
-     ("lets commands reach your whole computer unchecked", "let commands reach your whole computer unchecked"),
+    ("Command approvals and file access",
+     ("is about command approvals or file access", "are about command approvals or file access"),
      ("unrestricted_filesystem", "commands_without_prompts", "saved_approval")),
     ("Network access, credentials, and connected tools",
      ("is about network access, credentials, or connected tools",
@@ -1169,6 +1169,25 @@ def files_read(report, files):
                    if source.startswith("rules-") or source in listed), key=source_order)
 
 
+def command_summaries(report, labelled):
+    modes = {entry["source"]: entry["observations"][0] for entry in report["catalog"]
+             if entry["name"] == "sandbox_mode" and len(entry["observations"]) == 1}
+    for risk in report["risks"]:
+        if risk["rule"] != "commands_without_prompts":
+            continue
+        source = risk["entry"].partition(":")[0]
+        mode = modes.get(source)
+        summary = "Permitted commands can run without asking."
+        if mode == "read-only":
+            summary += " Commands in the read-only sandbox can't change files."
+        elif mode == "workspace-write":
+            summary += " Commands in the sandbox can change files in your workspace and other writable folders."
+        elif mode == "danger-full-access":
+            summary = ("These settings turn off the filesystem sandbox. "
+                       "Ordinary commands can run without asking and can change files your account can write.")
+        yield f"`{source}`: {summary}" if labelled else summary
+
+
 def introduction(report, files, read):
     risks, gaps = report["risks"], report["inspection_gaps"]
     paragraphs = []
@@ -1197,6 +1216,7 @@ def introduction(report, files, read):
             if number:
                 sentences.append(f"{number} {one if number == 1 else several}.")
         paragraphs.append(" ".join(sentences))
+        paragraphs.extend(command_summaries(report, len(read) > 1))
     if gaps:
         one, those = len(gaps) == 1, "that file" if len(read) == 1 else "those files"
         reason = (f" because {'it is' if one else 'they are'} missing from {those} or outside what stay-safe covers"
