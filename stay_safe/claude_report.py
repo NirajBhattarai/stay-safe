@@ -137,6 +137,7 @@ NOTE = ("*Before you change anything:* Claude Code combines settings from severa
 NOT_CHECKED = ("stay-safe reads only Claude Code settings whose meaning it has checked against Claude Code's docs, and "
                "it skips anything it can't read or check rather than guess. Each item says what to do.")
 CHECK_MODE = "Check your other settings files and any permission mode selected at startup."
+FLAG_GAP = "disableAllHooks has an invalid boolean; its behavior is unknown."
 GAPS = {
     SELECTED_MISSING: (f"**{SELECTED_MISSING}**", "Check the path after `--config` and run again."),
     SELECTED_LIST: (f"**{SELECTED_LIST}**", "Check that you selected the settings file you meant to inspect."),
@@ -226,7 +227,7 @@ GAPS = {
     "allowedHttpHookUrls is not a list of URL patterns; it was not evaluated.": (
         "**Not checked: `allowedHttpHookUrls`.** It isn't a list of URL patterns.",
         "Review `allowedHttpHookUrls` yourself."),
-    "disableAllHooks has an invalid boolean; its behavior is unknown.": (
+    FLAG_GAP: (
         "**Not checked: `disableAllHooks`.** It isn't `true` or `false`, so stay-safe treats your hooks as on.",
         "Set it to `true` or `false`."),
     "hooks is not an object of hook events; its hooks were not evaluated.": (
@@ -772,6 +773,14 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
             "\n\n".join([f"*What to do:* {what}", change, check]))
 
 
+def flag_winner(source, entries):
+    notes = entries.get(f"{source}:disableAllHooks", {}).get("observations", [])
+    winner = next((note.removeprefix("overridden by ") for note in notes if note.startswith("overridden by ")), None)
+    if winner and entries.get(f"{winner}:disableAllHooks", {}).get("observations", [None])[0] == "true":
+        return winner
+    return None
+
+
 def gap(text, files, entries, gaps):
     source, separator, message = text.partition(": ")
     if not (separator and source.startswith("settings-")):
@@ -782,6 +791,11 @@ def gap(text, files, entries, gaps):
         lead_step = lead, step + message.removeprefix(AUTO_MODE_GAP)
     elif message.startswith(JSON_STOPPED):
         lead_step = (f"**stay-safe couldn't read this file.** {message}", "Check the syntax around that line and run again.")
+    elif message == FLAG_GAP and flag_winner(source, entries):
+        winner = flag_winner(source, entries)
+        lead_step = (f"**Not checked: `disableAllHooks`.** It isn't `true` or `false` in this file. "
+                     f"`{files.get(winner, winner)}` sets it to `true`, so stay-safe treats your hooks as off.",
+                     GAPS[FLAG_GAP][1])
     elif message == SSH_HOOKS_GAP:
         location = files.get(source) or source
         lead_step = (f"**`{location}` sets `disableAllHooks` to `true`.** That setting can prevent Claude Desktop "
