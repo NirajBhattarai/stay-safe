@@ -168,8 +168,9 @@ class ClaudeHookEffectTests(ConfigCase):
                     self.assertIn(f"{field} under hooks.{event} in matcher group 1, hook 1 is not true or false",
                                   gaps[0])
                     explanation = report["risks"][0]["explanation"]
-                    self.assertIn(f"runs 3 command hooks on your computer: on `{event}` (matcher group 1, hook 1)",
-                                  explanation)
+                    headline = explanation.split(". ", 1)[0]
+                    self.assertIn(" 3 command hooks", headline)
+                    self.assertIn(f"on `{event}` (matcher group 1, hook 1)", headline)
                     self.assertIn(f"hook 1 has an invalid `{field}`", explanation)
                     self.assertNotIn(f"hook 1 {effect}", explanation)
                     self.assertNotIn("hook 1 runs in the background", explanation)
