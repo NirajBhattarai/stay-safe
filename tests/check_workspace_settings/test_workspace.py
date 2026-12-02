@@ -204,8 +204,9 @@ class WorkspaceSettingsTests(ConfigCase):
         project = self.target / "config.toml"
         paths = [user / "config.toml", self.target / "other.toml", project]
         with patch.dict(os.environ, {"CODEX_HOME": str(user)}):
-            for path in paths:
-                self.settings([str(self.target)], name=path, extra='profile="work"')
+            self.settings([str(self.target)], name=project, extra='profile="work"')
+            for path in paths[:2]:
+                path.hardlink_to(project)
             report = self.run_report(*paths)
             self.assertEqual([r["entry"] for r in report["risks"]], ["config-3:sandbox_workspace_write.writable_roots"])
             self.assertTrue(any(g.startswith("config-1:") and "rejects a top-level profile selector" in g
