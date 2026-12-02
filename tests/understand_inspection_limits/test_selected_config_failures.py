@@ -30,10 +30,12 @@ class SelectedConfigFailureTests(ConfigCase):
                 self.assertEqual(report["risks"], [])
                 self.assertIn(title, markdown.split("\n\n")[2])
                 self.assertIn(f"**{title}** {unknown}", section(markdown, "Not checked"))
+                self.assertIn("only `--check-env` in the Codex session you want to check", section(markdown, "Not checked"))
                 self.assertNotIn("No Codex config file found", markdown)
         missing = render(inspect([self.root / "missing.toml"]), "markdown")
         self.assertIn("The selected file is missing.", section(missing, "Not checked"))
         self.assertNotIn("GITHUB_TOKEN", missing)
+        self.assertNotIn("--check-env", missing)
 
     def test_each_failure_has_a_distinct_private_safe_reason_and_action_in_both_formats(self):
         good = self.config('approval_policy="never"\nsandbox_mode="read-only"', 'good.toml')

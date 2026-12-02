@@ -17,6 +17,9 @@ from .rules import SANDBOX_OFF_EXPLANATION, evaluate
 from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link, resource
 
 INCIDENTS = resource("incidents.md")
+ENVIRONMENT_CHECK = ("To see which common API key or token names a command receives, rerun your stay-safe command with "
+                     "only `--check-env` in the Codex session you want to check. A run in another terminal checks only "
+                     "that command.")
 ENV_SCOPE = "Other fields in this policy can change which variables reach commands. Stay-safe doesn't read those fields."
 INCIDENT_STATUS = "reported, not verified"
 APPROVAL_OPTIONS = ", ".join(f'`"{mode}"`' for mode in APPROVALS[:-1]) + f' or `"{APPROVALS[-1]}"`'
@@ -340,9 +343,7 @@ ADVICE = {
                 "list under `set`). Stricter: `inherit = \"none\"` (no inherited variables).",
         "where": "under `[shell_environment_policy]` (inside its `{{ }}` if it's on one line)",
         "ask": "Edit {file} to set `inherit = \"core\"` under `[shell_environment_policy]`",
-        "check": "In a terminal like the one you start Codex from, run "
-                 "`awk 'BEGIN {{ for (name in ENVIRON) print name }}'` to list the names of your environment variables "
-                 "without their values, and look for names that suggest credentials."},
+        "check": ENVIRONMENT_CHECK},
     ("saved_approval", "prefix_rule", 2): {
         "what": "Replace it with a rule whose `pattern` has more words (it then covers only the commands you meant), "
                 "for example `[\"git\", \"status\"]` instead of `[\"git\"]`. Stricter: delete line {line}.",
@@ -740,7 +741,7 @@ STEPS = {
         'Check the path supplied to --config.',
     'Selected config file is a symlink and was not followed. Select its target file explicitly with --config.':
         'Select its target file explicitly with --config.',
-    **dict.fromkeys(CONFIG_READ_ERRORS, CONFIG_READ_ACTION),
+    **dict.fromkeys(CONFIG_READ_ERRORS, CONFIG_READ_ACTION + "\n\n*Check:* " + ENVIRONMENT_CHECK),
     'Selected config file is not valid UTF-8. Save a copy as UTF-8 and select it with --config.':
         'Save a copy as UTF-8 and select it with --config.',
     'Selected config file is not valid TOML. Fix the TOML syntax locally, then run stay-safe again.':

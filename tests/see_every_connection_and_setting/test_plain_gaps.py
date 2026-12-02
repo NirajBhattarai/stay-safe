@@ -235,7 +235,9 @@ STEPS = {
     'Selected config file is a symlink and was not followed. Select its target file explicitly with --config.':
         'Select its target file explicitly with --config.',
     **{f"{kind} config file could not be read. Check its permissions and that it is a readable regular file.":
-       "Check its permissions and that it is a readable regular file." for kind in ("Selected", "Default")},
+       "Check its permissions and that it is a readable regular file.\n\n*Check:* To see which common API key or "
+       "token names a command receives, rerun your stay-safe command with only `--check-env` in the Codex session "
+       "you want to check. A run in another terminal checks only that command." for kind in ("Selected", "Default")},
     'Selected config file is not valid UTF-8. Save a copy as UTF-8 and select it with --config.':
         'Save a copy as UTF-8 and select it with --config.',
     'Selected config file is not valid TOML. Fix the TOML syntax locally, then run stay-safe again.':
