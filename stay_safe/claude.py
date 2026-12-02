@@ -2,8 +2,6 @@ import json
 import os
 import re
 import stat
-from collections.abc import Callable
-from typing import NamedTuple
 
 from .codex import MAX_BYTES, Reader, exclude_account_files, open_input
 from .codex_rules import PROGRAMS
@@ -60,11 +58,12 @@ TOOL_EVENTS = {"PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionReq
 ALL_TYPES = ("command", "http", "mcp_tool", "prompt", "agent")
 
 
-class HookField(NamedTuple):
-    kinds: tuple
-    accepts: Callable
-    expected: str
-    observed_kind: str
+class HookField:
+    def __init__(self, kinds, accepts, expected, observed_kind):
+        self.kinds = kinds
+        self.accepts = accepts
+        self.expected = expected
+        self.observed_kind = observed_kind
 
 
 def text_values(value):
@@ -437,17 +436,13 @@ class SettingsReader(Reader):
                     if valid_handler(handler):
                         bad = malformed_fields(handler)
                         for field in bad:
-                            problems.setdefault((event, group, field), []).append(position)
+                            if field not in HOOK_OPTIONS:
+                                problems.setdefault((event, group, field), []).append(position)
                         found.append(handler_record(event, group, position, handler, bad, matcher_bad))
                     else:
                         self.gap("hooks contains a handler that is not a valid hook; it was not evaluated.")
         for (event, group, field), positions in problems.items():
-            where = ""
-            if positions:
-                numbers = [str(position) for position in positions]
-                where = (", hooks " + ", ".join(numbers[:-1]) + " and " + numbers[-1]) if len(numbers) > 1 else (
-                    f", hook {numbers[0]}")
-            self.gap(f"{field} under hooks.{event} in matcher group {group}{where} {field_reason(field, event)}")
+            self.gap(hook_field_gap(field, event, group, positions))
         return found
 
     def sandbox(self, value):
@@ -497,6 +492,15 @@ def field_reason(field, event):
     if event not in MATCHERS:
         return "is not text, and Claude Code documents no matcher for this event. " + MATCHER_SKIP
     return "is not text. " + MATCHER_SKIP
+
+
+def hook_field_gap(field, event, group, positions):
+    where = ""
+    if positions:
+        numbers = [str(position) for position in sorted(positions)]
+        where = (", hooks " + ", ".join(numbers[:-1]) + " and " + numbers[-1]) if len(numbers) > 1 else (
+            f", hook {numbers[0]}")
+    return f"{field} under hooks.{event} in matcher group {group}{where} {field_reason(field, event)}"
 
 
 def matcher_step(event):
@@ -574,9 +578,31 @@ def invalid_field_groups(record):
     return grouped.items()
 
 
+def option_gaps(kind, records, disabled):
+    positions = {}
+    for record in records:
+        for field in record["invalid"]:
+            if field in HOOK_OPTIONS:
+                positions.setdefault((field, record["event"], record["group"]), []).append(record["position"])
+    gaps = []
+    for (field, event, group), numbers in positions.items():
+        gap = hook_field_gap(field, event, group, numbers)
+        if not disabled:
+            if kind == HOOK_OPTIONS[field].observed_kind:
+                gap += " Claude Code skipped such a hook in our test."
+            else:
+                gap += " With this field, stay-safe can't tell whether Claude Code runs it."
+        gaps.append(gap)
+    return gaps
+
+
 def handler_note(record, disabled):
     notes = [f"{record['event']}: matcher group {record['group']}, hook {record['position']}"]
     if record["invalid"]:
+        if record["exec"]:
+            notes.append(EXEC)
+        if record["event"] == "PreSkillShellCommand":
+            notes.append(SKILL_VERSION)
         if not disabled:
             for observed, fields in invalid_field_groups(record):
                 outcome = ("Claude Code skipped such a hook in our test" if observed
@@ -641,6 +667,7 @@ def resolve(entries, discovered):
                 if discovered:
                     gaps.append(COMMAND_SUPPRESSED.format(name))
             continue
+        gaps.extend(f"{source}: {gap}" for gap in option_gaps(facts["kind"], facts["handlers"], disabled))
         active = not disabled and any(runs(record) for record in facts["handlers"])
         if facts["kind"] in FACTS:
             facts[FACTS[facts["kind"]]] = active

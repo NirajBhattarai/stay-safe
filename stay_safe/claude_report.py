@@ -442,12 +442,9 @@ def hook_headline(rule, facts, cloud):
     records = facts["handlers"]
     running = [record for record in records if runs(record)]
     places = series([f"on {place(record)}" for record in running], " and ")
-    if rule == "configured_program":
-        count = "a command hook" if len(running) == 1 else f"{len(running)} command hooks"
-        lead = f"This file's `hooks` setting runs {count} on your computer: {places}."
-    else:
-        count = "an HTTP hook" if len(running) == 1 else f"{len(running)} HTTP hooks"
-        lead = f"This file's `hooks` setting has {count} set to send hook data to a web address: {places}."
+    hook_type = "command hook" if rule == "configured_program" else "HTTP hook"
+    article = "a" if rule == "configured_program" else "an"
+    count = f"{article} {hook_type}" if len(running) == 1 else f"{len(running)} {hook_type}s"
     invalid = any(record["invalid"] for record in running)
     if invalid:
         lead = f"This file configures {count}: {places}."
@@ -455,6 +452,10 @@ def hook_headline(rule, facts, cloud):
         action = "run" if rule == "configured_program" else "send event data to a web address through"
         lead = (f"In a standalone hosted session with one repository, Claude Code can {action} {count} "
                 f"in the cloud workspace: {places}.")
+    elif rule == "configured_program":
+        lead = f"This file's `hooks` setting runs {count} on your computer: {places}."
+    else:
+        lead = f"This file's `hooks` setting has {count} set to send hook data to a web address: {places}."
     for record in records:
         if decides(record):
             lead += f" {subject(record)} can also approve tool calls without asking you and change what they do."
@@ -477,8 +478,11 @@ def hook_headline(rule, facts, cloud):
     elif facts["allowlist"]:
         lead += (" `allowedHttpHookUrls` is set, so Claude Code sends only if the address matches it; stay-safe didn't "
                  "check whether it does.")
-    if facts["project"] and not cloud and not invalid:
-        lead += TRUST.format("it" if len(running) == 1 else "them")
+    if facts["project"] and not cloud:
+        if not invalid:
+            lead += TRUST.format("it" if len(running) == 1 else "them")
+        elif any(not record["invalid"] for record in running):
+            lead += TRUST.format("valid hooks")
     return lead
 
 
@@ -588,6 +592,8 @@ def hook_advice(rule, details, path):
             check = (f"*Check:* In {path}, review the configured `command` and any `args` for each hook. "
                      "Read any script they name before trusting it.")
             why = WHY[rule]
+        if details["allowlist"]:
+            check += " Check which configured addresses `allowedHttpHookUrls` permits."
         if details["project"]:
             check += " In a git repository, `git log -p -- .claude/` shows who changed the settings and scripts there."
         return "Review the invalid fields below before relying on these hooks.", change, check, why

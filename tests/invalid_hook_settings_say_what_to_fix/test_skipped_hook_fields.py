@@ -31,14 +31,15 @@ class SkippedHookFields(ConfigCase):
         settings_dir.mkdir()
         self.settings = settings_dir / "settings.json"
 
-    def scan(self, hooks, event="PreToolUse", disabled=False, output="json", cloud=False, permissions=None):
+    def scan(self, hooks, event="PreToolUse", disabled=False, output="json", cloud=False, permissions=None, **other_settings):
         settings = {"permissions": {"defaultMode": "default", **(permissions or {})}, "disableAllHooks": disabled,
-                    "hooks": {event: [{"hooks": hooks}]}}
+                    "hooks": {event: [{"hooks": hooks}]}, **other_settings}
         self.settings.write_text(json.dumps(settings), encoding="utf-8")
         run = run_home(self.home, "--agent", "claude", "--format", output, cwd=self.root,
                        CLAUDE_CODE_REMOTE="true" if cloud else "")
         self.assertNotIn("private-", run.stdout)
         self.assertNotIn("PRIVATE_VAR", run.stdout)
+        self.assertNotIn("X-Private", run.stdout)
         if output == "json":
             return run.returncode, json.loads(run.stdout)
         return run.stdout
@@ -79,6 +80,9 @@ class SkippedHookFields(ConfigCase):
                     self.assertEqual(report["inspection_gaps"], baseline["inspection_gaps"])
                     self.assertEqual(report["catalog"], baseline["catalog"])
                     self.assertEqual(status, baseline_status)
+            if kind == "command":
+                _, alternate = self.scan([self.hook(kind, shell="powershell", once=True)], permissions=permissions)
+                self.assertEqual(alternate["inspection_gaps"], baseline["inspection_gaps"])
             if kind == "mcp_tool":
                 self.assertTrue(any("server" in gap and "MCP" in gap for gap in baseline["inspection_gaps"]))
                 _, invalid_report = self.scan([self.hook(kind, input="x")])
@@ -102,6 +106,8 @@ class SkippedHookFields(ConfigCase):
                 self.assertIn(".claude/settings.json`", report)
                 self.assertIn("matcher group 1, hook 1", report)
                 self.assertIn("Hook 2 can run before Claude uses a tool", report)
+                if not cloud:
+                    self.assertIn("runs valid hooks from a project", report)
                 for phrase in ("runs 2 command hooks", "can run 2 command hooks", "runs in the background",
                                "runs only for matching", "runs only for tool calls", "runs them from a project",
                                "is what it runs", "trust the command it runs"):
@@ -117,6 +123,12 @@ class SkippedHookFields(ConfigCase):
                 for phrase in ("sends each matching event", "the address it sends to", "They call a tool",
                                "which call a tool", "Claude Code runs it from a project"):
                     self.assertNotIn(phrase.lower(), report.lower())
+
+        mixed = self.scan([self.hook("http", headers=1), self.hook("http")], output="markdown",
+                          allowedHttpHookUrls=["https://private.example"])
+        self.assertIn("Hook 2 can run before Claude uses a tool", mixed)
+        self.assertIn("which configured addresses `allowedHttpHookUrls` permits", mixed)
+        self.assertNotIn("Claude Code sends each matching event", mixed)
 
     def test_disabled_hook_keeps_its_repair_without_a_runtime_note(self):
         report = self.scan([self.hook("agent", model=5)], disabled=True, output="markdown")
