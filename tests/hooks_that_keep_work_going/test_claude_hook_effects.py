@@ -147,7 +147,8 @@ class ClaudeHookEffectTests(ConfigCase):
         for event, (effect, entry) in effects.items():
             for field in ("async", "asyncRewake"):
                 with self.subTest(event=event, field=field):
-                    hooks = {event: [{"hooks": [{**self.hook("command"), field: "true"}, self.hook("command")]}]}
+                    hooks = {event: [{"hooks": [{**self.hook("command"), field: "true"}, self.hook("command"),
+                                                {**self.hook("command"), field: True}]}]}
                     run, report = self.run_hooks(f"wait-{event}-{field}", hooks)
                     self.assertEqual([risk["rule"] for risk in report["risks"]], ["configured_program"])
                     gaps = [gap for gap in report["inspection_gaps"] if f"under hooks.{event}" in gap]
@@ -158,11 +159,14 @@ class ClaudeHookEffectTests(ConfigCase):
                     self.assertIn(f"hook 1 has an invalid `{field}`", explanation)
                     self.assertNotIn(f"hook 1 {effect}", explanation)
                     self.assertIn(f"hook 2 {effect}", explanation)
+                    self.assertNotIn(f"hook 3 {effect}", explanation)
+                    self.assertIn("hook 3 runs in the background, so it can't block", explanation)
                     notes = [note for note in self.notes(report) if note.startswith(f"{event}:")]
-                    self.assertEqual([effect in note for note in notes], [False, True])
+                    self.assertEqual([effect in note for note in notes], [False, True, False])
                     markdown = self.markdown(f"wait-md-{event}-{field}", hooks).lower()
                     self.assertNotIn(f"hook 1 {entry}", markdown)
                     self.assertIn(f"hook 2 {entry}", markdown)
+                    self.assertNotIn(f"hook 3 {entry}", markdown)
                     self.assertNotIn("seed", run.stdout)
 
     def test_a_stop_command_hook_gets_its_own_entry_with_the_edit(self):
