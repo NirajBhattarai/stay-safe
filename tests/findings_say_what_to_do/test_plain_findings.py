@@ -142,7 +142,7 @@ class PlainFindingTests(ConfigCase):
                 self.assertIn(EXPECTED["saved_approval", "rules-1:prefix_rule.1"], run.stdout)
                 self.assertNotIn("Look for a rules error", run.stdout)
         self.config("# another file\n", "rules/other.rules")
-        discovered = self.run_cli("--format", "markdown", env={"CODEX_HOME": str(self.root)})
+        discovered = self.run_cli("--format", "markdown", env={"HOME": str(self.root), "CODEX_HOME": str(self.root)})
         self.assertEqual(discovered.returncode, 2)
         self.assertIn("other rules files", section(discovered.stdout, "Not checked"))
         self.assertIn(EXPECTED["saved_approval", "rules-1:prefix_rule.1"], discovered.stdout)

@@ -36,3 +36,4 @@ class McpEnvironmentTests(ConfigCase):
         paragraph = section(run.stdout, "Not checked")
         self.assertIn("mcp_servers.remote_tool", paragraph)
         self.assertIn("whether the environment exists or which machine would run the program", paragraph)
+        self.assertIn("Look up `environment_id` under `[mcp_servers.remote_tool]`", paragraph)
