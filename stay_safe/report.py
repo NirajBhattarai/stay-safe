@@ -6,9 +6,9 @@ import re
 from .codex import (APPROVALS, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP, EMPTY_PROFILES, ENV_GAP,
                     EXCLUDED_ACCOUNT, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE, INVALID_APPROVAL, INVALID_BOOLEAN,
                     INVALID_MCP_MAP, INVALID_PROFILE_SELECTOR, LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES,
-                    MCP_HTTP_AUTH_FIELDS, MISSING_SANDBOX, PROFILE_LOADER_VERSION, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
-                    ROOT_HOME_UNKNOWN, WEB_SEARCH_MODES, WORKSPACE_HOME, WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN,
-                    read_file)
+                    MCP_HTTP_AUTH_FIELDS, MISSING_SANDBOX, PROFILE_LOADER_VERSION, ROOTS_CONFIG_UNKNOWN,
+                    ROOTS_NO_WORKSPACE, ROOTS_SCOPE, ROOT_HOME_UNKNOWN, WEB_SEARCH_MODES, WORKSPACE_HOME,
+                    WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, read_file)
 from .codex_rules import UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .repo_locations import setting_line
 from .rules import SANDBOX_OFF_EXPLANATION, evaluate
@@ -495,6 +495,8 @@ GAPS = {
     ROOTS_SCOPE: f"**Not checked: other effects of extra writable folders.** {EXTRA_FOLDERS} The project settings "
                  "check covers a direct grant to `.codex`. It leaves other relative paths, aliases and the folders' "
                  "contents unchecked.",
+    ROOTS_CONFIG_UNKNOWN: f"**Not checked: write access to project settings.** {EXTRA_FOLDERS} Stay-safe could not "
+                          "identify the selected file as the project's settings file, so it could not check the direct grant.",
     ROOT_HOME_UNKNOWN: "**Not checked: home-relative writable folders.** The file uses `~` or `~/`, "
                        "but `HOME` does not give an absolute path for the comparison.",
     WORKSPACE_UNKNOWN: "**Not checked: the project settings directory.** A path component is a symlink, "
@@ -736,6 +738,7 @@ STEPS = {
     MISSING_SANDBOX: SANDBOX_CHOICE.format(first="workspace-write", second="read-only"),
     ROOTS_NO_WORKSPACE: REVIEW_ROOTS,
     ROOTS_SCOPE: REVIEW_ROOTS,
+    ROOTS_CONFIG_UNKNOWN: "Check that the selected workspace and its settings file are accessible, then rerun the check.",
     ROOT_HOME_UNKNOWN: "Check these entries locally or rerun with `HOME` set to the absolute path of the "
                        "intended user's home.",
     WORKSPACE_UNKNOWN: "Use the project's direct directory path and check the listed roots locally.",
