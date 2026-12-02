@@ -416,6 +416,8 @@ def hook_entry(record, label, short, path):
                 f"{fixes}. If you want the hook gone, delete {short}.")
     elif decides(record):
         lead, detail = CAN_DO[event]
+        if kind == "command" and record["if_state"] == "filters":
+            detail += " It runs only for tool calls that match its `if` rule."
         text = f"**{label} {lead}.** {detail} To stop this hook from running, delete {short}."
     elif effect(record, False):
         text = effect_text(record, label, short)
@@ -427,7 +429,8 @@ def hook_entry(record, label, short, path):
     elif kind == "http":
         text = f"**{label} sends event data to a web address{on}.** To stop it, delete {short}."
     else:
-        text = f"**{label} runs a command{on}.** To stop it, delete {short}."
+        trigger = " when a session starts" if event == "SessionStart" else on
+        text = f"**{label} runs a command{trigger}.** To stop it, delete {short}."
     return f"{text}\n\n{where_to_edit(record, path)}"
 
 
@@ -446,6 +449,34 @@ def hook_entries(running, path):
 
 def series(items, last):
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + last + items[-1]
+
+
+def command_decision(records):
+    deciding = [record for record in records if decides(record)]
+    if not deciding:
+        return None
+    if len(deciding) == 1:
+        record = deciding[0]
+        position, group, event = record["position"], record["group"], record["event"]
+        who = f"Hook {position}"
+        if sum(other["position"] == position for other in records) > 1:
+            who += f" in group {group} under `hooks.{event}`"
+        group_name = "the first group" if group == 1 else f"group {group}"
+        action = (f"If you don’t want hook {position} to make that decision, remove hook {position} "
+                  f"from {group_name} under `hooks.{event}`.")
+    else:
+        who = "Two hooks" if len(deciding) == 2 else f"{len(deciding)} hooks"
+        action = "Remove any hook you don’t want making that decision. Each entry below shows where to edit."
+    return f"{who} can change a matching tool call or approve it without asking you.", action
+
+
+def hook_trust(running, project, cloud):
+    if project and not cloud:
+        if all(not record["invalid"] for record in running):
+            return TRUST.format("it" if len(running) == 1 else "them")
+        if any(not record["invalid"] for record in running):
+            return TRUST.format("valid hooks")
+    return ""
 
 
 def hook_headline(rule, facts, cloud):
@@ -488,12 +519,7 @@ def hook_headline(rule, facts, cloud):
     elif facts["allowlist"]:
         lead += (" `allowedHttpHookUrls` is set, so Claude Code sends only if the address matches it; stay-safe didn't "
                  "check whether it does.")
-    if facts["project"] and not cloud:
-        if not invalid:
-            lead += TRUST.format("it" if len(running) == 1 else "them")
-        elif any(not record["invalid"] for record in running):
-            lead += TRUST.format("valid hooks")
-    return lead
+    return lead + hook_trust(running, facts["project"], cloud)
 
 
 def connection_positions(positions):
@@ -644,6 +670,13 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
                 "flag that selects it for that version.")
     if details is not None:
         what, change, check, why = hook_advice(rule, details, path)
+        if rule == "configured_program":
+            records = details["handlers"]
+            decision = command_decision(records)
+            if decision:
+                title, what = decision
+                running = [record for record in records if runs(record)]
+                lead = f"**{title}**" + hook_trust(running, details["project"], cloud)
     elif rule == "configured_program":
         name = risk["entry"].partition(":")[2]
         title = f"`{name}`"

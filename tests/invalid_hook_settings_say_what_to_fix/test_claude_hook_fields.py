@@ -281,6 +281,6 @@ class ClaudeHookFieldTests(ConfigCase):
             "**Where to edit:** `~/.claude/settings.json`, under `hooks.PreToolUse`, matcher group 1, hook 2.",
             markdown)
         headline = markdown.split("### Claude Code finding 1", 1)[1].split("\n\n", 2)[1]
-        self.assertNotIn("hook 1 can also approve", headline)
-        self.assertIn("hook 2 can also approve", headline)
+        self.assertIn("**Hook 2 can change a matching tool call or approve it without asking you.**", headline)
+        self.assertNotIn("Hook 1 can change", headline)
         self.assertNotIn("seed", markdown)

@@ -221,6 +221,39 @@ class ClaudeProgramRiskTests(ConfigCase):
                     f"{kind} hook; prompt withheld", f"{event}: matcher group 1, hook 1; {effect}"]})
                 self.assertNotIn("seed", run.stdout)
 
+    def test_repeated_hook_numbers_name_the_group_that_can_decide(self):
+        command = {"type": "command", "command": "private-command"}
+        for flag in ("async", "asyncRewake"):
+            with self.subTest(flag=flag):
+                groups = [{"hooks": [{**command, flag: True}]}, {"hooks": [command]}]
+                home, folder = self.case(flag, {"hooks": {"PreToolUse": groups}})
+                report = run_home(home, cwd=folder).stdout
+                self.assertIn("1. [Hook 1 in group 2 under `hooks.PreToolUse` can change a matching tool call "
+                              "or approve it without asking you.](#claude-code-finding-1)", report)
+                self.assertIn("*What to do:* If you don’t want hook 1 to make that decision, remove hook 1 "
+                              "from group 2 under `hooks.PreToolUse`.", report)
+
+    def test_each_command_hook_has_its_trigger_effect_and_edit_location(self):
+        command = {"type": "command", "command": "private-program"}
+        group = {"hooks": [command, command]}
+        home, folder = self.case("four", {}, {"hooks": {"SessionStart": [group], "PreToolUse": [group]}})
+        run = run_home(home, cwd=folder)
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        change = run.stdout.split("*Change it, one hook at a time, using a text editor:*", 1)[1].split("*Check:*")[0]
+        paragraphs = change.strip().split("\n\n")
+        self.assertEqual(len(paragraphs), 8)
+        entries = dict(zip(paragraphs[1::2], paragraphs[::2]))
+        for event, effect in (("SessionStart", "runs a command when a session starts"),
+                              ("PreToolUse", "can approve the tool call without asking you and change what it does")):
+            for position in (1, 2):
+                with self.subTest(event=event, hook=position):
+                    location = (f"**Where to edit:** `.claude/settings.json`, under `hooks.{event}`, "
+                                f"matcher group 1, hook {position}.")
+                    entry = entries[location]
+                    self.assertIn(effect, entry)
+                    if event == "PreToolUse":
+                        self.assertIn("before Claude uses a tool", entry)
+
     def test_removing_one_of_two_command_hooks_keeps_the_other(self):
         stop = [{"hooks": [{"type": "command", "command": "seed-a"}]}]
         tool = [{"matcher": "Bash", "hooks": [{"type": "command", "command": "seed-b"}]}]
