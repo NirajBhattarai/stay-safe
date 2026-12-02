@@ -9,6 +9,11 @@ from .rules import evaluate
 HARNESS = "Claude Code"
 PROJECT_LOCAL_GAP = (".claude/settings.local.json is present and was not inspected. "
                      "It can override settings in the user and shared project files.")
+ROOT_LOCAL_GAPS = {place: f".claude/settings.local.json at the {place} was not inspected. "
+                          "It can override settings in the user and shared project files."
+                   for place in ("repository root", "main checkout")}
+LOCAL_LOCATION_GAP = ("The location of .claude/settings.local.json could not be checked. "
+                      "Repository metadata or the settings folder was inaccessible or invalid.")
 SCOPE = [
     "Discovery reads the user settings file and `.claude/settings.json` in the current folder. It does not read "
     "`.claude/settings.local.json`, account files, `.mcp.json`, managed settings, extension folders or "
@@ -100,6 +105,14 @@ GAPS = {
         "**Not checked: `.claude/settings.local.json`.** This project-local file can override the user and "
         "shared project settings.",
         "Check the project-local file before relying on the settings listed here."),
+    **{message: (f"**Not checked: `.claude/settings.local.json` at the {place}.** This local file can override "
+                 "the user and shared project settings.",
+                 f"Check the local file at the {place} before relying on the settings listed here.")
+       for place, message in ROOT_LOCAL_GAPS.items()},
+    LOCAL_LOCATION_GAP: (
+        "**Not checked: the location of `.claude/settings.local.json`.** The repository metadata or settings "
+        "folder could not be checked.",
+        "Check the local settings at the repository root or, for a linked worktree, in the main checkout."),
     AUTO_MODE_GAP: (
         "**Not checked: auto mode.** Claude Code accepts `auto` in user settings (usually `~/.claude/settings.json`) "
         "and ignores `auto` in project and project-local settings. When this mode applies, a classifier decides "
@@ -633,7 +646,8 @@ def gap(text, files, entries, gaps):
         diagnosis = re.sub(r"\b(sshHostCommands|sshConfigs|id|name|command)\b", r"`\1`", diagnosis)
         lead_step = (f"**{diagnosis}.**", repair)
     elif message in (MISSING_MODE, MISSING_FILE_MODE) and files and (
-            PROJECT_LOCAL_GAP in gaps or any(entry["name"] == "permissions.defaultMode" for entry in entries.values())):
+            any(gap in gaps for gap in (PROJECT_LOCAL_GAP, LOCAL_LOCATION_GAP, *ROOT_LOCAL_GAPS.values()))
+            or any(entry["name"] == "permissions.defaultMode" for entry in entries.values())):
         lead_step = (GAPS[message][0], CHECK_MODE)
     if lead_step is None and message.startswith("Settings outside reader coverage were not evaluated: "):
         names = message.removeprefix("Settings outside reader coverage were not evaluated: ").removesuffix(".")

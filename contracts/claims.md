@@ -342,6 +342,10 @@ Issue: https://github.com/chalkbadger/stay-safe/issues/163
 Tests: [tests/check_every_installed_agent/](../tests/check_every_installed_agent/)
 
 - When I run default discovery in a project with only `.claude/settings.local.json`, I see that the file was left unread. `test_agents.py::test_default_run_names_a_project_local_only_file_without_opening_it`
+- When I start in a Git subfolder with local settings at the root and in my starting folder, I see both unread locations. `test_local_settings.py::test_subfolder_discovery_names_both_root_and_starting_copies`
+- When I scan a linked worktree, I see the unread main-checkout location in each report format without exposing private paths or opening the settings file. `test_local_settings.py::test_worktree_discovery_reports_the_unread_main_checkout_file_privately`
+- When I scan a repository whose metadata cannot locate the local settings file, I see the uncertainty alongside any copy in my starting folder. `test_local_settings.py::test_uncertain_location_keeps_the_starting_copy_visible`
+- When I start outside Git or in a repository rooted at my home, I see no warning for a local file found only in a parent folder. `test_local_settings.py::test_outside_git_and_home_root_ignore_a_parent_copy`
 - I have Codex and Claude Code folders and one run reports both. `test_agents.py::test_default_run_reports_every_installed_agent`
 - I have only a Claude Code home and get only its report, even with account and extension files present. `test_agents.py::test_claude_only_home_keeps_just_its_report_even_with_account_and_extensions`
 - I configure a missing or invalid Claude folder and still see my Codex findings beside the Claude gap. `test_agents.py::test_bad_configured_claude_home_keeps_codex_findings_and_reports_gap`
