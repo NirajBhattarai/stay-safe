@@ -375,7 +375,7 @@ Tests: [tests/follow_rule_evidence/](../tests/follow_rule_evidence/)
 Issue: https://github.com/chalkbadger/stay-safe/issues/163
 Tests: [tests/check_every_installed_agent/](../tests/check_every_installed_agent/)
 
-- When I follow the Claude Code report’s example command, I see the credential-helper finding from my selected settings file. `test_select_claude_settings.py::test_report_command_finds_the_selected_files_credential_helper`
+- When I follow the example command in the Claude Code report, I see the credential-helper finding from my selected settings file. `test_select_claude_settings.py::test_report_command_finds_the_selected_files_credential_helper`
 - In command help, I see how to select Claude Code settings and what repeating the file option does. `test_select_claude_settings.py::test_help_explains_agent_selection_and_independent_files`
 - When I run default discovery in a project with only `.claude/settings.local.json`, I see that the file was left unread. `test_agents.py::test_default_run_names_a_project_local_only_file_without_opening_it`
 - When I start in a Git subfolder with local settings at the root and in my starting folder, I see both unread locations. `test_local_settings.py::test_subfolder_discovery_names_both_root_and_starting_copies`
