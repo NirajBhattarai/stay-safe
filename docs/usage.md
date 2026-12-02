@@ -34,7 +34,9 @@ Anyone who can read that terminal can see a reveal. In Codex, the names enter th
 
 An empty variable still counts as present. A match tells you which variable to remove from the environment you use to start Codex. The check reads only names. Credentials stored under other names go undetected.
 
-If you need to inspect an unlisted name yourself, the existing Unix command below lists every name in the terminal where you run it. Use it in your own terminal. Its output can identify private projects.
+To see which of the names above your command receives, rerun stay-safe with only `--check-env` in the same Codex session or local terminal. When the prompt tells you who will see the result, choose **Show matching names**.
+
+If you also need to inspect names outside that list, run the following Unix command in your own terminal. It prints every variable name that command receives. The names can identify private projects.
 
 ```sh
 awk 'BEGIN { for (name in ENVIRON) print name }'
