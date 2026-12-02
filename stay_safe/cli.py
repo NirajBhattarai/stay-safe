@@ -337,8 +337,47 @@ def discover_runs(args, agents):
     return runs
 
 
+CREDENTIAL_SERVICES = {
+    "ANTHROPIC_API_KEY": "Anthropic",
+    "GH_TOKEN": "GitHub",
+    "GITHUB_TOKEN": "GitHub",
+    "OPENAI_API_KEY": "OpenAI",
+}
+
+
+def check_environment_names():
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        sys.stderr.write("Run --check-env in an interactive terminal so you can choose who sees the names.\n")
+        return 2
+    matches = sorted(name for name in os.environ if name in CREDENTIAL_SERVICES)
+    print("We checked this command’s environment for variable names commonly used to store API keys and tokens.")
+    if not matches:
+        print("No matching names found. Credentials stored under other names would go undetected.")
+        return 0
+    print("Anyone who can read this terminal can see the names you reveal.")
+    print("Using Codex? These names will be visible to Codex in this conversation.")
+    print("Type Show matching names to reveal them, or press Enter to stop: ", end="", flush=True)
+    if sys.stdin.readline().rstrip("\r\n") != "Show matching names":
+        print("Names withheld.")
+        return 0
+    if len(matches) == 1:
+        name = matches[0]
+        print(f"This command received {name}. Stay-safe checked only the name. "
+              f"If your Codex commands don’t need {CREDENTIAL_SERVICES[name]} access, "
+              "start Codex without that variable and run the check again.")
+    else:
+        print("This command received these variables:")
+        for name in matches:
+            print(f"  {name} — {CREDENTIAL_SERVICES[name]}")
+        print("Stay-safe checked only the names. For each service your Codex commands don’t need, "
+              "start Codex without its listed variables and run the check again.")
+    return 0
+
+
 def main(argv=None):
     parser = Parser(prog=PROG, description="Read Codex and Claude Code settings and print a shareable report.")
+    parser.add_argument("--check-env", action="store_true",
+                        help="Privately check this command’s environment for common API key and token names.")
     parser.add_argument("--config", action="append", metavar="FILE",
                         help="--config reads Codex settings by default. For Claude Code settings, add --agent claude. "
                              "Inspect this file independently; repeat for more files.")
@@ -356,7 +395,12 @@ def main(argv=None):
     parser.add_argument("--save", action="store_true",
                         help=f"Also save the report as a formatted page, {NAME}, in {SAVE_FOLDER}, and end with a command "
                              "that opens it. Use --save with Markdown output only.")
+    argv = sys.argv[1:] if argv is None else list(argv)
     args, extra = parser.parse_known_args(argv)
+    if args.check_env:
+        if argv != ["--check-env"]:
+            parser.exit(2, "Use --check-env on its own for a private check.\n")
+        return check_environment_names()
     if args.save and len(extra) == 1 and not extra[0].startswith("-"):
         parser.exit(2, f"--save takes no path. It saves {NAME} in {SAVE_FOLDER}.\n")
     if extra:

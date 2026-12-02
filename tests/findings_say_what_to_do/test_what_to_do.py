@@ -198,9 +198,9 @@ def sandbox(file=FILE, other=None):
         TOP, f"Edit {file} to set `sandbox_mode = \"workspace-write\"`")
 
 
-ENV_CHECK = ("In a terminal like the one you start Codex from, run `awk 'BEGIN { for (name in ENVIRON) print name }'` "
-             "to list the names of your environment variables without their values, and look for names that suggest "
-             "credentials.")
+ENV_CHECK = ("To see which common API key or token names a command receives, rerun your stay-safe command with "
+             "only `--check-env` in the Codex session you want to check. A run in another terminal checks only "
+             "that command.")
 
 
 def environment(file=FILE):
@@ -350,10 +350,15 @@ class WhatToDoTests(ConfigCase):
         return ["--config", str(self.config(FIRST, "first.toml")), "--config", str(self.config(SECOND, "second.toml")),
                 "--rules", str(self.config(RULES, "selected.rules"))]
 
-    def test_environment_check_lists_variable_names_without_values(self):
+    def test_environment_warning_offers_the_private_check_in_the_selected_session(self):
         found = self.findings(*self.explicit())
         check = found[("environment_inheritance", "config-1:shell_environment_policy")].split("\n\n")[-1]
-        command = re.search(r"run `([^`]+)`", check).group(1)
+        self.assertIn(ENV_CHECK, check)
+        self.assertNotIn("ENVIRON", check)
+
+    def test_environment_check_lists_variable_names_without_values(self):
+        guide = (ROOT / "docs/usage.md").read_text(encoding="utf-8")
+        command = re.search(r"^```sh\n(awk [^\n]+)\n```", guide, re.M).group(1)
         env = {"PATH": "/usr/bin:/bin", "SAFE_NAME": "visible-value", "MULTI_LINE": "first-line\nsecret-line\nx=y"}
         run = subprocess.run(["/bin/sh", "-c", command], env=env, text=True, capture_output=True, timeout=10)
         self.assertEqual((run.returncode, run.stderr), (0, ""))
