@@ -4,7 +4,7 @@ import os
 import subprocess
 import sys
 
-from stay_safe.report import inspect
+from stay_safe.report import inspect, plain
 from tests.see_every_connection_and_setting.test_config import FIXTURE
 from tests.nothing_in_my_setup_changes.test_page import Page
 from tests.support import FEEDBACK, INCOMPLETE
@@ -13,6 +13,21 @@ from tests.see_every_connection_and_setting.test_plain_gaps import gap_text
 
 
 class ShareableTests(ReportRuns, ConfigCase):
+    def test_named_environment_and_command_are_withheld_in_all_report_formats(self):
+        path = self.config('approval_policy="on-request"\nsandbox_mode="read-only"\n'
+                           '[mcp_servers.remote_tool]\ncommand="private-launch-command"\n'
+                           'environment_id="private-environment-id"\n')
+        checkout = copy_checkout(self.root / "checkout")
+        outputs = [plain(inspect([path]))]
+        for flags in (("--format", "markdown"), ("--format", "json"), ("--format", "sarif"), ("--save",)):
+            run = run_checkout(checkout, "--config", str(path), *flags, cwd=self.root)
+            outputs.append(run.stdout)
+        outputs.append((checkout / REPORT).read_text(encoding="utf-8"))
+        for output in outputs:
+            self.assertIn("remote_tool", output)
+            self.assertNotIn("private-environment-id", output)
+            self.assertNotIn("private-launch-command", output)
+
     def test_report_excludes_private_values(self):
         path = self.config(SEEDED)
         before = path.read_bytes()
