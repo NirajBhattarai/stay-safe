@@ -2,7 +2,7 @@ import re
 
 from .claude import (RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, HOOK_OPTIONS, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
-                     MISSING_FILE_MODE, MISSING_MODE, WORKSPACE_COMMANDS, resolve, runs)
+                     JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link
 from .rules import evaluate
 
@@ -91,6 +91,8 @@ NOT_CHECKED = ("stay-safe reads only Claude Code settings whose meaning it has c
                "it skips anything it can't read or check rather than guess. Each item says what to do.")
 CHECK_MODE = "Check your other settings files and any permission mode selected at startup."
 GAPS = {
+    SELECTED_MISSING: (f"**{SELECTED_MISSING}**", "Check the path after `--config` and run again."),
+    SELECTED_LIST: (f"**{SELECTED_LIST}**", "Check that you selected the settings file you meant to inspect."),
     MISSING_FILE_MODE: (
         "**Not checked: which permission mode Claude Code starts in.** The settings file was not found. "
         "The built-in mode depends on the version and how you start Claude Code.",
@@ -670,6 +672,8 @@ def gap(text, files, entries, gaps):
     if message.startswith(AUTO_MODE_GAP):
         lead, step = GAPS[AUTO_MODE_GAP]
         lead_step = lead, step + message.removeprefix(AUTO_MODE_GAP)
+    elif message.startswith(JSON_STOPPED):
+        lead_step = (f"**stay-safe couldn't read this file.** {message}", "Check the syntax around that line and run again.")
     elif message == SSH_HOOKS_GAP:
         location = files.get(source) or source
         lead_step = (f"**`{location}` sets `disableAllHooks` to `true`.** That setting can prevent Claude Desktop "

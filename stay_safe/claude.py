@@ -156,6 +156,9 @@ UNKNOWN_EVENT = ("hooks contains an event Claude Code doesn't document; its name
                  "evaluated.")
 RULE = re.compile(r"([^\s()]+)(?:\((.*)\))?", re.DOTALL)
 UNREADABLE = "Settings file is missing, unreadable, a symlink, or not a JSON object; raw errors were withheld."
+SELECTED_MISSING = "stay-safe couldn't find the file you selected."
+SELECTED_LIST = "This file contains a list. Claude Code settings need a JSON object."
+JSON_STOPPED = "The JSON parser stopped at line"
 
 
 MISSING_MODE = ("permissions.defaultMode is absent; Claude Code's built-in mode depends on how it starts "
@@ -712,13 +715,17 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
             return [], sorted(reader.gaps)
         data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
         if not isinstance(data, dict):
-            raise ValueError("not an object")
+            reader.gap(SELECTED_LIST if not discovered and isinstance(data, list) else UNREADABLE)
+            return [], sorted(reader.gaps)
     except FileNotFoundError:
         if cloud or not discovered:
-            reader.gap(UNREADABLE)
+            reader.gap(UNREADABLE if discovered else SELECTED_MISSING)
             return [], sorted(reader.gaps)
         reader.add(["settings"], "settings file", ["absent"])
         return reader.read({})
+    except json.JSONDecodeError as error:
+        reader.gap(UNREADABLE if discovered else f"{JSON_STOPPED} {error.lineno}.")
+        return [], sorted(reader.gaps)
     except (OSError, RecursionError, ValueError):
         reader.gap(UNREADABLE)
         return [], sorted(reader.gaps)
