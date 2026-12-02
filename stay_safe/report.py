@@ -519,7 +519,6 @@ GAPS = {
                        "is not a directory, or could not be checked.",
     WORKSPACE_HOME_UNKNOWN: "**Not checked: the project settings directory.** The user Codex home is unknown "
                             "or has an unresolved path or alias.",
-    WORKSPACE_HOME: "**Not checked: user Codex home.** Codex treats this folder as its user configuration folder.",
     "sandbox_workspace_write.writable_roots is invalid; its value was withheld.":
         "**Not checked: extra folders commands can write to.** Your `writable_roots` isn't a list of folder "
         f"paths, so stay-safe can't tell where commands can write. {WITHHELD}",
@@ -764,7 +763,6 @@ STEPS = {
                        "intended user's home.",
     WORKSPACE_UNKNOWN: "Use the project's direct directory path and check the listed roots locally.",
     WORKSPACE_HOME_UNKNOWN: "Check the path to your Codex home and the workspace locally.",
-    WORKSPACE_HOME: "Select the project directory with `--workspace` to check its settings.",
     "sandbox_workspace_write.writable_roots is invalid; its value was withheld.": "Make `writable_roots` a list of folder paths, or remove it.",
     "sandbox_mode is unsupported or invalid; its value was withheld.":
         "Set it to `\"read-only\"`, `\"workspace-write\"` or `\"danger-full-access\"`.",
@@ -993,6 +991,15 @@ def gap(text, absent, files, contexts=None):
         source, message = None, text
     if source in absent and message in ABSENT:
         lead, step = ABSENT[message], ABSENT_STEPS[message]
+    elif message.startswith(WORKSPACE_HOME):
+        positions = message[len(WORKSPACE_HOME):]
+        noun, verb = ("entries", "list") if "," in positions else ("entry", "lists")
+        entries = f"{noun} {positions}"
+        lead = (f"**{entries.capitalize()} in `writable_roots` {verb} your Codex settings folder as writable.** "
+                "Codex looks there for settings and saved approvals that affect future sessions. "
+                "Stay-safe didn't check whether commands in your current session can write there.")
+        step = (f"If your commands don't need to change those settings or approvals, remove {entries} "
+                "under `[sandbox_workspace_write]` and rerun stay-safe.")
     else:
         lead, step = lookup(GAPS, message), lookup(STEPS, message)
     if message == MISSING_SANDBOX and contexts:

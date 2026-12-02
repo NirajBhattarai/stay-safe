@@ -179,6 +179,9 @@ Tests: [tests/check_workspace_settings/](../tests/check_workspace_settings/)
 - I omit the workspace or supply an unresolved alias and see the missing comparison in the report. `test_workspace.py::test_missing_workspace_and_unresolved_aliases_name_the_boundary`
 - I list the exact project settings path through a directory symlink and see the unresolved project path named without a write warning. `test_workspace.py::test_direct_grant_through_a_target_or_workspace_symlink_names_the_unresolved_path`
 - I select a workspace whose settings directory is my Codex home and see why the project check does not apply. `test_workspace.py::test_user_codex_home_is_outside_the_project_settings_check`
+- When I list my Codex settings folder as writable, I see which entry to remove if commands should leave my settings and saved approvals alone. `test_workspace.py::test_settings_folder_message_names_the_list_entry_and_its_edit`
+- When I list my Codex settings folder twice, I see both positions together in the suggested edit. `test_workspace.py::test_repeated_settings_folder_lists_every_matching_position_together`
+- When I remove just my Codex settings folder, I still see why the remaining writable folder needs review. `test_workspace.py::test_removing_only_the_settings_folder_leaves_the_other_folder_unchecked`
 - I spell the Codex home path differently and see the project warning only when it identifies a different directory. `test_workspace.py::test_different_home_spellings_use_directory_identity`
 - I allow writes to a project settings directory that does not yet exist and see a finding only when I can distinguish it from my Codex home. `test_workspace.py::test_missing_settings_directory_preserves_the_existing_parent_identity`
 - I check normally discovered settings with a workspace and see its finding without opening or listing project contents. `test_workspace.py::test_workspace_compares_discovered_settings_without_opening_project_contents`

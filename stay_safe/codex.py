@@ -68,7 +68,8 @@ ROOT_HOME_UNKNOWN = ("sandbox_workspace_write.writable_roots contains a home-rel
                      "or is not absolute. The home-relative roots could not be compared with project .codex.")
 WORKSPACE_UNKNOWN = ("The project .codex comparison depends on an unresolved path, symlink or directory "
                      "that could not be checked.")
-WORKSPACE_HOME = "The selected workspace's .codex is the user Codex home, outside the project settings check."
+WORKSPACE_HOME = ("The selected workspace's .codex is the user Codex home. Session write access was not checked. "
+                  "Matching writable_roots entries: ")
 WORKSPACE_HOME_UNKNOWN = "The project settings directory could not be distinguished from the user Codex home."
 PREFERENCES = {"model", "review_model", "model_reasoning_effort", "model_reasoning_summary",
                "model_verbosity", "service_tier", "personality", "tui", "notice", "history",
@@ -246,7 +247,7 @@ class Reader:
         self.gap(ROOTS_SCOPE)
         if selected_profile and not self.project_config:
             return
-        normalized = {configured_root(root) for root in roots}
+        normalized = [configured_root(root) for root in roots]
         if UNKNOWN in normalized:
             self.gap(ROOT_HOME_UNKNOWN)
         target = Path(self.workspace).absolute() / ".codex"
@@ -262,7 +263,8 @@ class Reader:
         home = Path(home).absolute() if home else None
         home_id = directory_identity(home) if home is not None else UNKNOWN
         if home == target or target_id == home_id:
-            self.gap(WORKSPACE_HOME)
+            positions = (str(i) for i, root in enumerate(normalized, 1) if root == target)
+            self.gap(WORKSPACE_HOME + ", ".join(positions))
             return
         if home_id is UNKNOWN or unresolved_home_alias(target_id, home_id):
             self.gap(WORKSPACE_HOME_UNKNOWN)

@@ -284,6 +284,48 @@ class WorkspaceSettingsTests(ConfigCase):
                 self.assertIn(expected, report["inspection_gaps"])
                 self.assertEqual(report["risks"], [])
 
+    def test_settings_folder_message_names_the_list_entry_and_its_edit(self):
+        build = str(self.workspace / "private-build-output")
+        home = str(self.target)
+        with patch.dict(os.environ, {"CODEX_HOME": home}):
+            for position, roots in [(2, [build, home]), (1, [home, build])]:
+                with self.subTest(position=position):
+                    report = self.run_report(self.settings(roots), fmt="markdown")
+                    self.assertIn(f"**Entry {position} in `writable_roots` lists your Codex settings folder "
+                                  "as writable.**", report)
+                    self.assertIn("settings and saved approvals that affect future sessions", report)
+                    self.assertIn(f"remove entry {position} under `[sandbox_workspace_write]`", report)
+                    self.assertIn("rerun stay-safe", report)
+                    self.assertIn("whether commands in your current session can write there", report)
+                    self.assertNotIn("Select the project directory", report)
+                    self.assertNotIn("private-build-output", report)
+        separate_home = self.workspace / "private-separate-home"
+        separate_home.mkdir()
+        with patch.dict(os.environ, {"CODEX_HOME": str(separate_home)}):
+            project = self.run_report(self.settings([build, home]), fmt="markdown")
+        self.assertIn("Your config lists the project's `.codex` directory as writable.", project)
+        self.assertNotIn("your Codex settings folder", project)
+
+    def test_repeated_settings_folder_lists_every_matching_position_together(self):
+        home = str(self.target)
+        build = str(self.workspace / "private-build-output")
+        same = str(self.workspace / "unused" / ".." / ".codex")
+        with patch.dict(os.environ, {"CODEX_HOME": home}):
+            report = self.run_report(self.settings([home, build, same]), fmt="markdown")
+        self.assertIn("**Entries 1, 3 in `writable_roots` list your Codex settings folder as writable.**", report)
+        self.assertIn("remove entries 1, 3 under `[sandbox_workspace_write]`", report)
+
+    def test_removing_only_the_settings_folder_leaves_the_other_folder_unchecked(self):
+        build = str(self.workspace / "private-build-output")
+        home = str(self.target)
+        with patch.dict(os.environ, {"CODEX_HOME": home}):
+            before = self.run_report(self.settings([build, home]), fmt="markdown")
+            after = self.run_report(self.settings([build]), fmt="markdown")
+        self.assertIn("lists your Codex settings folder as writable", before)
+        self.assertNotIn("your Codex settings folder", after)
+        self.assertIn("Not checked: other effects of extra writable folders", section(after, "Not checked"))
+        self.assertNotIn("private-build-output", after)
+
     def test_user_codex_home_is_outside_the_project_settings_check(self):
         path = self.settings([str(self.target)])
         with patch.dict(os.environ, {"CODEX_HOME": str(self.target)}):
