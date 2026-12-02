@@ -31,8 +31,7 @@ can keep Claude, a subagent or a teammate working, such as a prompt hook on `Sto
 agent hook on `TeammateIdle`. stay-safe lists that hook in setup on purpose and doesn't
 count it as a finding: findings cover what Claude Code can do without asking you, and this
 hook [asks a model](../harnesses/claude-code.md) whether work should continue. It starts no
-command, posts nothing to a URL and approves no tool call. A command or HTTP hook on the
-same events is a finding. In setup,
+command, posts nothing to a URL and approves no tool call. In setup,
 [the entry says what the hook can do and where to delete it](../contracts/claims.md#hooks_that_keep_work_going-i-can-see-which-hooks-can-keep-claude-a-subagent-or-a-teammate-working-and-how-to-remove-each-one).
 
 ## Example finding
