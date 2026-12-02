@@ -169,7 +169,7 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertIn("Permission mode: `plan`", markdown)
 
         report, markdown = reports("--config", str(user), status=2)
-        self.assertIn("missing, unreadable", report["inspection_gaps"][0])
+        self.assertEqual(report["inspection_gaps"], ["settings-1: stay-safe couldn't find the file you selected."])
         self.assertNotIn("create", markdown.lower())
         user.write_text("{}", encoding="utf-8")
         report, markdown = reports("--config", str(user), status=2)
@@ -241,9 +241,12 @@ class ClaudeSettingsTests(ConfigCase):
     def test_unreadable_files_give_a_gap_and_no_entries(self):
         bad = ("settings-1: Settings file is missing, unreadable, a symlink, or not a JSON object; "
                "raw errors were withheld.")
-        for text in ("{not json", "[]", '"text"'):
+        for text, reason in (("{not json", "settings-1: The JSON parser stopped at line 1."),
+                             ("[]", "settings-1: This file contains a list. Claude Code settings need a JSON object."),
+                             ('"text"', bad)):
             with self.subTest(text=text):
-                self.assertEqual(self.read(text), ([], [bad]))
+                self.assertEqual(self.read(text), ([], [reason]))
+                self.assertEqual(self.read(text, discovered=True), ([], [bad]))
         template = '{"permissions":{"defaultMode":"default","allow":["Bash"]},"cleanupPeriodDays":%s}'
         for token in ("NaN", "Infinity", "-Infinity"):
             with self.subTest(token=token):
@@ -255,7 +258,8 @@ class ClaudeSettingsTests(ConfigCase):
         link = self.root / "link.json"
         link.symlink_to(self.config("{}", "target.json"))
         self.assertEqual(read_file(link, "settings-1"), ([], [bad]))
-        self.assertEqual(read_file(self.root / "missing.json", "settings-1"), ([], [bad]))
+        self.assertEqual(read_file(self.root / "missing.json", "settings-1"),
+                         ([], ["settings-1: stay-safe couldn't find the file you selected."]))
         entries, gaps = read_file(self.root / "missing.json", "settings-1", discovered=True)
         self.assertEqual(self.catalog(entries)["settings"], (["absent"], set()))
 

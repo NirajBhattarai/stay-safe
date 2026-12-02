@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from stay_safe.cli import main
 from stay_safe.codex import open_input
-from tests.support import ConfigCase, INCOMPLETE
+from tests.support import ConfigCase, INCOMPLETE, agent_home, run_home, section
 
 MISSING = 'Selected config file is missing. Check the path supplied to --config.'
 SYMLINK = 'Selected config file is a symlink and was not followed. Select its target file explicitly with --config.'
@@ -63,3 +63,44 @@ class SelectedConfigFailureTests(ConfigCase):
                     for private in (str(self.root), 'alice@example.com', 'private-content-marker', 'private-error-marker'):
                         self.assertNotIn(private, text)
                     self.assertNotIn('readlink', text)
+
+    def test_skipped_claude_file_shows_its_reason_and_fix_without_exposing_private_input(self):
+        home = agent_home(self.root)
+        selected = self.root / 'private-filename.json'
+        missing = "**stay-safe couldn't find the file you selected.**"
+        listing = "**This file contains a list. Claude Code settings need a JSON object.**"
+        syntax = "**stay-safe couldn't read this file.** The JSON parser stopped at line {}."
+        repair = "Check the syntax around that line and run again."
+        broken = '{"private-content":\n\nprivate-content}'
+        for content, reason, action in (
+            (None, missing, "Check the path after `--config` and run again."),
+            (broken, syntax.format(3), repair),
+            ("\n\n" + broken, syntax.format(5), repair),
+            ('[]', listing, "Check that you selected the settings file you meant to inspect."),
+            ('["private-content"]', listing, "Check that you selected the settings file you meant to inspect."),
+        ):
+            with self.subTest(content=content):
+                if content is not None:
+                    selected.write_text(content, encoding="utf-8")
+                run = run_home(home, "--agent", "claude", "--config", str(selected))
+                self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                gaps = section(run.stdout, "Claude Code not checked").split("\n\n", 1)[1]
+                self.assertEqual(gaps, f"{reason}\n\n*What to do:* {action}\n\n*File `settings-1`*")
+                for private in (str(self.root), selected.name, "private-content", "Expecting value"):
+                    self.assertNotIn(private, run.stdout)
+
+    def test_skipped_claude_file_and_readable_finding_keep_their_labels_in_either_order(self):
+        home = agent_home(self.root)
+        missing = self.root / "private-missing.json"
+        good = self.config('{"permissions":{"defaultMode":"plan"},"apiKeyHelper":"private-content"}', 'good.json')
+        for first, second, gap_source, finding_source in (
+            (missing, good, "settings-1", "settings-2"),
+            (good, missing, "settings-2", "settings-1"),
+        ):
+            with self.subTest(gap_source=gap_source):
+                run = run_home(home, "--agent", "claude", "--config", str(first), "--config", str(second))
+                self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                gap = section(run.stdout, "Claude Code not checked")
+                self.assertIn("**stay-safe couldn't find the file you selected.**", gap)
+                self.assertIn(f"*File `{gap_source}`*", gap)
+                self.assertIn(f"setting `{finding_source}:apiKeyHelper`", section(run.stdout, "Claude Code findings"))
