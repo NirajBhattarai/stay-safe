@@ -135,3 +135,17 @@ class SkippedHookFields(ConfigCase):
         self.assertIn("invalid `headers`, and Claude Code skipped such a hook in our test", explanation)
         self.assertIn("invalid `once`", explanation)
         self.assertIn("can't tell whether Claude Code runs it", explanation)
+
+    def test_sarif_gap_distinguishes_a_recorded_prompt_skip_from_an_unverified_agent(self):
+        hooks = [self.hook("prompt", model=5), self.hook("agent", model=5)]
+        for disabled in (False, True):
+            with self.subTest(disabled=disabled):
+                sarif = json.loads(self.scan(hooks, disabled=disabled, output="sarif"))
+                notes = sarif["runs"][0]["invocations"][0]["toolExecutionNotifications"]
+                gaps = [note["message"]["text"] for note in notes if "model under hooks.PreToolUse" in note["message"]["text"]]
+                self.assertTrue(gaps)
+                if disabled:
+                    self.assertTrue(all("skipped" not in gap and "whether Claude Code runs" not in gap for gap in gaps))
+                else:
+                    self.assertTrue(any("hook 1 " in gap and "skipped" in gap for gap in gaps))
+                    self.assertTrue(any("hook 2 " in gap and "can't tell whether Claude Code runs" in gap for gap in gaps))
