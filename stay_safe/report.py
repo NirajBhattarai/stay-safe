@@ -5,7 +5,7 @@ import re
 
 from .codex import (APP_TOOL_REVIEWER_GAP, APPROVALS, EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, INLINE_MCP_VALUES,
                     INLINE_PROFILE_OVERRIDE, INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_PROFILE_SELECTOR,
-                    MCP_HTTP_AUTH_FIELDS, LEGACY_PROFILE_SELECTOR,
+                    MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT, LEGACY_PROFILE_SELECTOR,
                     LEGACY_PROFILE_TABLES, PROFILE_LOADER_VERSION, ROOT_HOME_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
                     WORKSPACE_HOME, WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, read_file)
 from .codex_rules import UNCHECKED_RULE_LINES, other_files, read_file as read_rules
@@ -435,6 +435,9 @@ REVIEW_ROOTS = ("Review each folder in `writable_roots` and remove any that comm
                 "such as the Docker socket (`/var/run/docker.sock`).")
 GAPS = {
     ENV_GAP: "**Not checked: other fields under `[shell_environment_policy]`.** " + ENV_SCOPE,
+    MCP_LAUNCH_ENVIRONMENT: ("**Not checked: where `{label}` would run.** Its command is configured to run in a named "
+                             "environment. stay-safe did not check whether the environment exists or which machine "
+                             "would run the program."),
     INLINE_MCP_VALUES: "**Not checked: inline values in `{label}`.** stay-safe did not check these entries for credentials.",
     INVALID_MCP_MAP: "**Codex cannot load this configuration.** `{label}` must be a table of strings.",
     "Unchecked section {label}; its settings were not evaluated.":
@@ -678,6 +681,7 @@ ABSENT = {
 }
 STEPS = {
     ENV_GAP: "Review the other fields under `[shell_environment_policy]`, including any filters or added variables.",
+    MCP_LAUNCH_ENVIRONMENT: "Check which environment Codex has registered for this server and review its access.",
     INLINE_MCP_VALUES: "Review the entries for credentials in your own configuration file.",
     INVALID_MCP_MAP: "Give each entry in `{label}` a quoted string value, or remove the setting.",
     "Unchecked section {label}; its settings were not evaluated.":
