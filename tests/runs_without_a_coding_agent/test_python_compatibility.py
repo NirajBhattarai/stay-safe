@@ -17,9 +17,8 @@ class PythonCompatibilityTests(unittest.TestCase):
             home.mkdir()
             config = root / "config.toml"
             sample = (ROOT / "tests/runs_without_a_coding_agent/sample.toml").read_text(encoding="utf-8")
-            cases = [(sample, 0), ('approval_policy = [', 2)]
-            if sys.version_info < (3, 15):
-                cases.append((sample.replace("never", r"\x6eever"), 2))
+            toml_1_1_status = 0 if sys.version_info >= (3, 15) else 2
+            cases = [(sample, 0), ('approval_policy = [', 2), (sample.replace("never", r"\x6eever"), toml_1_1_status)]
             for value, status in cases:
                 with self.subTest(value=value):
                     config.write_text(value, encoding="utf-8")
