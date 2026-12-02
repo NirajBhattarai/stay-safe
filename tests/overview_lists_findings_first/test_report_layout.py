@@ -2,6 +2,7 @@ import json
 import subprocess
 import sys
 
+from stay_safe.report import inspect, render
 from tests.support import INCOMPLETE
 from tests.support import ConfigCase, ROOT, section
 
@@ -114,3 +115,16 @@ class ReportLayoutTests(ConfigCase):
                 self.assertEqual("Problems in your config file" in opening, bool(header))
                 self.assertEqual("remove `http_headers` from `[mcp_servers.git]`" in opening, bool(header))
                 self.assertEqual("Your `git` MCP server can start a program on your computer." in opening, not header)
+
+    def test_only_the_file_with_the_rejected_header_gets_the_repair_first_instruction(self):
+        settings = 'approval_policy = "on-request"\nshell_environment_policy.inherit = "none"\n'
+        broken = self.config(settings + '[mcp_servers.git]\ncommand = "fixture-program"\nhttp_headers = {}\n', "a.toml")
+        valid = self.config(settings, "b.toml")
+        for paths in ([broken, valid], [valid, broken]):
+            with self.subTest(first=paths[0].name):
+                opening = render(inspect(paths)).split("## Findings (", 1)[0]
+                for index, path in enumerate(paths, 1):
+                    start = f"**Which folders can Codex change?** `config-{index}`"
+                    question = next(p for p in opening.split("\n\n") if p.startswith(start))
+                    self.assertIn("`/status`", question)
+                    self.assertEqual("After fixing" in question, path == broken)
