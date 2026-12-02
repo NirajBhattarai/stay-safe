@@ -8,6 +8,29 @@ SETTINGS = ('{"permissions": {"defaultMode": "bypassPermissions", "allow": ["Bas
 
 
 class ClaudeAdviceTests(ConfigCase):
+    def test_command_edits_name_the_user_file_or_selected_snapshot(self):
+        commands = {"apiKeyHelper": "private-key",
+                    "fileSuggestion": {"type": "command", "command": "private-files"},
+                    "statusLine": {"type": "command", "command": "private-status"}}
+        settings = json.dumps({"permissions": {"defaultMode": "default"}, **commands})
+        home = agent_home(self.root, claude=settings)
+        second = self.config(settings, "private-settings.json")
+        for args, command, paths in (
+            ((), "the command from your user settings", ["~/.claude/settings.json"]),
+            (("--config", str(home / ".claude/settings.json"), "--config", str(second)),
+             "the selected file’s command", ["<settings-1>", "<settings-2>"]),
+        ):
+            with self.subTest(paths=paths):
+                run = run_home(home, "--agent", "claude", *args)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                blocks = items(section(run.stdout, "Claude Code findings"))
+                self.assertEqual(len(blocks), len(paths) * len(commands))
+                for number, path in enumerate(paths, 1):
+                    for name in commands:
+                        block, = [b for b in blocks if f"· setting `settings-{number}:{name}`" in b]
+                        self.assertIn(f"To stop using {command}, remove `{name}` from `{path}`.", block)
+                self.assertNotIn("private-", run.stdout)
+
     def test_auto_mode_edit_is_conditional_on_user_settings(self):
         settings = '{"permissions":{"defaultMode":"auto"}}'
         home = agent_home(self.root, claude=settings)

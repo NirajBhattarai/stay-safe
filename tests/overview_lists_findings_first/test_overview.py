@@ -7,7 +7,7 @@ import sys
 from stay_safe.report import inspect, render
 from tests.support import SELECTOR_GAP
 from tests.support import without_rule_links
-from tests.support import INCOMPLETE, REPORT, ROOT, ConfigCase, copy_checkout, run_checkout, section
+from tests.support import INCOMPLETE, REPORT, ROOT, ConfigCase, agent_home, copy_checkout, run_checkout, run_home, section
 
 GROUP_1 = "**Command approvals and file access**"
 GROUP_2 = "**Network access, credentials, and connected tools**"
@@ -106,6 +106,39 @@ class Targets(HTMLParser):
 
 
 class OverviewTests(ConfigCase):
+    def test_claude_command_titles_name_the_source_and_trigger(self):
+        settings = {"permissions": {"defaultMode": "default"}, "apiKeyHelper": "private-helper",
+                    "fileSuggestion": {"type": "command", "command": "private-suggest"},
+                    "statusLine": {"type": "command", "command": "private-status"}}
+        home = agent_home(self.root, claude=json.dumps(settings))
+        project = self.root / "repo"
+        path = project / ".claude/settings.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps(settings), encoding="utf-8")
+        hosted = run_home(home, "--agent", "claude", cwd=project, CLAUDE_CODE_REMOTE="true")
+        self.assertEqual(hosted.returncode, 0, hosted.stderr)
+        hosted_overview = hosted.stdout.split("## Claude Code findings", 1)[0]
+        self.assertEqual(re.findall(r"^\d+\. \[(.*?)\]\(", hosted_overview, re.M),
+                         ["`apiKeyHelper`", "`fileSuggestion`", "`statusLine`"])
+        for scope, command, args in (
+            ("project", "the project’s command", ()),
+            ("selected", "the selected file’s command", ("--config", str(path))),
+            ("user", "the command from your user settings", ()),
+        ):
+            with self.subTest(scope=scope):
+                if scope == "user":
+                    path.unlink()
+                run = run_home(home, "--agent", "claude", *args, cwd=project)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                overview = run.stdout.split("## Claude Code findings", 1)[0]
+                credential_command = "this project’s command" if scope == "project" else command
+                self.assertEqual(re.findall(r"^\d+\. \[(.*?)\]\(#claude-code-finding-\d+\)$", overview, re.M), [
+                    f"Claude Code can run {credential_command} to get a credential for model requests.",
+                    f"When you type `@` in a trusted project, Claude Code can run {command} to suggest files.",
+                    f"Once the project is trusted, Claude Code can run {command} to update your status line.",
+                ])
+                self.assertNotIn("private-", run.stdout)
+
     def test_claude_finding_groups_keep_numbered_lists_in_markdown_and_html(self):
         path = self.config(json.dumps({"permissions": {"defaultMode": "default",
                                                       "allow": ["Bash", "Bash(git status)", "WebFetch"]}}))

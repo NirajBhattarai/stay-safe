@@ -52,6 +52,14 @@ WHAT = {
         "Keep it if you trust the address. Stricter: remove the HTTP hook, or set `allowedHttpHookUrls` to the "
         "addresses you trust.",
 }
+COMMAND_MESSAGES = {
+    "apiKeyHelper": ("Claude Code can run {} to get a credential for model requests.",
+                     "getting a credential for model requests"),
+    "fileSuggestion": ("When you type `@` in a trusted project, Claude Code can run {} to suggest files.",
+                       "typing `@`"),
+    "statusLine": ("Once the project is trusted, Claude Code can run {} to update your status line.",
+                   "updating your status line"),
+}
 LOCAL_COMMAND_USE = {"sshHostCommands": 'When you select a configured SSH connection to create a machine, Claude Desktop can run the connection’s `command` on your computer. Desktop connects to the host the command prints. Creating another machine for the same connection can run the command again.',
                      "processWrapper": 'On macOS and Linux, Claude Code 2.1.210 or later can use `processWrapper` when it starts another Claude Code process, including a background session or a split-pane teammate. If you set `CLAUDE_CODE_PROCESS_WRAPPER`, Claude Code uses that launcher instead.'}
 HEADLINES = {
@@ -621,19 +629,22 @@ def hook_advice(rule, details, path):
     return what, change, check, why
 
 
-def finding(risk, path, number, details=None, source_scope=None):
+def finding(risk, path, number, details=None, source_scope=None, cloud=False):
     from .report import FINDINGS
     rule = risk["rule"]
+    title = risk["explanation"]
+    lead = f"**{title}**"
     what = WHAT[rule, scope(risk)]
     why = WHY.get((rule, scope(risk)), WHY[rule])
     if rule == "commands_without_prompts" and source_scope == "project":
-        return (f"**{risk['explanation']}** {why}", FINDINGS[rule]["how"],
+        return (title, f"{lead} {why}", FINDINGS[rule]["how"],
                 "*What to do:* Run `claude --version`. If the session uses bypass, change the setting or startup "
                 "flag that selects it for that version.")
     if details is not None:
         what, change, check, why = hook_advice(rule, details, path)
     elif rule == "configured_program":
         name = risk["entry"].partition(":")[2]
+        title = f"`{name}`"
         change = f"*Change it:* Remove `{name}` from {path} using a text editor."
         field = f"{name}.command" if name in WORKSPACE_COMMANDS else name
         check = (f"*Check:* Read the command in `{field}` in {path}. If it calls a script, read that script "
@@ -644,6 +655,15 @@ def finding(risk, path, number, details=None, source_scope=None):
                      "If it calls a script, read that script before you trust it.")
         if PROJECT in risk["configured_evidence"]:
             check += " In a git repository, `git log -p -- .claude/` shows who changed the settings and scripts there."
+        if name in COMMAND_MESSAGES and not cloud:
+            command = {"project": "the project’s command", "user": "the command from your user settings"}.get(
+                source_scope, "the selected file’s command")
+            title_template, trigger = COMMAND_MESSAGES[name]
+            subject = "this project’s command" if name == "apiKeyHelper" and source_scope == "project" else command
+            title = title_template.format(subject)
+            advice = (f"*What to do:* If someone changes that command, {trigger} could run code you didn’t intend. "
+                      f"To stop using {command}, remove `{name}` from {path}.")
+            return title, lead, FINDINGS[rule]["how"], f"{advice}\n\n{check}"
     elif rule == "commands_without_prompts":
         change = (f"*Change it:* `permissions.defaultMode` in {path}, or ask Claude Code: \"Edit {path} to set "
                   f"`permissions.defaultMode` to `default`; show only what you change.\"")
@@ -658,7 +678,7 @@ def finding(risk, path, number, details=None, source_scope=None):
         change = (f"*Change it:* rule {number} of `permissions.allow` in {path}, or ask Claude Code: \"Show me rule "
                   f"{number} of `permissions.allow` in {path} and remove it; show only what you change.\"")
         check = f"*Check:* Look at `permissions.allow` in {path}."
-    return (f"**{risk['explanation']}** {why}", FINDINGS[rule]["how"],
+    return (title, f"{lead} {why}", FINDINGS[rule]["how"],
             "\n\n".join([f"*What to do:* {what}", change, check]))
 
 
@@ -778,9 +798,10 @@ def markdown(report, files=None):
     for number, risk in enumerate(risks, 1):
         source, _, name = risk["entry"].partition(":")
         path = f"`{files[source]}`" if source in files else f"`<{source}>`"
-        lead, how, step = finding(risk, path, name.rsplit(".", 1)[-1], report.get("_hooks", {}).get(risk["entry"]),
-                                  report.get("_source_scopes", {}).get(source))
-        titles.append(f"`{name}`" if name in HELPER_USE or name in WORKSPACE_COMMANDS or name in LOCAL_COMMAND_SCOPE else lead[2:].split("**", 1)[0])
+        title, lead, how, step = finding(risk, path, name.rsplit(".", 1)[-1],
+                                         report.get("_hooks", {}).get(risk["entry"]),
+                                         report.get("_source_scopes", {}).get(source), cloud)
+        titles.append(title)
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i
                               for i in risk["incidents"])
         rule = f"`{risk['rule']}`"
