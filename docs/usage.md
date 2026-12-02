@@ -65,26 +65,28 @@ you actually installed instead.
 
 ## Other ways to run
 
-Keep your terminal in the project you want to scan. These commands use a pinned preview with Python 3.9 support. The last command in each example runs the scanner by its path. You can append the same options as in the README.
+Keep your terminal in the project you want to scan. The last command in each example runs the scanner by its path. You can append the same options as in the README.
 
 ### Source preview
+
+These Git and ZIP commands use a pinned revision with Python 3.9 support.
 
 #### With Git
 
 ```sh
 scanner_dir=$(mktemp -d) &&
   git -C "$scanner_dir" init --quiet &&
-  git -C "$scanner_dir" fetch --quiet --depth=1 https://github.com/chalkbadger/stay-safe.git 3c4c2f0e18a87896db780b11682849be023c6916 &&
+  git -C "$scanner_dir" fetch --quiet --depth=1 https://github.com/chalkbadger/stay-safe.git eb27f7805dfc8e3d42c3ffb0934900099db5195a &&
   git -C "$scanner_dir" checkout --quiet --detach FETCH_HEAD &&
   python3 -I -B "$scanner_dir/stay_safe"
 ```
 
 #### Without Git
 
-[Download the preview ZIP](https://github.com/chalkbadger/stay-safe/archive/3c4c2f0e18a87896db780b11682849be023c6916.zip) and extract it in your Downloads folder. From your project, run:
+[Download the preview ZIP](https://github.com/chalkbadger/stay-safe/archive/eb27f7805dfc8e3d42c3ffb0934900099db5195a.zip) and extract it in your Downloads folder. From your project, run:
 
 ```sh
-python3 -I -B "$HOME/Downloads/stay-safe-3c4c2f0e18a87896db780b11682849be023c6916/stay_safe"
+python3 -I -B "$HOME/Downloads/stay-safe-eb27f7805dfc8e3d42c3ffb0934900099db5195a/stay_safe"
 ```
 
 If you extracted the ZIP elsewhere, use the absolute path to its `stay_safe` folder.
