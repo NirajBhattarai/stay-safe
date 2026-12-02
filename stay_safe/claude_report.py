@@ -791,8 +791,7 @@ def gap(text, files, entries, gaps):
         lead_step = lead, step + message.removeprefix(AUTO_MODE_GAP)
     elif message.startswith(JSON_STOPPED):
         lead_step = (f"**stay-safe couldn't read this file.** {message}", "Check the syntax around that line and run again.")
-    elif message == FLAG_GAP and flag_winner(source, entries):
-        winner = flag_winner(source, entries)
+    elif message == FLAG_GAP and (winner := flag_winner(source, entries)):
         lead_step = (f"**Not checked: `disableAllHooks`.** It isn't `true` or `false` in this file. "
                      f"`{files.get(winner, winner)}` sets it to `true`, so stay-safe treats your hooks as off.",
                      GAPS[FLAG_GAP][1])

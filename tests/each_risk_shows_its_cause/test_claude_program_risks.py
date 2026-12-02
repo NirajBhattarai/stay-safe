@@ -148,6 +148,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         on = "**Not checked: `disableAllHooks`.** It isn't `true` or `false`, so stay-safe treats your hooks as on."
         off = ("**Not checked: `disableAllHooks`.** It isn't `true` or `false` in this file. `.claude/settings.json` "
                "sets it to `true`, so stay-safe treats your hooks as off.")
+        step = "\n\n*What to do:* Set it to `true` or `false`.\n\n*File `~/.claude/settings.json`*"
         cases = {"true": ({"disableAllHooks": True}, [], [user_gap, UNREAD],
                           [LINE, "turned off by disableAllHooks in settings-2"], off),
                  "false": ({"disableAllHooks": False}, [("settings-1:hooks", "configured_program")], [user_gap],
@@ -160,9 +161,14 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                 self.assertEqual(self.result(run, report), (2, INCOMPLETE, "Claude Code", risks, gaps))
                 self.assertEqual(self.catalog(report, "hooks"), {"settings-1": ["command withheld", *hooks]})
                 markdown = run_home(home, cwd=folder).stdout
-                self.assertIn(lead, markdown)
+                self.assertIn(lead + step, markdown)
                 self.assertNotIn(on if lead == off else off, markdown)
                 self.assertNotIn("seed", run.stdout + markdown)
+        home, folder = self.case("project-invalid-user-true", {**HOOK, "disableAllHooks": True},
+                                 {"disableAllHooks": "yes"})
+        markdown = run_home(home, cwd=folder).stdout
+        self.assertIn(on + step.replace("~/.claude/settings.json", ".claude/settings.json"), markdown)
+        self.assertNotIn("treats your hooks as off", markdown)
 
     def test_a_background_pre_tool_use_command_cannot_decide(self):
         line = "PreToolUse: matcher group 1, hook 1"
