@@ -157,6 +157,44 @@ class SkillsAndEnvironmentsTests(ConfigCase):
         self.assertEqual(self.run_report(codex, env=env),
                          (2, ['~/.agents/skills holds Codex skills that were not inspected.']))
 
+    def test_one_review_location_when_both_skills_paths_reach_the_same_folder(self):
+        def dotdot(user):
+            (user / 'sub').mkdir()
+            return {'HOME': str(user), 'CODEX_HOME': str(user / 'sub' / '..' / '.agents')}
+
+        def linked_home(user):
+            link = self.root / f'{user.name}-link'
+            link.symlink_to(user, target_is_directory=True)
+            return {'HOME': str(link), 'CODEX_HOME': str(user / '.agents')}
+
+        def linked_skills(user):
+            codex = user / '.codex'
+            (codex / 'skills').mkdir(parents=True)
+            (user / '.agents' / 'skills').symlink_to(codex / 'skills', target_is_directory=True)
+            return {'HOME': str(user), 'CODEX_HOME': str(codex)}
+
+        cases = [('dot-dot in CODEX_HOME', dotdot),
+                 ('HOME through a link', linked_home),
+                 ('~/.agents/skills linked to the Codex skills folder', linked_skills)]
+        probe = self.root / 'Case-Probe'
+        probe.mkdir()
+        if (self.root / 'case-probe').exists():
+            cases.append(('CODEX_HOME in different letter case',
+                          lambda user: {'HOME': str(user),
+                                        'CODEX_HOME': str(user.parent / user.name.upper() / '.AGENTS')}))
+        for kind, setup in cases:
+            with self.subTest(kind=kind):
+                user = self.root / kind.replace(' ', '-').replace('/', '-').replace('~', '').lower()
+                (user / '.agents').mkdir(parents=True)
+                env = setup(user)
+                codex = user / '.codex' if (user / '.codex').exists() else user / '.agents'
+                (codex / 'config.toml').write_text(CONFIG)
+                skill = user / '.agents/skills/demo/SKILL.md'
+                skill.parent.mkdir(parents=True, exist_ok=True)
+                skill.write_text(SKILL)
+                self.assertEqual(self.run_report(codex, env=env),
+                                 (2, ['~/.agents/skills holds Codex skills that were not inspected.']))
+
     def test_unlistable_user_skills_folder_names_the_folder_it_could_not_check(self):
         home = self.home('denied')
         folder = home.parent / '.agents/skills/private-group'

@@ -123,18 +123,33 @@ def skills(root, found_gap, failure_gap):
     return None
 
 
+def folder_identity(path):
+    try:
+        info = path.stat()
+        return info.st_dev, info.st_ino
+    except OSError:
+        pass
+    try:
+        return path.resolve()
+    except (OSError, RuntimeError):
+        return path.absolute()
+
+
 def skill_gaps(home):
-    roots = {(home / "skills").absolute(): (
+    codex_root = (home / "skills").absolute()
+    roots = {folder_identity(codex_root): (codex_root, (
         "Codex home: skills holds Codex skills that were not inspected.",
         "Codex home: Could not check the skills folder. Check that you can open skills in your Codex folder.",
-    )}
+    ))}
     user = user_home()
     if user is not None and user.is_absolute():
-        roots[user / ".agents" / "skills"] = (
+        user_root = user / ".agents" / "skills"
+        key = folder_identity(user_root)
+        roots[key] = (roots.get(key, (user_root,))[0], (
             "~/.agents/skills holds Codex skills that were not inspected.",
             "Could not check ~/.agents/skills. Check that you can open the folder.",
-        )
-    for root, (found_gap, failure_gap) in roots.items():
+        ))
+    for root, (found_gap, failure_gap) in roots.values():
         gap = skills(root, found_gap, failure_gap)
         if gap:
             yield gap
