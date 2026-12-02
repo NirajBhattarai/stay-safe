@@ -9,7 +9,7 @@ from tests.support import SELECTOR_GAP
 from tests.support import without_rule_links
 from tests.support import INCOMPLETE, REPORT, ROOT, ConfigCase, copy_checkout, run_checkout, section
 
-GROUP_1 = "**Nothing stands between a mistaken or injected instruction and your computer**"
+GROUP_1 = "**Command approvals and file access**"
 GROUP_2 = "**Network access, credentials, and connected tools**"
 GROUP_3 = "**Something else has to be tampered with first**"
 NOT_RANKED = ("**Based on Codex's source code and not yet seen in a live run, so stay-safe has no basis to rank these. "
@@ -184,6 +184,29 @@ class OverviewTests(ConfigCase):
         self.assertEqual(listed(render(self.report(SANDBOX_ONLY), "markdown")),
                          [(GROUP_1, 1, f"[{SANDBOX_OFF}](#finding-1)"),
                           (GROUP_1, 2, f"[{MOST_COMMANDS}](#finding-2)")])
+
+    def test_command_overview_explains_what_each_configured_sandbox_allows(self):
+        sample = (ROOT / "tests/runs_without_a_coding_agent/sample.toml").read_text()
+        full = sample.replace('"read-only"', '"danger-full-access"')
+        read_only_summary = ("Permitted commands can run without asking. "
+                             "Commands in the read-only sandbox can't change files.")
+        full_summary = ("These settings turn off the filesystem sandbox. "
+                        "Ordinary commands can run without asking and can change files your account can write.")
+        for config, expected, other in ((sample, read_only_summary, full_summary), (full, full_summary, read_only_summary)):
+            with self.subTest(config=config):
+                report = render(self.report(config), "markdown")
+                summary = " ".join(overview(report)).split(LEAD_IN)[0]
+                self.assertIn(expected, summary)
+                self.assertNotIn(other, summary)
+                self.assertNotIn("whole computer unchecked", summary)
+                self.assertEqual(listed(report)[0][0], "**Command approvals and file access**")
+
+        mixed = " ".join(overview(render(self.report(full, sample), "markdown"))).split(LEAD_IN)[0]
+        self.assertIn(f"`config-1`: {full_summary}", mixed)
+        self.assertIn(f"`config-2`: {read_only_summary}", mixed)
+        conflict = sample + 'default_permissions = "custom"\n'
+        summary = " ".join(overview(render(self.report(conflict), "markdown"))).split(LEAD_IN)[0]
+        self.assertNotIn(read_only_summary, summary)
 
     def test_network_credentials_and_tools_group_uses_topic_and_count(self):
         network = QUIET.replace("read-only", "workspace-write") + "[sandbox_workspace_write]\nnetwork_access = true\n"
