@@ -101,28 +101,44 @@ class ReportLayoutTests(ConfigCase):
                 for name in ("docs", "calendar"):
                     location = f"`[mcp_servers.{name}]`"
                     if name in broken:
-                        line = next(line for line in problems.splitlines() if location in line)
-                        self.assertIn("`enabled = false`", line)
-                        self.assertNotIn("`enabled = true`", line)
+                        self.assertEqual(problems.count(location), 1)
+                        self.assertIn(f"Under {location}, remove the quotes and use `enabled = false` "
+                                      "to turn the server off.", problems)
                     else:
                         self.assertNotIn(location, opening)
                         self.assertIn(f"MCP server `{name}`: off", details)
                 self.assertNotIn("fixture-program", run.stdout)
                 self.assertNotIn("fixture.invalid", run.stdout)
 
-    def test_server_switch_advice_preserves_quoted_true_and_offers_both_choices_for_other_types(self):
-        settings = ('approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
-                    'shell_environment_policy.inherit = "none"\n[mcp_servers."team.git"]\n'
-                    'url = "https://fixture.invalid"\nenabled = ')
-        for value in ('"true"', '"private-setting-value"', '["private-setting-value"]', "1"):
+    def server_switch_report(self, value):
+        settings = ('[mcp_servers."team.git"]\nurl = "https://fixture.invalid"\nenabled = ')
+        return render(inspect([self.config(settings + value)]))
+
+    def test_quoted_true_shows_the_unquoted_edit_to_turn_the_server_on(self):
+        problem = section(self.server_switch_report('"true"'), "Problems in your config file")
+        self.assertIn('Under `[mcp_servers."team.git"]`, remove the quotes and use `enabled = true` '
+                      'to turn the server on.', problem)
+        self.assertNotIn("`enabled = false`", problem)
+
+    def test_an_unrecognized_switch_value_offers_both_unquoted_choices(self):
+        for value in ('"private-setting-value"', '["private-setting-value"]', "1"):
             with self.subTest(value=value):
-                report = render(inspect([self.config(settings + value)]))
+                report = self.server_switch_report(value)
                 problem = section(report, "Problems in your config file")
-                self.assertIn('`[mcp_servers."team.git"]`', problem)
-                self.assertIn("`enabled = true`", problem)
-                self.assertIn("on", problem)
-                self.assertEqual("`enabled = false`" in problem, value != '"true"')
+                self.assertIn('Under `[mcp_servers."team.git"]`, use `enabled = false` to turn the server off '
+                              'or `enabled = true` to turn it on.', problem)
+                self.assertIn("unquoted", problem)
                 self.assertNotIn("private-setting-value", report)
+
+    def test_server_switch_edits_for_private_names_identify_the_table_without_revealing_the_name(self):
+        config = self.config('[mcp_servers]\nother = 1\n[mcp_servers.visible]\nurl = "example"\n'
+                             '[mcp_servers."sk-private-first"]\nenabled = "false"\n'
+                             '[mcp_servers."sk-private-second"]\nenabled = "true"\n')
+        report = render(inspect([config]))
+        problems = section(report, "Problems in your config file")
+        self.assertIn("server table 2 (name withheld), remove the quotes and use `enabled = false`", problems)
+        self.assertIn("server table 3 (name withheld), remove the quotes and use `enabled = true`", problems)
+        self.assertNotIn("sk-private", report)
 
     def test_rejected_server_header_opens_with_the_edit_and_counts_once(self):
         settings = ('approval_policy = "on-request"\nsandbox_mode = "read-only"\n'

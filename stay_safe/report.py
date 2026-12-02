@@ -1249,13 +1249,32 @@ def command_summaries(report, labelled):
         yield f"`{source}`: {summary}" if labelled else summary
 
 
+def server_problem(message):
+    header = re.fullmatch(r"Codex cannot load this configuration because stdio MCP server ([\w.-]+) sets http_headers\.", message)
+    if header:
+        name = header[1]
+        table = config_name(["mcp_servers", name])
+        return (f"The `{name}` server uses `command` to start a program, but `http_headers` applies only to "
+                f"servers that connect over HTTP. To keep using the program, remove `http_headers` from `[{table}]`.")
+    switch = re.fullmatch(r'Codex cannot load this configuration because (\[mcp_servers\.[\w."-]+\]|MCP server table \d+) '
+                          r'sets enabled to (quoted false|quoted true|a non-boolean value)\.', message)
+    if switch:
+        section, reason = switch.groups()
+        where = f"Under `{section}`" if section.startswith("[") else f"In {section} (name withheld)"
+        if reason == "quoted false":
+            return f"{where}, remove the quotes and use `enabled = false` to turn the server off."
+        if reason == "quoted true":
+            return f"{where}, remove the quotes and use `enabled = true` to turn the server on."
+        return f"{where}, use `enabled = false` to turn the server off or `enabled = true` to turn it on. Leave the value unquoted."
+
+
 def report_problems(messages):
     problems, unchecked = [], []
     for text in messages:
-        found = re.fullmatch(r"(config-\d+): Codex cannot load this configuration because "
-                             r"stdio MCP server ([\w.-]+) sets http_headers\.", text)
-        if found:
-            problems.append(found.groups())
+        source, _, message = text.partition(": ")
+        edit = server_problem(message) if re.fullmatch(r"config-\d+", source) else None
+        if edit:
+            problems.append((source, edit))
         else:
             unchecked.append(text)
     return problems, unchecked
@@ -1288,12 +1307,16 @@ def introduction(report, files, read, problems, gaps, absent):
         paragraphs.append("Your rules file contains no saved approvals.")
     if problems:
         paragraphs.append(f"## Problems in your config file ({len(problems)})")
-        for source, name in problems:
+        by_file = {}
+        for source, edit in problems:
+            by_file.setdefault(source, []).append(edit)
+        for source, edits in by_file.items():
             label = f" (`{files.get(source) or source}`)" if len(read) > 1 else ""
-            table = config_name(["mcp_servers", name])
-            paragraphs.append(f"**Codex can't load your config file{label}.** The `{name}` server uses "
-                              f"`command` to start a program, but `http_headers` applies only to servers that "
-                              f"connect over HTTP. To keep using the program, remove `http_headers` from `[{table}]`.")
+            warning = f"**Codex can't load your config file{label}.**"
+            if len(edits) == 1:
+                paragraphs.append(f"{warning} {edits[0]}")
+            else:
+                paragraphs.extend([warning, "\n".join(f"- {edit}" for edit in edits)])
         if gaps or risks:
             paragraphs.append("## What else the report found")
     if risks:
