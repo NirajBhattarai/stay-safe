@@ -16,6 +16,30 @@ Claude Code command hooks appear as programs and HTTP hooks as network access. C
 
 With `--format json`, a single report is an object with a `harness` field. For two agents the outer object contains a `reports` array, with Codex first and Claude Code second.
 
+## Check which credential names a command receives
+
+From this checkout, run `python3 -m stay_safe --check-env` in an interactive terminal. With an installed version that supports the check, run `stay-safe --check-env`. Use the same launcher that produced the warning, with only `--check-env`. A run in a separate terminal describes the command in that terminal.
+
+To check a command inside Codex, ask it:
+
+> Run the private environment check in an interactive terminal in this session. Show me the recipient notice and wait for my reply. Only type “Show matching names” if I choose it here. If you cannot pause for my reply, stop.
+
+Anyone who can read that terminal can see a reveal. In Codex, the names enter the conversation when you choose **Show matching names**. Press Enter to finish with the names withheld. The ordinary report, including saved HTML and exports, never starts this check.
+
+| Service | Exact names checked |
+| --- | --- |
+| [GitHub CLI](https://cli.github.com/manual/gh_help_environment) | `GH_TOKEN`, `GITHUB_TOKEN` |
+| [OpenAI API](https://developers.openai.com/api/docs/quickstart) | `OPENAI_API_KEY` |
+| [Anthropic API](https://platform.claude.com/docs/en/cli-sdks-libraries/sdks/python) | `ANTHROPIC_API_KEY` |
+
+An empty variable still counts as present. A match tells you which variable to remove from the environment you use to start Codex. The check reads only names. Credentials stored under other names go undetected.
+
+If you need to inspect an unlisted name yourself, the existing Unix command below lists every name in the terminal where you run it. Use it in your own terminal. Its output can identify private projects.
+
+```sh
+awk 'BEGIN { for (name in ENVIRON) print name }'
+```
+
 ## Claude Code Cloud
 
 1. In Claude Desktop, start a new Code session outside Projects and choose an Anthropic-hosted environment under **Cloud**. You can also start at [claude.ai/code](https://claude.ai/code).

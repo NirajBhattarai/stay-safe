@@ -340,9 +340,9 @@ ADVICE = {
                 "list under `set`). Stricter: `inherit = \"none\"` (no inherited variables).",
         "where": "under `[shell_environment_policy]` (inside its `{{ }}` if it's on one line)",
         "ask": "Edit {file} to set `inherit = \"core\"` under `[shell_environment_policy]`",
-        "check": "In a terminal like the one you start Codex from, run "
-                 "`awk 'BEGIN {{ for (name in ENVIRON) print name }}'` to list the names of your environment variables "
-                 "without their values, and look for names that suggest credentials."},
+        "check": "To see which common API key or token names a command receives, rerun your stay-safe command with "
+                 "only `--check-env` in the Codex session you want to check. A run in another terminal checks only "
+                 "that command."},
     ("saved_approval", "prefix_rule", 2): {
         "what": "Replace it with a rule whose `pattern` has more words (it then covers only the commands you meant), "
                 "for example `[\"git\", \"status\"]` instead of `[\"git\"]`. Stricter: delete line {line}.",
