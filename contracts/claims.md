@@ -278,7 +278,7 @@ Issue: https://github.com/chalkbadger/stay-safe/issues/82
 Tests: [tests/overview_lists_findings_first/](../tests/overview_lists_findings_first/)
 
 - I see the same two numbered lists in the Claude Markdown overview and saved page. `test_overview.py::test_claude_finding_groups_keep_numbered_lists_in_markdown_and_html`
-- When I read the Codex overview, I can tell which files commands that run without asking can change under the configured sandbox. `test_overview.py::test_command_overview_explains_what_each_configured_sandbox_allows`
+- When I read the Codex overview, I see where my settings let commands change files without asking me. `test_overview.py::test_command_overview_explains_what_each_configured_sandbox_allows`
 - I see every finding once in the documented order, with matching details. `test_overview.py::test_every_finding_appears_once_in_policy_order_with_matching_details`
 - I see how many findings concern network access, credentials, or connected tools when that group appears. `test_overview.py::test_network_credentials_and_tools_group_uses_topic_and_count`
 - I follow identical titles from different files and reach the correct details. `test_overview.py::test_two_files_with_the_same_title_keep_their_labels_and_each_link_reaches_its_own_finding`

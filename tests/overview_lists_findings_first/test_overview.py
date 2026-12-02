@@ -188,7 +188,7 @@ class OverviewTests(ConfigCase):
     def test_command_overview_explains_what_each_configured_sandbox_allows(self):
         def summary(markdown):
             paragraphs = overview(markdown)
-            return " ".join(paragraphs[:paragraphs.index(LEAD_IN)])
+            return paragraphs[:paragraphs.index(LEAD_IN)]
 
         sample = (ROOT / "tests/runs_without_a_coding_agent/sample.toml").read_text()
         full = sample.replace('"read-only"', '"danger-full-access"')
@@ -200,9 +200,9 @@ class OverviewTests(ConfigCase):
             with self.subTest(config=config):
                 report = render(self.report(config), "markdown")
                 opening = summary(report)
-                self.assertIn(expected, opening)
+                self.assertEqual(opening.count(expected), 1, opening)
                 self.assertNotIn(other, opening)
-                self.assertNotIn("whole computer unchecked", opening)
+                self.assertNotIn("whole computer unchecked", " ".join(opening))
                 self.assertEqual(listed(report)[0][0], GROUP_1)
 
         mixed = summary(render(self.report(full, sample), "markdown"))
@@ -217,8 +217,8 @@ class OverviewTests(ConfigCase):
                 conflict = config + 'default_permissions = "custom"\n'
                 opening = summary(render(self.report(conflict), "markdown"))
                 self.assertIn("Permitted commands can run without asking.", opening)
-                self.assertNotIn("read-only sandbox", opening)
-                self.assertNotIn("turn off the filesystem sandbox", opening)
+                self.assertNotIn(read_only_summary, opening)
+                self.assertNotIn(full_summary, opening)
 
     def test_network_credentials_and_tools_group_uses_topic_and_count(self):
         network = QUIET.replace("read-only", "workspace-write") + "[sandbox_workspace_write]\nnetwork_access = true\n"
