@@ -221,6 +221,24 @@ class ClaudeProgramRiskTests(ConfigCase):
                     f"{kind} hook; prompt withheld", f"{event}: matcher group 1, hook 1; {effect}"]})
                 self.assertNotIn("seed", run.stdout)
 
+    def test_each_command_hook_has_its_trigger_effect_and_edit_location(self):
+        command = {"type": "command", "command": "private-program"}
+        group = {"hooks": [command, command]}
+        home, folder = self.case("four", {}, {"hooks": {"SessionStart": [group], "PreToolUse": [group]}})
+        run = run_home(home, cwd=folder)
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        change = run.stdout.split("*Change it, one hook at a time, using a text editor:*", 1)[1].split("*Check:*")[0]
+        for event, effect in (("SessionStart", "runs a command when a session starts"),
+                              ("PreToolUse", "can approve the tool call without asking you and change what it does")):
+            for position in (1, 2):
+                with self.subTest(event=event, hook=position):
+                    location = f"**Where to edit:** `.claude/settings.json`, under `hooks.{event}`, matcher group 1, hook {position}."
+                    self.assertEqual(change.count(location), 1)
+                    entry, change = change.split(location, 1)
+                    self.assertIn(effect, entry)
+                    if event == "PreToolUse":
+                        self.assertIn("before Claude uses a tool", entry)
+
     def test_removing_one_of_two_command_hooks_keeps_the_other(self):
         stop = [{"hooks": [{"type": "command", "command": "seed-a"}]}]
         tool = [{"matcher": "Bash", "hooks": [{"type": "command", "command": "seed-b"}]}]

@@ -113,6 +113,21 @@ class SkippedHookFields(ConfigCase):
                                "is what it runs", "trust the command it runs"):
                     self.assertNotIn(phrase, report)
 
+    def test_removing_only_the_decision_hook_leaves_the_invalid_shell_to_fix(self):
+        invalid = self.hook("command", shell="zsh")
+        pair = self.scan([invalid, self.hook("command")], output="markdown")
+        overview, details = pair.split("## Claude Code findings", 1)
+        self.assertIn("1. [Hook 2 can change a matching tool call or approve it without asking you.]"
+                      "(#claude-code-finding-1)", overview)
+        self.assertIn("Hook 1 has an invalid `shell`.** In our test, Claude Code skipped a command hook", details)
+        self.assertIn("If you don’t want hook 2 to make that decision, remove hook 2 from the first group "
+                      "under `hooks.PreToolUse`.", details)
+        after = self.scan([invalid], output="markdown")
+        self.assertNotIn("approve", after.split("## Claude Code findings", 1)[0])
+        self.assertNotIn("make that decision", after)
+        self.assertIn("Hook 1 has an invalid `shell`", after)
+        self.assertIn("Not checked: `shell`", after)
+
     def test_http_finding_and_mcp_gap_do_not_say_the_invalid_hook_sends_or_calls(self):
         for kind, fields in (("http", {"headers": 1}), ("mcp_tool", {"input": 1})):
             with self.subTest(kind=kind):
