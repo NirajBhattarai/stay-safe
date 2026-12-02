@@ -3,11 +3,12 @@ import json
 from pathlib import Path
 import re
 
-from .codex import (APP_TOOL_REVIEWER_GAP, APPROVALS, EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, INLINE_MCP_VALUES,
+from .codex import (APP_TOOL_REVIEWER_GAP, APPROVALS, CACHED_FULL_ACCESS_GAP, EMPTY_PROFILES, ENV_GAP,
+                    EXCLUDED_ACCOUNT, INLINE_MCP_VALUES,
                     INLINE_PROFILE_OVERRIDE, INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_PROFILE_SELECTOR,
                     MCP_HTTP_AUTH_FIELDS, LEGACY_PROFILE_SELECTOR,
                     LEGACY_PROFILE_TABLES, PROFILE_LOADER_VERSION, ROOT_HOME_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
-                    WORKSPACE_HOME, WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, read_file)
+                    WEB_SEARCH_MODES, WORKSPACE_HOME, WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, read_file)
 from .codex_rules import UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .repo_locations import setting_line
 from .rules import SANDBOX_OFF_EXPLANATION, evaluate
@@ -602,6 +603,10 @@ GAPS = {
     "Hook execution policy is outside reader coverage.":
         "**Not checked: whether your hooks are trusted and turned on.** stay-safe doesn't read the settings that "
         "decide whether Codex runs your hooks, so it treats each hook command as able to run.",
+    CACHED_FULL_ACCESS_GAP:
+        "**Not checked: whether Codex can use live search.** With full access, Codex prefers live search "
+        "over your cached setting if your model provider allows external web access and your search-mode "
+        "requirements allow live search. Stay-safe doesn't check either condition.",
     "web_search is unsupported or invalid; its value was withheld.":
         f"**Not checked: your web search setting.** Your `web_search` value isn't one stay-safe supports. {WITHHELD}",
     "Rules input is not a regular file.":
@@ -801,6 +806,9 @@ STEPS = {
     "hooks contains an invalid handler group.": "Fix or remove that hook group.",
     "Hook execution policy is outside reader coverage.":
         "Check which hooks Codex trusts and has turned on, and remove any you don't use.",
+    CACHED_FULL_ACCESS_GAP:
+        'Set `web_search = "disabled"` to turn off the built-in search tool, or keep `"cached"` and switch '
+        'to a restricted sandbox such as `sandbox_mode = "read-only"` so full access no longer promotes it to live search.',
     "web_search is unsupported or invalid; its value was withheld.":
         "Set it to `\"disabled\"`, `\"cached\"`, `\"indexed\"` or `\"live\"`.",
     "Rules input is not a regular file.": "Select the rules file itself with `--rules`.",
@@ -988,7 +996,7 @@ ORIGIN = {"explicit": "you set this", "default": "default"}
 
 def setup_words(keys, observation):
     if keys == ["web_search"]:
-        return f"`{observation}`"
+        return f"`{observation}`" if observation in WEB_SEARCH_MODES else f"({cell(observation)})"
     if keys == ["apps", "_default"] and observation == "disabled":
         return "off (this doesn't turn off your named apps)"
     if observation in SETUP_WORDS:
