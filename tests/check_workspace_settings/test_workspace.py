@@ -306,6 +306,15 @@ class WorkspaceSettingsTests(ConfigCase):
         self.assertIn("Your config lists the project's `.codex` directory as writable.", project)
         self.assertNotIn("your Codex settings folder", project)
 
+    def test_repeated_settings_folder_lists_every_matching_position_together(self):
+        home = str(self.target)
+        build = str(self.workspace / "private-build-output")
+        same = str(self.workspace / "unused" / ".." / ".codex")
+        with patch.dict(os.environ, {"CODEX_HOME": home}):
+            report = self.run_report(self.settings([home, build, same]), fmt="markdown")
+        self.assertIn("**Entries 1, 3 in `writable_roots` list your Codex settings folder as writable.**", report)
+        self.assertIn("remove entries 1, 3 under `[sandbox_workspace_write]`", report)
+
     def test_removing_only_the_settings_folder_leaves_the_other_folder_unchecked(self):
         build = str(self.workspace / "private-build-output")
         home = str(self.target)
