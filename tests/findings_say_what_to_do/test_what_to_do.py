@@ -75,29 +75,16 @@ def block(what, where, ask, check=None):
     return "\n\n".join(parts + ([f"*Check:* {check}"] if check else []))
 
 
-def automatic_group(kind, name, table, file=FILE):
-    allowlist = (", or list only the tools you use in `enabled_tools`"
-                 if kind == "MCP server" else "")
+def group_prompt(table, file=FILE):
     return block(
-        "Set `default_tools_approval_mode = \"writes\"` (uses server hints)"
-        f"{allowlist}. Stricter: `default_tools_approval_mode = \"prompt\"`.",
+        f'To request approval by default, set `default_tools_approval_mode = "prompt"` under `[{table}]`.',
         f"under `[{table}]`",
-        f"Edit {file} to set `default_tools_approval_mode = \"writes\"` for my `{name}` {kind}")
-
-
-def labels_group(kind, name, table, file=FILE):
-    allowlist = (", or list only the tools you use in `enabled_tools`"
-                 if kind == "MCP server" else "")
-    return block(
-        "Set `default_tools_approval_mode = \"prompt\"` with `approval_mode = \"approve\"` only for tools you trust"
-        f"{allowlist}. Stricter: `default_tools_approval_mode = \"prompt\"` for every tool.",
-        f"under `[{table}]`, with each trusted tool's `approval_mode` under `[{table}.tools.<tool>]`",
-        f"Edit {file} so my `{name}` {kind} uses `default_tools_approval_mode = \"prompt\"` with `approval_mode = \"approve\"` only for these tools I trust: <tool names>")
+        f'Edit {file} to set `default_tools_approval_mode = "prompt"` under `[{table}]`')
 
 
 def tool_prompt(tool, kind, name, table, file=FILE):
     return block(
-        "Set `approval_mode = \"prompt\"` for this tool.",
+        f'To request approval for this tool, set `approval_mode = "prompt"` under `[{table}]`.',
         f"under `[{table}]`",
         f"Edit {file} to set `approval_mode = \"prompt\"` for the `{tool}` tool of my `{name}` {kind}")
 
@@ -256,18 +243,18 @@ EXPECTED = {
     ("automatic_tools", "config-1:approval_policy"): full_access_tools(),
     ("configured_program", "config-1:notify"): notify(),
     ("configured_program", "config-1:mcp_servers.github"): program_server("github"),
-    ("self_described_tools", "config-1:mcp_servers.github"): labels_group("MCP server", "github", "mcp_servers.github"),
-    ("automatic_tools", "config-1:mcp_servers.search"): automatic_group("MCP server", "search", "mcp_servers.search"),
+    ("self_described_tools", "config-1:mcp_servers.github"): group_prompt("mcp_servers.github"),
+    ("automatic_tools", "config-1:mcp_servers.search"): group_prompt("mcp_servers.search"),
     ("self_described_tools", 'config-1:mcp_servers."team.wiki"'):
-        labels_group("MCP server", "team.wiki", 'mcp_servers."team.wiki"'),
+        group_prompt('mcp_servers."team.wiki"'),
     ("automatic_tools", "config-1:mcp_servers.docs.tools.publish"):
         tool_prompt("publish", "MCP server", "docs", "mcp_servers.docs.tools.publish"),
     ("self_described_tools", "config-1:mcp_servers.docs.tools.lookup"):
         tool_prompt("lookup", "MCP server", "docs", "mcp_servers.docs.tools.lookup"),
-    ("automatic_tools", "config-1:apps.calendar"): automatic_group("app", "calendar", "apps.calendar"),
+    ("automatic_tools", "config-1:apps.calendar"): group_prompt("apps.calendar"),
     ("destructive_tools", "config-1:apps.calendar"): destructive_app("calendar"),
     ("destructive_tools", "config-1:apps.drive"): destructive_app("drive"),
-    ("self_described_tools", "config-1:apps.drive"): labels_group("app", "drive", "apps.drive"),
+    ("self_described_tools", "config-1:apps.drive"): group_prompt("apps.drive"),
     ("automatic_tools", "config-1:apps.files.tools.delete"):
         tool_prompt("delete", "app", "files", "apps.files.tools.delete"),
     ("destructive_tools", "config-1:apps.files.tools.delete"): destructive_tool("delete", "files"),
@@ -382,10 +369,10 @@ class WhatToDoTests(ConfigCase):
         args = self.files(text)
         found = self.findings(*args)
         self.assertEqual(found[("automatic_tools", "config-1:apps._default")], block(
-            'Set `default_tools_approval_mode = "writes"` (uses server hints). Stricter: '
-            '`default_tools_approval_mode = "prompt"`. Apps you name without their own mode change too.',
+            'To request approval by default, set `default_tools_approval_mode = "prompt"` under `[apps._default]`. '
+            "Named apps that inherit this setting also change.",
             "under `[apps._default]`",
-            f'Edit {FILE} to set `default_tools_approval_mode = "writes"` under `[apps._default]`'))
+            f'Edit {FILE} to set `default_tools_approval_mode = "prompt"` under `[apps._default]`'))
         self.assertEqual(found[("destructive_tools", "config-1:apps._default")], block(
             "Set `destructive_enabled = false` (tools marked as not destructive stay on; tools marked destructive, or "
             "not marked, turn off). Stricter: `enabled = false` (apps your config doesn't name turn off; apps you "
@@ -393,8 +380,8 @@ class WhatToDoTests(ConfigCase):
             "under `[apps._default]`",
             f"Edit {FILE} to set `destructive_enabled = false` under `[apps._default]`"))
         markdown = self.run_cli(*args).stdout
-        self.assertIn("**Apps your config doesn't name use tool approval mode `approve`, set in `apps._default`.** "
-                      "Untrusted tool content could lead to unwanted actions.", markdown)
+        self.assertIn("**Codex can use tools of apps this file doesn't name without asking by default.** "
+                      'The setting is `default_tools_approval_mode = "approve"` under `[apps._default]`.', markdown)
         self.assertIn("**Apps your config doesn't name have tools that can change or delete data turned on, set in "
                       "`apps._default`.** A mistaken operation could change or delete data in the connected service.",
                       markdown)
@@ -590,7 +577,7 @@ class WhatToDoTests(ConfigCase):
                     ("configured_program", "config-1:notify"): notify(file, file),
                     ("configured_program", "config-1:mcp_servers.github"): program_server("github", file, file),
                     ("self_described_tools", "config-1:mcp_servers.github"):
-                        labels_group("MCP server", "github", "mcp_servers.github", file),
+                        group_prompt("mcp_servers.github", file),
                     ("environment_inheritance", "config-1:shell_environment_policy"): environment(file),
                     ("saved_approval", "rules-1:prefix_rule.1"): saved(1, rules),
                 })

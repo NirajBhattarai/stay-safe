@@ -556,6 +556,7 @@ class Reader:
                     facts["destructive_tools"] = explicit
                 if facts.get("automatic_tools") or facts.get("destructive_tools"):
                     obs.insert(1, "applies to apps not named in this file")
+            facts["inherits_app_approval"] = "default_tools_approval_mode" not in app and isinstance(default_mode, str)
             self.add(["apps", name], "app policy", obs + policy, facts)
 
     @staticmethod

@@ -32,7 +32,7 @@ RULES = (
          "The configuration can launch a program; a compromised command or configuration could execute unwanted code.",
          ("I13", "I14", "I19", "I33")),
     Rule("automatic_tools",
-         "Tool approval mode is approve; untrusted tool content could lead to unwanted operations.",
+         "The configured approval settings can allow a tool call without asking.",
          ("I15", "I20")),
     Rule("destructive_tools",
          "Destructive connector operations are enabled; a mistaken operation could change or delete connected data.",

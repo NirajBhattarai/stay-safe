@@ -46,6 +46,8 @@ class ConnectedToolApprovalTests(ConfigCase):
                         self.assertIn("server labels", message)
                         self.assertIn("read-only", message)
                     self.assertEqual("open-world" in message, mode == "auto")
+                    if mode == "auto":
+                        self.assertIn("non-destructive and closed to outside interactions", message)
 
     def test_requesting_approval_for_the_server_keeps_only_the_tool_override_until_edited(self):
         for server, tool, entries in (("writes", "approve", {"mcp_servers.git", "mcp_servers.git.tools.list_issues"}),
@@ -77,3 +79,13 @@ class ConnectedToolApprovalTests(ConfigCase):
                                      "requests approval", 'approval_policy = "on-request"'):
                         self.assertIn(fragment, message)
                     self.assertNotIn("mode is approve", message)
+
+    def test_inherited_app_approval_names_the_template_until_the_app_sets_its_own_mode(self):
+        inherited = ORDINARY + '[apps._default]\ndefault_tools_approval_mode = "writes"\n[apps.mail]\n'
+        for local in ("", 'default_tools_approval_mode = "writes"\n'):
+            for output, messages in self.messages(inherited + local).items():
+                with self.subTest(local=local, output=output):
+                    message = messages["apps.mail"].replace("`", "")
+                    self.assertIn('default_tools_approval_mode = "writes"', message)
+                    self.assertEqual("[apps._default]" in message, not local)
+                    self.assertIn('default_tools_approval_mode = "prompt" under [apps.mail]', message)
