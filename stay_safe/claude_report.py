@@ -99,7 +99,7 @@ NOT_CHECKED = ("stay-safe reads only Claude Code settings whose meaning it has c
                "it skips anything it can't read or check rather than guess. Each item says what to do.")
 CHECK_MODE = "Check your other settings files and any permission mode selected at startup."
 GAPS = {
-    SELECTED_MISSING: (f"**{SELECTED_MISSING}**", "Check the path after `--agent claude --config` and run again."),
+    SELECTED_MISSING: (f"**{SELECTED_MISSING}**", "Check the path after `--config` and run again."),
     SELECTED_LIST: (f"**{SELECTED_LIST}**", "Check that you selected the settings file you meant to inspect."),
     MISSING_FILE_MODE: (
         "**Not checked: which permission mode Claude Code starts in.** The settings file was not found. "
