@@ -36,6 +36,15 @@ class Parser(argparse.ArgumentParser):
         self.exit(2, "Invalid arguments. Use --help.\n")
 
 
+def user_home():
+    if os.environ.get("HOME") != "":
+        try:
+            return Path.home()
+        except RuntimeError:
+            pass
+    return None
+
+
 def codex_home():
     value = codex_home_override()
     if value:
@@ -46,11 +55,9 @@ def codex_home():
             pass
         return None, ("Codex home: CODEX_HOME is set but is missing, not a directory or cannot be checked; "
                       "Codex would not start, so no default files were inspected.")
-    if os.environ.get("HOME") != "":
-        try:
-            return Path.home() / ".codex", None
-        except RuntimeError:
-            pass
+    home = user_home()
+    if home is not None:
+        return home / ".codex", None
     return None, ("Codex home: CODEX_HOME is unset and the home directory cannot be determined; "
                   "no default files were inspected.")
 
@@ -76,8 +83,7 @@ def plugins_cache(home):
     return None
 
 
-def skills(home):
-    root = home / "skills"
+def skills(root, found_gap, failure_gap):
     failed = False
 
     def mode(path, follow=True):
@@ -104,7 +110,7 @@ def skills(home):
                     if mode(path, follow=False) == stat.S_IFLNK and kind != stat.S_IFDIR:
                         continue
                     if name == "SKILL.md" and kind == stat.S_IFREG:
-                        return "Codex home: skills holds Codex skills that were not inspected."
+                        return found_gap
                     if kind == stat.S_IFDIR and depth < 6 and not name.startswith(".") and path.resolve() not in seen:
                         seen.add(path.resolve())
                         queue.append((path, depth + 1))
@@ -113,9 +119,45 @@ def skills(home):
     except OSError:
         failed = True
     if failed:
-        return ("Codex home: Could not check the skills folder. "
-                "Check that you can open skills in your Codex folder.")
+        return failure_gap
     return None
+
+
+def folder_identity(path):
+    try:
+        info = path.stat()
+        return info.st_dev, info.st_ino
+    except OSError:
+        pass
+    try:
+        return path.resolve()
+    except (OSError, RuntimeError):
+        return path.absolute()
+
+
+USER_SKILLS_UNKNOWN = "Could not check ~/.agents/skills because the home folder could not be determined."
+
+
+def skill_gaps(home):
+    codex_root = (home / "skills").absolute()
+    roots = {folder_identity(codex_root): (codex_root, (
+        "Codex home: skills holds Codex skills that were not inspected.",
+        "Codex home: Could not check the skills folder. Check that you can open skills in your Codex folder.",
+    ))}
+    user = user_home()
+    if user is None:
+        yield USER_SKILLS_UNKNOWN
+    elif user.is_absolute():
+        user_root = user / ".agents" / "skills"
+        key = folder_identity(user_root)
+        roots[key] = (roots.get(key, (user_root,))[0], (
+            "~/.agents/skills holds Codex skills that were not inspected.",
+            "Could not check ~/.agents/skills. Check that you can open the folder.",
+        ))
+    for root, (found_gap, failure_gap) in roots.values():
+        gap = skills(root, found_gap, failure_gap)
+        if gap:
+            yield gap
 
 
 def environments_toml(home):
@@ -330,7 +372,10 @@ def codex_run(args, repo_files=None):
             cache_gap = plugins_cache(home)
             if cache_gap:
                 gaps.append(cache_gap)
-            gaps.extend(gap for gap in (skills(home), environments_toml(home)) if gap)
+            gaps.extend(skill_gaps(home))
+            environment_gap = environments_toml(home)
+            if environment_gap:
+                gaps.append(environment_gap)
             if system_config():
                 gaps.append("System config folder: /etc/codex holds Codex configuration that was not inspected.")
     return inspect(paths, rules_path=rules, discovered=defaults, gaps=gaps, workspace=args.workspace, repo_files=repo_files), files

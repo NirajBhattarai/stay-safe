@@ -58,3 +58,14 @@ class ReservedAppsTests(ConfigCase):
             report = inspect([self.config(shared + sibling)])
             risks = {(r["rule"], r["entry"]) for r in report["risks"]}
             self.assertEqual(("automatic_tools", "config-1:approval_policy") in risks, expected)
+
+    def test_sessions_ignore_tool_filters_only_on_the_reserved_server(self):
+        for server in ("codex_apps", "helper"):
+            path = self.config(TOP + f'[mcp_servers.{server}]\nurl="https://example.invalid"\n'
+                               'enabled_tools=["read"]\ndisabled_tools=["write"]')
+            report = inspect([path])
+            filters = [e for e in report["catalog"] if e["kind"] == "tool filter"]
+            self.assertEqual(len(filters), 2)
+            for entry in filters:
+                self.assertEqual("Codex sessions ignore this server table's tool filter" in entry["observations"],
+                                 server == "codex_apps")

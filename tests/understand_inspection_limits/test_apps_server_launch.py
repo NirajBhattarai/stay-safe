@@ -25,6 +25,19 @@ class AppsServerLaunchTests(ConfigCase):
             setup = section(render(report), "Your setup")
             self.assertIn("stdio", setup)
             self.assertIn("session", setup)
+            self.assertIn("app tool approval comes from `[apps]`", setup)
             self.assertNotIn("starts a program on your computer", setup)
             self.assertIn("Stay-safe did not check whether other Codex operations can start it.",
                           section(render(report), "Not checked"))
+
+    def test_reserved_http_header_helper_is_named_for_review_without_disclosing_it(self):
+        path = self.config('approval_policy="on-request"\nsandbox_mode="workspace-write"\n'
+                           '[mcp_servers.codex_apps]\nurl="https://example.invalid"\n'
+                           'http_headers_helper="private-helper"\n')
+        run = run_checkout(ROOT, "--config", str(path), "--format", "markdown", cwd=self.root)
+        self.assertEqual(run.returncode, 2)
+        self.assertIn("configured HTTP header helper withheld", section(run.stdout, "Your setup"))
+        gap = section(run.stdout, "Not checked")
+        self.assertIn("checking MCP server status without an active session", gap)
+        self.assertIn("`http_headers_helper` under `[mcp_servers.codex_apps]`", gap)
+        self.assertNotIn("private-helper", run.stdout)

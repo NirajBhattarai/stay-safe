@@ -11,6 +11,7 @@ import unicodedata
 
 MAX_BYTES = 1024 * 1024
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,79}\Z")
+MISSING_SANDBOX = "sandbox_mode is absent; the reader does not infer its effective value."
 APPROVALS = ("auto", "prompt", "writes", "approve")
 AUTO_REVIEW_VALUES = ("auto_review", "guardian_subagent")
 APP_TOOL_REVIEWER_GAP = ("{label} requests AI review if this tool needs approval. "
@@ -28,12 +29,17 @@ EMPTY_PROFILES = "The profiles table is empty. No profile names are defined. Sta
 INVALID_APPROVAL = "Codex cannot load this configuration file because {label} is not one of " + ", ".join(APPROVALS) + "."
 INVALID_BOOLEAN = "Codex cannot load this configuration file because {label} is not a boolean."
 INLINE_MCP_VALUES = "{label} contains inline values. Check the entries for credentials."
+MCP_LAUNCH_ENVIRONMENT = ("{label} selects a named environment to run its program. stay-safe did not check whether "
+                          "the environment exists or which machine would run the program.")
 INVALID_MCP_MAP = "Codex cannot load this configuration because {label} must be a table of strings."
 MCP_HTTP_AUTH_FIELDS = ("http_headers", "env_http_headers", "bearer_token_env_var", "oauth", "oauth_resource", "auth")
 MCP_OTHER_TRANSPORT = {
     "env": {"http_headers_helper", *MCP_HTTP_AUTH_FIELDS, "bearer_token"},
     "http_headers": {"args", "env", "env_vars", "cwd", "bearer_token"},
 }
+WEB_SEARCH_MODES = {"disabled", "cached", "indexed", "live"}
+CACHED_FULL_ACCESS_GAP = ("With cached web search and full access, the provider's external web access "
+                          "and the allowed search modes were not checked.")
 SANDBOXES = {"read-only", "workspace-write", "danger-full-access"}
 HOOKS = {"SessionStart", "SessionEnd", "PreToolUse", "PostToolUse", "UserPromptSubmit",
          "Stop", "SubagentStart", "SubagentStop", "PreCompact", "PostCompact",
@@ -45,6 +51,8 @@ ROOTS_NO_WORKSPACE = EXTRA_ROOTS + ("No --workspace was supplied to check projec
                                    "The folders' other effects were not assessed.")
 ROOTS_SCOPE = EXTRA_ROOTS + ("Only a direct grant to project .codex is checked. "
                              "Aliases and other effects of extra folders are unassessed.")
+ROOTS_CONFIG_UNKNOWN = EXTRA_ROOTS + ("Stay-safe could not tell whether the selected file is the project's settings "
+                                     "file, so the direct grant with its legacy profile setting was not checked.")
 ROOT_HOME_UNKNOWN = ("sandbox_workspace_write.writable_roots contains a home-relative path but HOME is missing "
                      "or is not absolute. The home-relative roots could not be compared with project .codex.")
 WORKSPACE_UNKNOWN = ("The project .codex comparison depends on an unresolved path, symlink or directory "
@@ -110,6 +118,20 @@ def configured_root(value):
     return Path(normpath("/" + value.lstrip("/")))
 
 
+def file_identity(info):
+    return info.st_dev, info.st_ino
+
+
+def matches_project_config(path, workspace, info):
+    project_dir = Path(workspace) / ".codex"
+    try:
+        parent_info = project_dir.stat()
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    return (file_identity(path.parent.stat()) == file_identity(parent_info)
+            and file_identity(info) == file_identity((project_dir / "config.toml").stat(follow_symlinks=False)))
+
+
 def directory_identity(path):
     if path.anchor != "/" or ".." in path.parts:
         return UNKNOWN
@@ -123,7 +145,7 @@ def directory_identity(path):
             return UNKNOWN
         if not stat.S_ISDIR(info.st_mode):
             return UNKNOWN
-        ancestor = (info.st_dev, info.st_ino)
+        ancestor = file_identity(info)
     return ancestor, ""
 
 
@@ -144,6 +166,7 @@ class Reader:
     def __init__(self, source, workspace=None):
         self.source = source
         self.workspace = workspace
+        self.project_config = False
         self.entries = []
         self.gaps = set()
 
@@ -205,8 +228,11 @@ class Reader:
         if self.workspace is None:
             self.gap(ROOTS_NO_WORKSPACE)
             return
+        if selected_profile and self.project_config is UNKNOWN:
+            self.gap(ROOTS_CONFIG_UNKNOWN)
+            return
         self.gap(ROOTS_SCOPE)
-        if selected_profile:
+        if selected_profile and not self.project_config:
             return
         normalized = {configured_root(root) for root in roots}
         if UNKNOWN in normalized:
@@ -244,7 +270,7 @@ class Reader:
         elif "sandbox_mode" in data:
             self.gap("sandbox_mode is unsupported or invalid; its value was withheld.")
         elif not profile:
-            self.gap("sandbox_mode is absent; the reader does not infer its effective value.")
+            self.gap(MISSING_SANDBOX)
         if profile and "sandbox_mode" in data:
             self.gap("default_permissions and sandbox_mode conflict; effective sandbox selection is unknown.")
         if "sandbox_workspace_write" in data:
@@ -324,6 +350,8 @@ class Reader:
                 if len(names) != len(values):
                     obs.append("some names withheld")
                     self.gap("A tool allow/deny list contains a name that cannot be included in a shareable report.")
+                if reserved:
+                    obs.append("Codex sessions ignore this server table's tool filter")
                 self.add(parts + [key], "tool filter", obs)
         if not valid:
             self.gap("A tool allow/deny list is invalid; tool availability is unknown.")
@@ -386,6 +414,8 @@ class Reader:
                 if reserved:
                     obs.extend(["configured stdio command withheld" if stdio else "configured HTTP address withheld",
                                 "Codex reserves this name for ChatGPT Apps and ignores this transport in sessions"])
+                    if http and valid_helper:
+                        obs.append("configured HTTP header helper withheld")
                 else:
                     obs.append("stdio; command withheld" if stdio else "HTTP; endpoint withheld")
             else:
@@ -403,6 +433,9 @@ class Reader:
                 if program:
                     self.gap(APPS_LAUNCH_GAP)
             facts["configured_program"] = program and not reserved
+            environment = server.get("environment_id", "local")
+            if stdio and facts["configured_program"] and isinstance(environment, str) and environment != "local":
+                self.gap(MCP_LAUNCH_ENVIRONMENT.format(label=config_name(parts)))
             self.add(parts, "MCP server", obs + policy, facts)
         return apps_server_off
 
@@ -611,8 +644,12 @@ class Reader:
         self.apps(data, apps_off)
         if "web_search" in data:
             value = data["web_search"]
-            if isinstance(value, str) and value in {"disabled", "cached", "indexed", "live"}:
-                self.add(["web_search"], "connection policy", [value])
+            if isinstance(value, str) and value in WEB_SEARCH_MODES:
+                observations = [value]
+                if value == "cached" and full:
+                    observations.append("Codex can switch this preference to live search with full access")
+                    self.gap(CACHED_FULL_ACCESS_GAP)
+                self.add(["web_search"], "connection policy", observations)
             else:
                 self.gap("web_search is unsupported or invalid; its value was withheld.")
         known = PREFERENCES | unchecked | {"projects", "approval_policy", "sandbox_mode", "sandbox_workspace_write", "mcp_servers", "apps",
@@ -654,6 +691,7 @@ def open_input(path, *, dir_fd=None):
 
 @exclude_account_files
 def read_file(path: Path, source: str, *, discovered=False, workspace=None, location=None):
+    path = Path(path)
     reader = Reader(source, workspace)
     try:
         try:
@@ -689,6 +727,11 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, loca
         else:
             reader.gap("Input is missing, unreadable, a symlink, or invalid UTF-8 TOML; raw errors were withheld.")
         return [], sorted(reader.gaps)
+    if not discovered and workspace is not None and "profile" in data and path.name.casefold() == "config.toml":
+        try:
+            reader.project_config = matches_project_config(path, workspace, info)
+        except (OSError, ValueError):
+            reader.project_config = UNKNOWN
     if location:
         location.capture(info, content, "Codex")
     return reader.read(data)

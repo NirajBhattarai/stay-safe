@@ -162,6 +162,13 @@ def commands(sandbox=None, file=FILE, where=WHERE, other=None, profile=False):
             f"{ASK}`approval_policy = \"on-request\"` without loosening the "
             f"`sandbox_mode = \"{value}\"` in `{label}`. {ORDINARY} But {SAVED_STILL}",
             approval_only, keep, check)
+    if sandbox is None:
+        return block(
+            f'{ASK}`approval_policy = "on-request"` with `sandbox_mode = "read-only"` '
+            f"(commands can't write files). {ORDINARY} "
+            'If you want commands to write in your workspace, choose `sandbox_mode = "workspace-write"` '
+            f'instead and review any extra folders in `writable_roots`. Either way, {SAVED_STILL}',
+            TOP, f'Edit {file} to set `approval_policy = "on-request"` and `sandbox_mode = "read-only"`', check)
     return block(
         f"{ASK}`approval_policy = \"on-request\"` with `sandbox_mode = \"workspace-write\"` (commands can write in your "
         f"workspace and in any extra folders in `writable_roots`, so review that list). {ORDINARY} Stricter: "
@@ -308,7 +315,7 @@ class WhatToDoTests(ConfigCase):
                 step = gap.split("*What to do:* ")[1].split("\n\n")[0]
                 expected = (f"Review `default_permissions` in {selector_files} and any profile it names." if selector_files else
                             "Check the sandbox setting wherever you run Codex (the app or the command line). "
-                            'To set it in a file, add `sandbox_mode = "workspace-write"` or `"read-only"` to your config file.')
+                            'To set it in a file, add `sandbox_mode = "read-only"` or `"workspace-write"` to your config file.')
                 self.assertEqual(step, expected)
                 self.assertIn("**Not checked: your permission profiles.** Stay-safe doesn't check permission profiles "
                               "or what commands they allow.", report)
@@ -409,6 +416,16 @@ class WhatToDoTests(ConfigCase):
                 text = 'approval_policy = "never"\n' + (f'sandbox_mode = "{sandbox_mode}"\n' if sandbox_mode else "")
                 found = self.findings("--config", str(self.config(text)))
                 self.assertEqual(found[("commands_without_prompts", "config-1:approval_policy")], commands(sandbox_mode))
+
+    def test_missing_sandbox_gap_leads_with_read_only_when_prompts_are_off(self):
+        for approval, first, second in (("never", "read-only", "workspace-write"),
+                                        ("on-request", "workspace-write", "read-only")):
+            with self.subTest(approval=approval):
+                result = self.run_cli(*self.files(f'approval_policy = "{approval}"\n'))
+                self.assertEqual(result.returncode, 2)
+                gap = section(result.stdout, "Not checked")
+                self.assertIn("**Not checked: your sandbox setting.**", gap)
+                self.assertIn(f'add `sandbox_mode = "{first}"` or `"{second}"` to your config file.', gap)
 
     def test_full_access_findings_on_the_approval_policy_say_to_change_the_sandbox(self):
         args = ("--config", str(self.config('approval_policy = "on-request"\nsandbox_mode = "danger-full-access"\n')))
@@ -555,10 +572,10 @@ class WhatToDoTests(ConfigCase):
                 (codex / "rules").mkdir(parents=True)
                 (codex / "config.toml").write_text(config, encoding="utf-8")
                 (codex / "rules" / "default.rules").write_text(RULES, encoding="utf-8")
-                markdown = self.run_cli(env={variable: str(home)}).stdout
+                markdown = self.run_cli(env={"HOME": str(home), variable: str(home)}).stdout
                 self.assertEqual(section(markdown, "Findings").split("\n\n", 1)[0].split(),
                                  NOTE.format(placeholders="").split())
-                found = self.findings(env={variable: str(home)})
+                found = self.findings(env={"HOME": str(home), variable: str(home)})
                 file, rules = f"`{base}/config.toml`", f"`{base}/rules/default.rules`"
                 self.assertEqual(found, {
                     ("commands_without_prompts", "config-1:approval_policy"):
