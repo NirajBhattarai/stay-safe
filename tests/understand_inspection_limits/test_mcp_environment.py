@@ -23,11 +23,15 @@ class McpEnvironmentTests(ConfigCase):
                 self.assertEqual(report["inspection_gaps"], gaps)
                 self.assertEqual((run.returncode, run.stderr), (status, INCOMPLETE if gaps else ""))
 
-    def test_only_the_named_environment_stdio_server_gets_the_location_gap(self):
+    def test_only_the_enabled_named_environment_stdio_server_gets_the_location_gap(self):
         path = self.config(BASE + SERVER + 'environment_id="devbox"\n'
                            '[mcp_servers.local_tool]\ncommand="other"\nenvironment_id="local"\n'
+                           '[mcp_servers.off]\ncommand="other"\nenvironment_id="devbox"\nenabled=false\n'
                            '[mcp_servers.endpoint]\nurl="https://example.invalid"\nenvironment_id="devbox"\n')
-        self.assertEqual(inspect([path])["inspection_gaps"], [GAP])
+        report = inspect([path])
+        self.assertEqual(report["inspection_gaps"], [GAP])
+        self.assertNotIn(("configured_program", "config-1:mcp_servers.off"),
+                         [(risk["rule"], risk["entry"]) for risk in report["risks"]])
         run = run_checkout(ROOT, "--config", str(path), "--format", "markdown", cwd=self.root)
         paragraph = section(run.stdout, "Not checked")
         self.assertIn("mcp_servers.remote_tool", paragraph)
