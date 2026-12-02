@@ -78,6 +78,52 @@ class ReportLayoutTests(ConfigCase):
         self.assertEqual(len(json.loads(runs[0].stdout)["inspection_gaps"]), 1)
         self.assertIn("0 findings, 1 thing not checked.", runs[1].stdout.splitlines())
 
+    def test_fixing_server_switches_one_at_a_time_removes_only_the_completed_edits(self):
+        settings = ('approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
+                    'shell_environment_policy.inherit = "none"\n'
+                    '[mcp_servers.docs]\ncommand = "fixture-program"\nenabled = {}\n'
+                    '[mcp_servers.calendar]\nurl = "https://fixture.invalid"\nenabled = {}\n')
+        for docs, calendar, broken in (('"false"', '"false"', {"docs", "calendar"}),
+                                      ("false", '"false"', {"calendar"}), ("false", "false", set())):
+            with self.subTest(broken=broken):
+                run = self.run_cli(settings.format(docs, calendar))
+                self.assertEqual(run.returncode, 2 if broken else 0)
+                opening, heading, details = run.stdout.partition("## Findings (0)")
+                self.assertTrue(heading)
+                total = len(broken)
+                prefix = {2: "2 config problems, ", 1: "1 config problem, ", 0: ""}[total]
+                self.assertIn(prefix + "0 findings, 0 things not checked.", opening.splitlines())
+                self.assertEqual("Codex can't load your config file" in run.stdout, bool(broken))
+                self.assertEqual("## Problems in your config file" in opening, bool(broken))
+                if broken:
+                    problems = section(run.stdout, "Problems in your config file")
+                    self.assertIn("remove the quotes", problems.lower())
+                for name in ("docs", "calendar"):
+                    location = f"`[mcp_servers.{name}]`"
+                    if name in broken:
+                        line = next(line for line in problems.splitlines() if location in line)
+                        self.assertIn("`enabled = false`", line)
+                        self.assertNotIn("`enabled = true`", line)
+                    else:
+                        self.assertNotIn(location, opening)
+                        self.assertIn(f"MCP server `{name}`: off", details)
+                self.assertNotIn("fixture-program", run.stdout)
+                self.assertNotIn("fixture.invalid", run.stdout)
+
+    def test_server_switch_advice_preserves_quoted_true_and_offers_both_choices_for_other_types(self):
+        settings = ('approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
+                    'shell_environment_policy.inherit = "none"\n[mcp_servers."team.git"]\n'
+                    'url = "https://fixture.invalid"\nenabled = ')
+        for value in ('"true"', '"private-setting-value"', '["private-setting-value"]', "1"):
+            with self.subTest(value=value):
+                report = render(inspect([self.config(settings + value)]))
+                problem = section(report, "Problems in your config file")
+                self.assertIn('`[mcp_servers."team.git"]`', problem)
+                self.assertIn("`enabled = true`", problem)
+                self.assertIn("on", problem)
+                self.assertEqual("`enabled = false`" in problem, value != '"true"')
+                self.assertNotIn("private-setting-value", report)
+
     def test_rejected_server_header_opens_with_the_edit_and_counts_once(self):
         settings = ('approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
                     'shell_environment_policy.inherit = "none"\n[mcp_servers."team.git"]\n'
