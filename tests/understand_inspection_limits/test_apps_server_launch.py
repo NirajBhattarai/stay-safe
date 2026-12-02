@@ -21,9 +21,10 @@ class AppsServerLaunchTests(ConfigCase):
             self.assertEqual(risks, set())
             gap, = report["inspection_gaps"]
             self.assertIn("mcp_servers.codex_apps", gap)
-            self.assertIn("outside", gap)
+            self.assertIn("Stay-safe did not check whether it can start outside a session.", gap)
             setup = section(render(report), "Your setup")
             self.assertIn("stdio", setup)
             self.assertIn("session", setup)
             self.assertNotIn("starts a program on your computer", setup)
-            self.assertIn("outside", section(render(report), "Not checked"))
+            self.assertIn("Stay-safe did not check whether other Codex operations can start it.",
+                          section(render(report), "Not checked"))
