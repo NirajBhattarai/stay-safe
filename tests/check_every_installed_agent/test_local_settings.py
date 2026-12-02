@@ -86,6 +86,14 @@ with patch.object(sys.stdout, "isatty", return_value=True):
         self.local(self.sub)
         self.check(self.sub, "could not", "was not inspected")
 
+    def test_an_unresolved_git_marker_alone_keeps_the_default_codex_report(self):
+        (self.repo / ".git").write_text("gitdir: missing\n")
+        empty_home = self.root / "empty-home"
+        empty_home.mkdir()
+        run = run_home(empty_home, "--format", "json", cwd=self.sub)
+        self.assertEqual(run.returncode, 2)
+        self.assertEqual(json.loads(run.stdout)["harness"], "Codex")
+
     def test_outside_git_and_home_root_ignore_a_parent_copy(self):
         self.local(self.repo)
         self.check(self.sub)

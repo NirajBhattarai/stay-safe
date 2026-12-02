@@ -212,14 +212,14 @@ def claude_home(chosen):
 
 
 def repository_local_gap():
-    if os.name == "nt":
+    if sys.platform == "win32":
         return None
     try:
-        start = Path.cwd()
+        start = Path(".").resolve(strict=True)
         for root in (start, *start.parents):
             marker = root / ".git"
             try:
-                mode = marker.lstat().st_mode
+                mode = marker.stat(follow_symlinks=False).st_mode
             except FileNotFoundError:
                 continue
             break
@@ -240,8 +240,9 @@ def repository_local_gap():
                 (gitdir / "HEAD").stat()
             else:
                 common = (gitdir / common_path).resolve(strict=True)
-                if not common_path or common.name != ".git" or not common.is_dir():
+                if not common_path or common.name != ".git" or not stat.S_ISDIR(common.stat().st_mode):
                     return claude_report.LOCAL_LOCATION_GAP
+                (common / "HEAD").stat()
                 root, label = common.parent, "main checkout"
         elif not stat.S_ISDIR(mode):
             return claude_report.LOCAL_LOCATION_GAP
@@ -251,7 +252,7 @@ def repository_local_gap():
         if root == start or (home is not None and folder_identity(root) == folder_identity(home)):
             return None
         try:
-            (root / ".claude" / "settings.local.json").lstat()
+            (root / ".claude" / "settings.local.json").stat(follow_symlinks=False)
         except (FileNotFoundError, NotADirectoryError):
             return None
         return claude_report.ROOT_LOCAL_GAPS[label]
@@ -322,9 +323,10 @@ def discover_runs(args, agents):
     if agents:
         include_claude, include_codex = "claude" in agents, "codex" in agents
     else:
-        include_claude = status != "missing" or configured or path is not None or local_gaps or project_gap is not None
+        found_project = path is not None or has_local or root_gap in claude_report.ROOT_LOCAL_GAPS.values()
+        include_claude = status != "missing" or configured or found_project or project_gap is not None
         include_codex = True
-        if (status == "directory" or path is not None or local_gaps) and not codex_home_override():
+        if (status == "directory" or found_project) and not codex_home_override():
             codex, _ = codex_home()
             include_codex = codex is not None and directory_status(codex) != "missing"
     runs = [codex_run(args)] if include_codex else []
