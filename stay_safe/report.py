@@ -253,19 +253,7 @@ SANDBOX = {
                 "folders in `writable_roots`, so review that list). Stricter: "
                 "`sandbox_mode = \"read-only\"` (commands can't write files).",
         "where": TOP, "ask": "Edit {file} to set `sandbox_mode = \"workspace-write\"`"}}
-FULL_ACCESS_TOOLS = {
-    "read-only": {
-        "what": "Set `sandbox_mode = \"read-only\"`, as `{label}` does (each server's and app's tool approval mode then "
-                "applies, Codex refuses calls that need approval instead of asking, and commands can't write files).",
-        "where": "`sandbox_mode` " + TOP,
-        "ask": "Edit {file} to set `sandbox_mode = \"read-only\"` without changing `approval_policy`"},
-    None: {
-        "what": "Set `sandbox_mode = \"workspace-write\"` (each server's and app's tool approval mode then applies, and "
-                "Codex refuses calls that need approval instead of asking), and review any extra folders in "
-                "`writable_roots`. Stricter: `sandbox_mode = \"read-only\"` "
-                "(commands can't write files).",
-        "where": "`sandbox_mode` " + TOP,
-        "ask": "Edit {file} to set `sandbox_mode = \"workspace-write\"` without changing `approval_policy`"}}
+FULL_ACCESS_TOOLS = {"what": "{tool_edit}", "where": APPROVAL_ONLY, "ask": KEEP_SANDBOX}
 FULL_ACCESS_COMMANDS = ("With these settings, Codex runs most commands without asking you.",
                         'With `sandbox_mode = "danger-full-access"`, ordinary commands can run without '
                         "asking, including ones that delete or change files. For commands without a matching "
@@ -397,7 +385,7 @@ def pick_spec(spec, context):
         if context.get("other"):
             return COMMANDS["other"]
         return COMMANDS["missing" if context.get("never_without_sandbox") else None]
-    if spec is SANDBOX or spec is FULL_ACCESS_TOOLS:
+    if spec is SANDBOX:
         return spec["read-only"] if context.get("other") else spec[None]
     return spec
 
@@ -423,6 +411,10 @@ def advice(risk, files, contexts, tool_edit=""):
     fill = lambda text: text.format(**fields)
     paragraphs = [f"*What to do:* {fill(spec['what'])}",
                   f"*Change it:* {fill(spec['where'])}, or ask Codex: \"{fill(spec['ask'])}; show only what you change.\""]
+    if spec is FULL_ACCESS_TOOLS:
+        sandbox_edit = fill(pick_spec(SANDBOX, context)["what"])
+        paragraphs.append('*Alternative if you want to keep prompts off:* Keep `approval_policy = "never"` '
+                          "and restrict the sandbox so Codex refuses tool calls that require approval. " + sandbox_edit)
     if "check" in spec:
         paragraphs.append(f"*Check:* {fill(spec['check'])}")
     return "\n\n".join(paragraphs)
@@ -913,7 +905,8 @@ def tool_approval_copy(risk):
         return ("Codex can skip a prompt that an MCP server or app tool requests.",
                 'Top-level `approval_policy = "never"` with `sandbox_mode = "danger-full-access"` can allow a call '
                 "without asking even when a server or tool requests approval with `prompt`.",
-                'To remove this exception, set `approval_policy = "on-request"` at the top of the file.')
+                'To let Codex ask when a tool requests approval, set `approval_policy = "on-request"` at the top of '
+                "the file. This leaves the filesystem sandbox off.")
 
     keys = parts(table)
     tool = len(keys) == 4
@@ -976,8 +969,6 @@ def finding(risk, files=None, contexts=None):
                 f"**Already shared it?** {revoke} Editing your file leaves earlier copies intact.")
     if risk["rule"] in TOOL_APPROVAL_RULES:
         headline, why, edit = tool_approval_copy(risk)
-        if keys == ["approval_policy"]:
-            why += " " + edit
         step = advice(risk, files or {}, contexts or {}, edit)
         return f"**{headline}** {why}", FINDINGS[risk["rule"]]["how"], step
     shape = (keys[0], len(keys))

@@ -164,13 +164,20 @@ def commands(sandbox=None, file=FILE, where=WHERE, other=None, profile=False):
         f"Edit {file} to set `approval_policy = \"on-request\"` and `sandbox_mode = \"workspace-write\"`", check)
 
 
-def full_access_tools(file=FILE):
-    return block(
-        "Set `sandbox_mode = \"workspace-write\"` (each server's and app's tool approval mode then applies, and Codex "
-        "refuses calls that need approval instead of asking), and review any extra folders in `writable_roots`. "
-        "Stricter: `sandbox_mode = \"read-only\"` (commands "
-        "can't write files).",
-        "`sandbox_mode` " + TOP, f"Edit {file} to set `sandbox_mode = \"workspace-write\"` without changing `approval_policy`")
+def full_access_tools(file=FILE, other=None):
+    primary = block(
+        'To let Codex ask when a tool requests approval, set `approval_policy = "on-request"` at the top of the file. '
+        'This leaves the filesystem sandbox off.',
+        "`approval_policy` " + TOP,
+        f'Edit {file} to set `approval_policy = "on-request"` without changing `sandbox_mode`')
+    if other:
+        sandbox_edit = f'Set `sandbox_mode = "read-only"`, as `{other}` does (commands can\'t write files).'
+    else:
+        sandbox_edit = ('Set `sandbox_mode = "workspace-write"` (commands can write in your workspace and in any '
+                        'extra folders in `writable_roots`, so review that list). Stricter: '
+                        '`sandbox_mode = "read-only"` (commands can\'t write files).')
+    return (primary + '\n\n*Alternative if you want to keep prompts off:* Keep `approval_policy = "never"` '
+            "and restrict the sandbox so Codex refuses tool calls that require approval. " + sandbox_edit)
 
 
 def sandbox(file=FILE, other=None):
@@ -419,7 +426,7 @@ class WhatToDoTests(ConfigCase):
                 self.assertIn("**Not checked: your sandbox setting.**", gap)
                 self.assertIn(f'add `sandbox_mode = "{first}"` or `"{second}"` to your config file.', gap)
 
-    def test_full_access_findings_on_the_approval_policy_say_to_change_the_sandbox(self):
+    def test_full_access_command_finding_with_on_request_recommends_a_sandbox(self):
         args = ("--config", str(self.config('approval_policy = "on-request"\nsandbox_mode = "danger-full-access"\n')))
         found = self.findings(*args)
         self.assertEqual(found[("commands_without_prompts", "config-1:approval_policy")], block(
@@ -434,7 +441,11 @@ class WhatToDoTests(ConfigCase):
                       '`sandbox_mode = "danger-full-access"`, ordinary commands can run without asking, including ones '
                       "that delete or change files. For commands without a matching rule, Codex asks first only if it "
                       "flags the command as dangerous, such as a forced `rm`.", self.run_cli(*args).stdout)
-        found = self.findings("--config", str(self.config('approval_policy = "never"\nsandbox_mode = "danger-full-access"\n')))
+
+    def test_full_access_tool_finding_offers_a_copyable_approval_edit_and_a_separate_sandbox_option(self):
+        file = self.config('approval_policy = "never"\nsandbox_mode = "danger-full-access"\n'
+                           '[mcp_servers.git]\nurl = "https://example.invalid"\ndefault_tools_approval_mode = "prompt"\n')
+        found = self.findings("--config", str(file))
         self.assertEqual(found[("automatic_tools", "config-1:approval_policy")], full_access_tools())
 
     def test_following_the_sandbox_advice_with_writable_roots_leaves_them_to_review(self):
@@ -491,11 +502,10 @@ class WhatToDoTests(ConfigCase):
                 found = self.findings(*self.files(full, read_only))
                 self.assertEqual(found[("unrestricted_filesystem", "config-1:sandbox_mode")], sandbox(first, other="config-2"))
                 what = found[key]
-                self.assertTrue(what.startswith('*What to do:* Set `sandbox_mode = "read-only"`, as `config-2` does'), what)
-                self.assertIn(f'ask Codex: "Edit {first} to set `sandbox_mode = "read-only"` without changing '
-                              '`approval_policy`', what)
                 self.assertNotIn("workspace-write", what)
-                if approval == "on-request":
+                if approval == "never":
+                    self.assertEqual(what, full_access_tools(first, other="config-2"))
+                else:
                     self.assertEqual(what, block(
                         'Set `sandbox_mode = "read-only"`, as `config-2` does, and keep `approval_policy = "on-request"` '
                         f"(commands can't write files). {ORDINARY} But {SAVED_STILL}",
@@ -504,7 +514,10 @@ class WhatToDoTests(ConfigCase):
                         f"Look for `approval_policy` and `sandbox_mode` in {first}."))
             with self.subTest(approval=approval, files="alone"):
                 what = self.findings(*self.files(full))[key]
-                self.assertTrue(what.startswith('*What to do:* Set `sandbox_mode = "workspace-write"`'), what)
+                if approval == "never":
+                    self.assertEqual(what, full_access_tools(first))
+                else:
+                    self.assertTrue(what.startswith('*What to do:* Set `sandbox_mode = "workspace-write"`'), what)
 
     def test_a_selected_permission_profile_gets_no_sandbox_mode_advice(self):
         for mode in (None, "read-only", "danger-full-access"):

@@ -50,8 +50,7 @@ EXPECTED = {
     ("automatic_tools", "config-1:approval_policy"):
         "**Codex can skip a prompt that an MCP server or app tool requests.** "
         'Top-level `approval_policy = "never"` with `sandbox_mode = "danger-full-access"` can allow a call '
-        "without asking even when a server or tool requests approval with `prompt`. "
-        'To remove this exception, set `approval_policy = "on-request"` at the top of the file.',
+        "without asking even when a server or tool requests approval with `prompt`.",
     ("automatic_tools", "config-1:apps.calendar"):
         "**Codex can use tools of your `calendar` app without asking by default.** "
         'The setting is `default_tools_approval_mode = "approve"` under `[apps.calendar]`.',
