@@ -108,7 +108,7 @@ class StatusTests(ConfigCase):
                 self.assertNotIn("private-header-value", run.stdout)
                 if settings == command + headers:
                     human = run_checkout(checkout, *args, "markdown", cwd=self.root)
-                    explanation = section(human.stdout, "Not checked")
+                    explanation = section(human.stdout, "Problems in your config file")
                     self.assertIn("the `demo` server", explanation.lower())
                     self.assertIn("remove `http_headers`", explanation.lower())
                     self.assertNotIn("private-header-value", human.stdout)
