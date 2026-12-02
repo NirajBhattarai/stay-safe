@@ -115,6 +115,11 @@ class OverviewTests(ConfigCase):
         path = project / ".claude/settings.json"
         path.parent.mkdir(parents=True)
         path.write_text(json.dumps(settings), encoding="utf-8")
+        hosted = run_home(home, "--agent", "claude", cwd=project, CLAUDE_CODE_REMOTE="true")
+        self.assertEqual(hosted.returncode, 0, hosted.stderr)
+        hosted_overview = hosted.stdout.split("## Claude Code findings", 1)[0]
+        self.assertEqual(re.findall(r"^\d+\. \[(.*?)\]\(", hosted_overview, re.M),
+                         ["`apiKeyHelper`", "`fileSuggestion`", "`statusLine`"])
         for scope, command, args in (
             ("project", "the project’s command", ()),
             ("selected", "the selected file’s command", ("--config", str(path))),
