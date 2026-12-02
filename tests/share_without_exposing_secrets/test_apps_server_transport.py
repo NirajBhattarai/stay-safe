@@ -1,5 +1,4 @@
-from stay_safe.cli import render_all
-from stay_safe.report import inspect
+from stay_safe.report import inspect, render_all
 from tests.support import ConfigCase
 
 

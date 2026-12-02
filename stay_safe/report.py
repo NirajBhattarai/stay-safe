@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import re
 
-from .codex import (APP_TOOL_REVIEWER_GAP, APPROVALS, EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, INLINE_MCP_VALUES,
+from .codex import (APP_TOOL_REVIEWER_GAP, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APPROVALS, EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, INLINE_MCP_VALUES,
                     INLINE_PROFILE_OVERRIDE, INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_PROFILE_SELECTOR,
                     MCP_HTTP_AUTH_FIELDS, LEGACY_PROFILE_SELECTOR,
                     LEGACY_PROFILE_TABLES, PROFILE_LOADER_VERSION, ROOT_HOME_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
@@ -434,6 +434,9 @@ EXTRA_FOLDERS = "Some may be outside your workspace. Their paths are withheld."
 REVIEW_ROOTS = ("Review each folder in `writable_roots` and remove any that commands shouldn't change, "
                 "such as the Docker socket (`/var/run/docker.sock`).")
 GAPS = {
+    APPS_LAUNCH_GAP:
+        "**Not checked: launches outside a Codex session.** A session ignores the program configured in "
+        "`mcp_servers.codex_apps`. Stay-safe did not check whether other Codex operations can start it.",
     ENV_GAP: "**Not checked: other fields under `[shell_environment_policy]`.** " + ENV_SCOPE,
     INLINE_MCP_VALUES: "**Not checked: inline values in `{label}`.** stay-safe did not check these entries for credentials.",
     INVALID_MCP_MAP: "**Codex cannot load this configuration.** `{label}` must be a table of strings.",
@@ -677,6 +680,8 @@ ABSENT = {
         "commands Codex runs are allowed to do.",
 }
 STEPS = {
+    APPS_LAUNCH_GAP:
+        "Review the program in `mcp_servers.codex_apps` before using Codex outside a session.",
     ENV_GAP: "Review the other fields under `[shell_environment_policy]`, including any filters or added variables.",
     INLINE_MCP_VALUES: "Review the entries for credentials in your own configuration file.",
     INVALID_MCP_MAP: "Give each entry in `{label}` a quoted string value, or remove the setting.",
@@ -960,6 +965,7 @@ SETUP_WORDS = {
     "exists only if Codex is signed in with ChatGPT, which is not checked":
         "only when Codex is signed in with ChatGPT (stay-safe doesn't check sign-in)",
     "disabled by features.apps = false": "off (`features.apps = false`)",
+    APPS_SERVER_OFF: "off (`mcp_servers.codex_apps.enabled = false`)",
     "features.apps = false turns it off": "`features.apps = false` turns it off",
     "applies to apps not named in this file": "applies to apps your file doesn't name",
     "broad: one-token prefix": "covers every use of that program",

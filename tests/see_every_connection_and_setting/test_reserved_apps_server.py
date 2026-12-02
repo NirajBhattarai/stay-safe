@@ -17,7 +17,7 @@ class ReservedAppsTests(ConfigCase):
         report = inspect([off, control])
         self.assertEqual(report["inspection_gaps"], [])
         entries = {e["id"]: " ".join(e["observations"]) for e in report["catalog"]}
-        for entry in ("features.apps", "apps.alpha", "apps.alpha.tools.edit"):
+        for entry in ("features.apps", "apps._default", "apps.alpha", "apps.alpha.tools.edit"):
             self.assertIn("disabled by mcp_servers.codex_apps.enabled = false", entries["config-1:" + entry])
         self.assertFalse([r for r in report["risks"] if r["entry"].startswith("config-1:")])
         self.assertEqual({(r["rule"], r["entry"]) for r in report["risks"]}, {
@@ -26,6 +26,9 @@ class ReservedAppsTests(ConfigCase):
             ("automatic_tools", "config-2:apps.alpha.tools.edit"), ("destructive_tools", "config-2:apps.alpha.tools.edit")})
         setup = section(render(report), "Your setup")
         self.assertIn("off (`mcp_servers.codex_apps.enabled = false`)", setup)
+        invalid = self.config(case("codex_apps").replace("[apps._default]", '[apps._default]\nenabled="no"'))
+        self.assertIn("config-1: apps has an invalid boolean; its behavior is unknown.",
+                      inspect([invalid])["inspection_gaps"])
 
     def test_reserved_server_approval_comes_from_apps_instead_of_its_tool_settings(self):
         def case(name):
