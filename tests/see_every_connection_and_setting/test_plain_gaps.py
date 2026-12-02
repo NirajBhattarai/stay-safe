@@ -496,6 +496,9 @@ future_feature = 1
         gaps = json.loads(runs[0].stdout)["inspection_gaps"]
         self.assertGreaterEqual(len(gaps), 25)
         self.assertIn("config-3: approval_policy is absent; the reader does not infer its effective value.", gaps)
-        self.assertEqual(gap_items(runs[1].stdout), [gap_text(gap) for gap in gaps])
+        problem = "config-2: Codex cannot load this configuration because [mcp_servers.broken] sets enabled to a non-boolean value."
+        self.assertIn(problem, gaps)
+        self.assertIn("Under `[mcp_servers.broken]`", section(runs[1].stdout, "Problems in your config file"))
+        self.assertEqual(gap_items(runs[1].stdout), [gap_text(gap) for gap in gaps if gap != problem])
         self.assertNotIn("seed-", runs[1].stdout)
 

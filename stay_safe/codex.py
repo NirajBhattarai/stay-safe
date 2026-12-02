@@ -412,11 +412,18 @@ class Reader:
                  "enabled_tools", "disabled_tools", "startup_timeout_sec", "startup_timeout_ms", "tool_timeout_sec",
                  "required", "startup_readiness", "default_tools_approval_mode", "tools", "http_headers_helper",
                  "environment_id", "supports_parallel_tool_calls", "tool_input_schema_max_bytes", "omit_tools_from"}
-        for name, server in self.named(servers, "mcp_servers"):
+        tables = self.named(servers, "mcp_servers", include_withheld=True)
+        for position, (name, server) in enumerate(tables, 1):
+            enabled = server.get("enabled", True)
+            if type(enabled) is not bool:
+                section = f"[{config_name(['mcp_servers', name])}]" if name is not None else f"MCP server table {position}"
+                reason = f"quoted {enabled}" if enabled in ("false", "true") else "a non-boolean value"
+                self.gap(f"Codex cannot load this configuration because {section} sets enabled to {reason}.")
+            if name is None:
+                continue
             reserved = name == "codex_apps"
             parts = ["mcp_servers", name]
             self.unknown(server, known, "mcp_servers")
-            enabled = self.boolean(server, "enabled", True, "mcp_servers")
             obs = ["configured enabled" if enabled is True else "disabled" if enabled is False else "enablement unknown"]
             command, url = server.get("command"), server.get("url")
             stdio = isinstance(command, str) and url is None
