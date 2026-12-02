@@ -23,6 +23,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: ${{ matrix.python }}
+          check-latest: ${{ matrix.python == '3.x' }}
       - run: python -m pip install build "setuptools>=77" wheel fastjsonschema==2.21.2
       - name: Set up Python 3.11 for the report comparison
         if: matrix.python == '3.9' || matrix.python == '3.10'
