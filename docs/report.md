@@ -26,6 +26,13 @@ words, links to the rules and meanings sources, and what the report can't see, w
 link to the [full scope](#full-scope). The JSON report (`--format json`) keeps the catalog, full scope
 and fingerprints in their original form.
 
+In a Claude Code report, a setup line can carry an entry for a hook that can keep Claude,
+a subagent or a teammate working, such as a prompt hook on `Stop` or an agent hook on
+`TeammateIdle`. stay-safe lists that hook in setup on purpose and doesn't count it as a
+finding: findings cover what Claude Code can do without asking you, and this hook runs no
+program, sends no data and approves nothing. The entry says what the hook can do and ends
+with a **Where to edit** line naming the file, event, matcher group and hook to delete.
+
 ## Example finding
 
 This is the full finding from the [README example](../README.md), including the
