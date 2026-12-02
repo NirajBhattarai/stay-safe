@@ -17,7 +17,7 @@ LOCAL_LOCATION_GAP = ("The location of .claude/settings.local.json could not be 
 SCOPE = [
     "Discovery reads the user settings file and `.claude/settings.json` in the current folder. It does not read "
     "`.claude/settings.local.json`, account files, `.mcp.json`, managed settings, extension folders or "
-    "command-line flags. You can also select settings files with --config.",
+    "command-line flags. You can also select settings files with --agent claude --config.",
     "Discovery checks user and project settings together. Files selected with --config are independent snapshots.",
     "Claude Code combines permission rules across its settings files. Stay-safe reports where ask and deny rules "
     "are configured. Their matches were not checked.",
@@ -155,7 +155,7 @@ GAPS = {
         "**Not checked: the settings file.** It is larger than 1 MiB.", "Check the file yourself."),
     "Settings file is missing, unreadable, a symlink, or not a JSON object; raw errors were withheld.": (
         "**Not checked: the settings file.** stay-safe couldn't read it as a JSON object. It doesn't follow symlinks.",
-        "Check that the file exists, is readable and holds a JSON object, or pass its target with `--config`."),
+        "Check that the file exists, is readable and holds a JSON object, or pass its target with `--agent claude --config`."),
     SSH_CONFIG_SCOPE: ("**Only SSH connection IDs were checked in `sshConfigs`.**",
                        "Review the host and other fields in each `sshConfigs` entry separately."),
     "sshHostCommands must be a list of connection entries.": (
@@ -219,7 +219,7 @@ GAPS = {
     PROJECT_FOLDER_GAP: (
         "**Not checked: the project's `.claude` folder.** stay-safe couldn't check it, so a project settings file "
         "may not have been inspected.",
-        "Check that `.claude/settings.json` is readable, or pass it with `--config`."),
+        "Check that `.claude/settings.json` is readable, or pass it with `--agent claude --config`."),
 }
 FIELD_STEPS = {"timeout": "Set `timeout` to a number of seconds above 0, or remove it.",
                "async": "Set `async` to `true` or `false`, or remove it.",
@@ -715,7 +715,9 @@ def gap(text, files, entries, gaps):
     if lead_step is None and message.startswith("Claude Code home: ") and message.endswith(
             ("no Claude Code files were inspected.", "only the project's .claude/settings.json was inspected.")):
         lead_step = (f"**Not checked: Claude Code.** {message.removeprefix('Claude Code home: ')}",
-                     "Check that Claude Code is installed, or select a settings file with `--config`.")
+                     "Check that Claude Code is installed. To check a settings file, replace `./settings.json` "
+                     "with your file's path in this command:\n\n```sh\n"
+                     "python3 -m stay_safe --agent claude --config ./settings.json\n```")
     field_gap = FIELD_GAP.fullmatch(message)
     if field_gap:
         field, event, group, hooks, reason = field_gap.groups()

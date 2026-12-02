@@ -339,7 +339,9 @@ def discover_runs(args, agents):
 
 def main(argv=None):
     parser = Parser(prog=PROG, description="Read Codex and Claude Code settings and print a shareable report.")
-    parser.add_argument("--config", action="append", metavar="FILE", help="Inspect this file independently; repeat for more files.")
+    parser.add_argument("--config", action="append", metavar="FILE",
+                        help="--config reads Codex settings by default. For Claude Code settings, add --agent claude. "
+                             "Inspect this file independently; repeat for more files.")
     parser.add_argument("--check-header-credentials", action="store_true",
                         help="Check inline headers of enabled Codex HTTP servers for bearer tokens.")
     parser.add_argument("--workspace", action="append", metavar="DIR",
