@@ -655,6 +655,12 @@ GAPS = {
         "**Not checked: your Codex skills.** Your Codex folder has skills in `skills`, which stay-safe doesn't read.",
     "Codex home: Could not check the skills folder. Check that you can open skills in your Codex folder.":
         "**Not checked: your Codex skills.** Could not check the skills folder.",
+    "~/.agents/skills holds Codex skills that were not inspected.":
+        "**Not checked: your Codex skills.** Your `~/.agents/skills` folder has skills that stay-safe doesn't read.",
+    "Could not check ~/.agents/skills. Check that you can open the folder.":
+        "**Not checked: your Codex skills.** Could not check `~/.agents/skills`.",
+    "Could not check ~/.agents/skills because the home folder could not be determined.":
+        "**Not checked: your Codex skills.** Could not find your home folder, so `~/.agents/skills` wasn't checked.",
     "Codex home: environments.toml exists and was not inspected.":
         "**Not checked: your `environments.toml` file.** Your Codex folder has an `environments.toml` file, which "
         "stay-safe doesn't read.",
@@ -802,7 +808,7 @@ STEPS = {
         "Check which hooks Codex trusts and has turned on, and remove any you don't use.",
     CACHED_FULL_ACCESS_GAP:
         'Set `web_search = "disabled"` to turn off the built-in search tool, or keep `"cached"` and switch '
-        'to a restricted sandbox such as `"read-only"` so full access no longer promotes it to live search.',
+        'to a restricted sandbox such as `sandbox_mode = "read-only"` so full access no longer promotes it to live search.',
     "web_search is unsupported or invalid; its value was withheld.":
         "Set it to `\"disabled\"`, `\"cached\"`, `\"indexed\"` or `\"live\"`.",
     "Rules input is not a regular file.": "Select the rules file itself with `--rules`.",
@@ -825,6 +831,10 @@ STEPS = {
         "Set `HOME` or `CODEX_HOME`, or select files with `--config` and `--rules`.",
     "Codex home: hooks.json exists and was not inspected.": "Review the hooks in `hooks.json` yourself.",
     "Codex home: skills holds Codex skills that were not inspected.": "Review the skills in `skills` yourself.",
+    "~/.agents/skills holds Codex skills that were not inspected.": "Review the skills in `~/.agents/skills` yourself.",
+    "Could not check ~/.agents/skills. Check that you can open the folder.": "Check that you can open `~/.agents/skills`.",
+    "Could not check ~/.agents/skills because the home folder could not be determined.":
+        "Set `HOME` to your home folder and run stay-safe again.",
     "Codex home: Could not check the skills folder. Check that you can open skills in your Codex folder.":
         "Check that you can open `skills` in your Codex folder.",
     "Codex home: environments.toml exists and was not inspected.":

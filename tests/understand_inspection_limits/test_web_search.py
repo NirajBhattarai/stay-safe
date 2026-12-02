@@ -26,16 +26,17 @@ class WebSearchTests(ConfigCase, ReportRuns):
         self.assertIn("Codex prefers live search over your cached setting if your model provider allows "
                       "external web access and your search-mode requirements allow live search.", gap)
         self.assertIn('web_search = "disabled"', gap)
-        self.assertIn("restricted sandbox", gap)
+        self.assertIn('sandbox_mode = "read-only"', gap)
 
     def test_other_search_and_sandbox_modes_keep_the_configured_preference(self):
         for sandbox, mode in (("workspace-write", "cached"), ("read-only", "cached"),
                               ("danger-full-access", "disabled"), ("danger-full-access", "indexed"),
                               ("danger-full-access", "live")):
             with self.subTest(sandbox=sandbox, mode=mode):
-                path = self.config(f'approval_policy="on-request"\nsandbox_mode="{sandbox}"\nweb_search="{mode}"')
+                path = self.config(f'sandbox_mode="{sandbox}"\nweb_search="{mode}"')
                 report = inspect([path])
-                self.assertEqual(report["inspection_gaps"], [])
+                self.assertEqual(report["inspection_gaps"], [
+                    "config-1: approval_policy is absent; the reader does not infer its effective value."])
                 self.assertIn(f"- Web search: `{mode}`", section(markdown(report), "Your setup").splitlines())
 
     def test_cached_search_and_full_access_in_separate_files_stay_independent(self):

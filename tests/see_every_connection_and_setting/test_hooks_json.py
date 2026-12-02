@@ -40,7 +40,7 @@ class HooksJsonTests(ConfigCase):
                     (home / 'hooks.json').symlink_to(target)
                 else:
                     (home / 'hooks.json').write_text(HOOKS)
-                env = {'CODEX_HOME': str(home)}
+                env = {'HOME': str(home.parent), 'CODEX_HOME': str(home)}
                 if kind == 'CODEX_HOME unset':
                     env = {'HOME': str(home.parent)}
                 elif kind == 'CODEX_HOME empty':
@@ -61,6 +61,6 @@ class HooksJsonTests(ConfigCase):
                 home = self.home(kind.replace(' ', '-'))
                 if kind == 'directory named hooks.json':
                     (home / 'hooks.json').mkdir()
-                code, out = self.run_report({'CODEX_HOME': str(home)})
+                code, out = self.run_report({'HOME': str(home.parent), 'CODEX_HOME': str(home)})
                 report = json.loads(out)
                 self.assertEqual((code, report['inspection_gaps']), (0, []))
