@@ -105,7 +105,7 @@ class DefaultConfigTests(ConfigCase):
                 run = self.cli("--agent", "codex", "--format", "markdown")
                 self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
                 self.assertEqual(run.stdout.split("\n\n")[2], "No Codex config file found. Stay-safe checked the defaults.")
-                overview = run.stdout.split("\n## Findings\n")[0]
+                overview = run.stdout.split("\n## Findings (", 1)[0]
                 self.assertIn(f"[{title}](#finding-", overview)
                 self.assertIn(f"**{title}** For example, a command that receives `GITHUB_TOKEN`", section(run.stdout, "Findings"))
                 self.assertNotIn("could not read any configuration files", overview)

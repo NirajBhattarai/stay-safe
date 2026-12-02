@@ -100,10 +100,10 @@ def chdir(directory):
 
 
 def section(report, heading):
-    _, found, body = report.partition(f"\n## {heading}\n\n")
+    found = re.search(rf"\n## {re.escape(heading)}(?: \(\d+\))?\n\n", report)
     if not found:
         raise AssertionError(f"The report has no {heading!r} section.")
-    return body.split("\n\n## ", 1)[0].strip("\n")
+    return report[found.end():].split("\n\n## ", 1)[0].strip("\n")
 
 
 def full_scope(root=ROOT):
