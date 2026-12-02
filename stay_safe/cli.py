@@ -123,6 +123,23 @@ def skills(root, found_gap, failure_gap):
     return None
 
 
+def skill_gaps(home):
+    roots = {(home / "skills").absolute(): (
+        "Codex home: skills holds Codex skills that were not inspected.",
+        "Codex home: Could not check the skills folder. Check that you can open skills in your Codex folder.",
+    )}
+    user = user_home()
+    if user is not None and user.is_absolute():
+        roots[user / ".agents" / "skills"] = (
+            "~/.agents/skills holds Codex skills that were not inspected.",
+            "Could not check ~/.agents/skills. Check that you can open the folder.",
+        )
+    for root, (found_gap, failure_gap) in roots.items():
+        gap = skills(root, found_gap, failure_gap)
+        if gap:
+            yield gap
+
+
 def environments_toml(home):
     try:
         if not stat.S_ISREG((home / "environments.toml").stat().st_mode):
@@ -335,17 +352,10 @@ def codex_run(args, repo_files=None):
             cache_gap = plugins_cache(home)
             if cache_gap:
                 gaps.append(cache_gap)
-            codex_skills = skills(home / "skills",
-                                  "Codex home: skills holds Codex skills that were not inspected.",
-                                  "Codex home: Could not check the skills folder. "
-                                  "Check that you can open skills in your Codex folder.")
-            user = user_home()
-            user_skills = None
-            if user is not None and user.is_absolute():
-                user_skills = skills(user / ".agents" / "skills",
-                                     "~/.agents/skills holds Codex skills that were not inspected.",
-                                     "Could not check ~/.agents/skills. Check that you can open the folder.")
-            gaps.extend(gap for gap in (codex_skills, user_skills, environments_toml(home)) if gap)
+            gaps.extend(skill_gaps(home))
+            environment_gap = environments_toml(home)
+            if environment_gap:
+                gaps.append(environment_gap)
             if system_config():
                 gaps.append("System config folder: /etc/codex holds Codex configuration that was not inspected.")
     return inspect(paths, rules_path=rules, discovered=defaults, gaps=gaps, workspace=args.workspace, repo_files=repo_files), files

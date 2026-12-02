@@ -225,7 +225,7 @@ it finds is an inspection gap.
   `<marketplace>/<plugin>`, and with none no plugin loads ([active][plugin-active]).
 - `$CODEX_HOME/skills` and `~/.agents/skills`: Codex loads both folders as user skills. The first is the
   deprecated location. The second uses the user's [home directory][skills-home] independently of
-  `CODEX_HOME` ([roots][skills-root]). A skill is a file named
+  `CODEX_HOME` ([roots][skills-root]). Codex keeps each [root path once][skills-dedupe]. A skill is a file named
   exactly `SKILL.md` anywhere in the search ([name][skill-name], [discovery][skill-discovery],
   [recursive][skill-recursive]). The search starts at `skills` (depth 0) and enters folders below depth 6
   ([depth][skill-depth], [walk][skill-walk], [listing][skill-listing]), so `SKILL.md` six folders down is
@@ -381,6 +381,7 @@ observations, not source readings. The environment Check lists variable names wi
 [plugin-active]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core-plugin-common/src/installed.rs#L47-L68
 [skills-home]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/ext/skills/src/host_roots.rs#L70-L78
 [skills-root]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/ext/skills/src/host_roots.rs#L151-L166
+[skills-dedupe]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/ext/skills/src/host_roots.rs#L451-L454
 [skill-name]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/ext/skills/src/loader/mod.rs#L21
 [skill-discovery]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/ext/skills/src/loader/discovery.rs#L147-L159
 [skill-recursive]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/ext/skills/src/loader/host.rs#L105-L111

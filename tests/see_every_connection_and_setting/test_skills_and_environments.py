@@ -146,6 +146,17 @@ class SkillsAndEnvironmentsTests(ConfigCase):
                 self.assertNotIn(str(home.parent), report)
                 self.assertEqual(self.run_report(home, ['--config', str(home / 'config.toml')], env=env), (0, []))
 
+    def test_one_review_location_when_codex_home_is_the_agents_folder(self):
+        user = self.root / 'user'
+        codex = user / '.agents'
+        skill = codex / 'skills/demo/SKILL.md'
+        skill.parent.mkdir(parents=True)
+        skill.write_text(SKILL)
+        (codex / 'config.toml').write_text(CONFIG)
+        env = {'HOME': str(user), 'CODEX_HOME': str(codex)}
+        self.assertEqual(self.run_report(codex, env=env),
+                         (2, ['~/.agents/skills holds Codex skills that were not inspected.']))
+
     def test_unlistable_user_skills_folder_names_the_folder_it_could_not_check(self):
         home = self.home('denied')
         folder = home.parent / '.agents/skills/private-group'
