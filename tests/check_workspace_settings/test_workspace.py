@@ -238,7 +238,7 @@ class WorkspaceSettingsTests(ConfigCase):
         with patch.object(Path, "stat", stat):
             report = self.run_report(selected)
             self.assertEqual(report["risks"], [])
-            self.assertTrue(any("could not identify the selected project settings file" in gap
+            self.assertTrue(any("could not tell whether the selected file is the project's settings file" in gap
                                 for gap in report["inspection_gaps"]))
             markdown = self.run_report(selected, fmt="markdown")
             self.assertIn("could not check the direct grant", markdown)

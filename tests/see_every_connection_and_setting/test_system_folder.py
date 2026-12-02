@@ -30,7 +30,7 @@ class SystemFolderTests(ConfigCase):
 
     def run_report(self, folder, args=(), env=None):
         out, err = io.StringIO(), io.StringIO()
-        env = {'CODEX_HOME': str(self.codex_home)} if env is None else env
+        env = {'HOME': str(self.root), 'CODEX_HOME': str(self.codex_home)} if env is None else env
         with patch('stay_safe.cli.SYSTEM', folder), patch.dict(os.environ, env, clear=True), \
                 redirect_stdout(out), redirect_stderr(err):
             code = main(['--format', 'json', *args])

@@ -11,6 +11,7 @@ import unicodedata
 
 MAX_BYTES = 1024 * 1024
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,79}\Z")
+MISSING_SANDBOX = "sandbox_mode is absent; the reader does not infer its effective value."
 APPROVALS = ("auto", "prompt", "writes", "approve")
 AUTO_REVIEW_VALUES = ("auto_review", "guardian_subagent")
 APP_TOOL_REVIEWER_GAP = ("{label} requests AI review if this tool needs approval. "
@@ -34,6 +35,9 @@ MCP_OTHER_TRANSPORT = {
     "env": {"http_headers_helper", *MCP_HTTP_AUTH_FIELDS, "bearer_token"},
     "http_headers": {"args", "env", "env_vars", "cwd", "bearer_token"},
 }
+WEB_SEARCH_MODES = {"disabled", "cached", "indexed", "live"}
+CACHED_FULL_ACCESS_GAP = ("With cached web search and full access, the provider's external web access "
+                          "and the allowed search modes were not checked.")
 SANDBOXES = {"read-only", "workspace-write", "danger-full-access"}
 HOOKS = {"SessionStart", "SessionEnd", "PreToolUse", "PostToolUse", "UserPromptSubmit",
          "Stop", "SubagentStart", "SubagentStop", "PreCompact", "PostCompact",
@@ -45,8 +49,8 @@ ROOTS_NO_WORKSPACE = EXTRA_ROOTS + ("No --workspace was supplied to check projec
                                    "The folders' other effects were not assessed.")
 ROOTS_SCOPE = EXTRA_ROOTS + ("Only a direct grant to project .codex is checked. "
                              "Aliases and other effects of extra folders are unassessed.")
-ROOTS_CONFIG_UNKNOWN = EXTRA_ROOTS + ("Stay-safe could not identify the selected project settings file to check the "
-                                     "direct grant with its legacy profile setting.")
+ROOTS_CONFIG_UNKNOWN = EXTRA_ROOTS + ("Stay-safe could not tell whether the selected file is the project's settings "
+                                     "file, so the direct grant with its legacy profile setting was not checked.")
 ROOT_HOME_UNKNOWN = ("sandbox_workspace_write.writable_roots contains a home-relative path but HOME is missing "
                      "or is not absolute. The home-relative roots could not be compared with project .codex.")
 WORKSPACE_UNKNOWN = ("The project .codex comparison depends on an unresolved path, symlink or directory "
@@ -260,7 +264,7 @@ class Reader:
         elif "sandbox_mode" in data:
             self.gap("sandbox_mode is unsupported or invalid; its value was withheld.")
         elif not profile:
-            self.gap("sandbox_mode is absent; the reader does not infer its effective value.")
+            self.gap(MISSING_SANDBOX)
         if profile and "sandbox_mode" in data:
             self.gap("default_permissions and sandbox_mode conflict; effective sandbox selection is unknown.")
         if "sandbox_workspace_write" in data:
@@ -600,8 +604,12 @@ class Reader:
         self.apps(data, apps_enabled is False and features.get("connectors", False) is False)
         if "web_search" in data:
             value = data["web_search"]
-            if isinstance(value, str) and value in {"disabled", "cached", "indexed", "live"}:
-                self.add(["web_search"], "connection policy", [value])
+            if isinstance(value, str) and value in WEB_SEARCH_MODES:
+                observations = [value]
+                if value == "cached" and full:
+                    observations.append("Codex can switch this preference to live search with full access")
+                    self.gap(CACHED_FULL_ACCESS_GAP)
+                self.add(["web_search"], "connection policy", observations)
             else:
                 self.gap("web_search is unsupported or invalid; its value was withheld.")
         known = PREFERENCES | unchecked | {"projects", "approval_policy", "sandbox_mode", "sandbox_workspace_write", "mcp_servers", "apps",
