@@ -571,6 +571,15 @@
   },
   {
     "setting": "web_search",
+    "value": "cached with danger-full-access",
+    "config": "approval_policy=\"never\"\nsandbox_mode=\"danger-full-access\"\nweb_search=\"cached\"",
+    "entry": "web_search",
+    "gaps": [
+      "With cached web search and full access, the provider's external web access and the allowed search modes were not checked."
+    ]
+  },
+  {
+    "setting": "web_search",
     "value": "indexed",
     "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\nweb_search=\"indexed\"",
     "entry": "web_search"

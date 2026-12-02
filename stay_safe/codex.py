@@ -34,6 +34,9 @@ MCP_OTHER_TRANSPORT = {
     "env": {"http_headers_helper", *MCP_HTTP_AUTH_FIELDS, "bearer_token"},
     "http_headers": {"args", "env", "env_vars", "cwd", "bearer_token"},
 }
+WEB_SEARCH_MODES = {"disabled", "cached", "indexed", "live"}
+CACHED_FULL_ACCESS_GAP = ("With cached web search and full access, the provider's external web access "
+                          "and the allowed search modes were not checked.")
 SANDBOXES = {"read-only", "workspace-write", "danger-full-access"}
 HOOKS = {"SessionStart", "SessionEnd", "PreToolUse", "PostToolUse", "UserPromptSubmit",
          "Stop", "SubagentStart", "SubagentStop", "PreCompact", "PostCompact",
@@ -580,8 +583,12 @@ class Reader:
         self.apps(data, apps_enabled is False and features.get("connectors", False) is False)
         if "web_search" in data:
             value = data["web_search"]
-            if isinstance(value, str) and value in {"disabled", "cached", "indexed", "live"}:
-                self.add(["web_search"], "connection policy", [value])
+            if isinstance(value, str) and value in WEB_SEARCH_MODES:
+                observations = [value]
+                if value == "cached" and full:
+                    observations.append("Codex can switch this preference to live search with full access")
+                    self.gap(CACHED_FULL_ACCESS_GAP)
+                self.add(["web_search"], "connection policy", observations)
             else:
                 self.gap("web_search is unsupported or invalid; its value was withheld.")
         known = PREFERENCES | unchecked | {"projects", "approval_policy", "sandbox_mode", "sandbox_workspace_write", "mcp_servers", "apps",
