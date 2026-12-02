@@ -22,7 +22,7 @@ With `--format json`, a single report is an object with a `harness` field. For t
 ```text
 Use these stay-safe instructions to check my repository’s Claude Code settings.
 Show me the report. If you can’t open the instructions, stop and tell me.
-https://github.com/chalkbadger/stay-safe/blob/13ab64319af07dff31235f21ed26471d41ccaea9/docs/claude-cloud-prompt.txt
+https://github.com/chalkbadger/stay-safe/blob/e76a306f0040d2b74249f52479167827d2c976e8/docs/claude-cloud-prompt.txt
 ```
 
 Claude uses a preview of stay-safe to read the settings. If you change a setting, paste the same message again to see what changed.
