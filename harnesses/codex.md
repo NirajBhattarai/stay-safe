@@ -136,7 +136,8 @@ The `auto` default is defined by [AppToolApproval][tool-default].
 | `hooks.*` | `no command handler with nonempty command` | Codex skips `prompt` and `agent` handlers ([source][hook-skipped]) and empty commands ([source][hook-empty]); an `mcp_tool` handler calls a tool on an MCP server ([source][hook-mcp-tool]). Catalog: `contents withheld`. Rules: none. Gap: yes. | [hooks] | documented in source |
 | `hooks.state` | `trusts, distrusts or disables a hook` | Codex runs a hook from the user's `config.toml` only when this state enables and trusts it ([gate][hook-trust], [trust check][hook-trust-check], [state source][hook-state]); the reader does not inspect it, so a command handler keeps its risk. Catalog: `contents withheld`. Rules: `configured_program`. Gap: yes. | [hooks] | documented in source |
 | `web_search` | `disabled` | The reader records this recognized configured mode without inferring live network availability. Catalog: `disabled`. Rules: none. Gap: no. | [schema] | documented |
-| `web_search` | `cached` | The reader records this recognized configured mode without inferring live network availability. Catalog: `cached`. Rules: none. Gap: no. | [schema] | documented |
+| `web_search` | `cached` | The reader records the configured preference. See the next row when the same file selects full access. Catalog: `cached`. Rules: none. Gap: no. | [schema] | documented |
+| `web_search` | `cached with danger-full-access` | Full access [disables the sandbox][legacy-profile]. With a cached preference Codex tries live search first when the provider supports external web access and the search-mode requirements permit it. Stay-safe checks neither condition. Codex tests [default capabilities][web-search-full-test] and [a restriction on live search][web-search-restriction]. Catalog: `cached`, `Codex can switch this preference to live search with full access`. Rules: none. Gap: yes. | [web-search-turn] | documented in source |
 | `web_search` | `indexed` | The reader records this recognized configured mode without inferring live network availability. Catalog: `indexed`. Rules: none. Gap: no. | [schema] | documented |
 | `web_search` | `live` | The reader records this recognized configured mode without inferring live network availability. Catalog: `live`. Rules: none. Gap: no. | [schema] | documented |
 | `web_search` | `unrecognized string` | An unrecognized mode is withheld and produces a coverage gap. Catalog: none. Rules: none. Gap: yes. | [schema] | open |
@@ -223,7 +224,9 @@ it finds is an inspection gap.
 - `plugins/cache`: the plugin cache ([cache][plugin-cache], [store][plugin-store]). A plugin installs to
   `<marketplace>/<plugin>/<version>` ([install][plugin-install]); its active version is a folder inside
   `<marketplace>/<plugin>`, and with none no plugin loads ([active][plugin-active]).
-- `skills`: Codex loads skills from `skills` in the Codex home ([roots][skills-root]). A skill is a file named
+- `$CODEX_HOME/skills` and `~/.agents/skills`: Codex loads both folders as user skills. The first is the
+  deprecated location. The second uses the user's [home directory][skills-home] independently of
+  `CODEX_HOME` ([roots][skills-root]). Codex keeps each [root path once][skills-dedupe]. A skill is a file named
   exactly `SKILL.md` anywhere in the search ([name][skill-name], [discovery][skill-discovery],
   [recursive][skill-recursive]). The search starts at `skills` (depth 0) and enters folders below depth 6
   ([depth][skill-depth], [walk][skill-walk], [listing][skill-listing]), so `SKILL.md` six folders down is
@@ -318,6 +321,9 @@ observations, not source readings. The environment Check lists variable names wi
 [roots-layer]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/loader/mod.rs#L1661-L1698
 [roots-home]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/utils/absolute-path/src/lib.rs#L27-L56
 [roots-parents]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/utils/absolute-path/src/absolutize.rs#L22-L44
+[web-search-turn]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/config/mod.rs#L3331-L3375
+[web-search-full-test]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/config/config_tests.rs#L7128-L7137
+[web-search-restriction]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/config/config_tests.rs#L7204-L7226
 [legacy-profile]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/permission_config.rs#L80-L103
 [project-metadata-protection]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/protocol/src/permissions.rs#L2422-L2429
 [full-access-selection]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/protocol/src/permissions.rs#L2096-L2102
@@ -377,7 +383,9 @@ observations, not source readings. The environment Check lists variable names wi
 [plugin-store]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core-plugins/src/store.rs#L87-L88
 [plugin-install]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core-plugins/src/store.rs#L112-L120
 [plugin-active]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core-plugin-common/src/installed.rs#L47-L68
-[skills-root]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/ext/skills/src/host_roots.rs#L151-L158
+[skills-home]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/ext/skills/src/host_roots.rs#L70-L78
+[skills-root]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/ext/skills/src/host_roots.rs#L151-L166
+[skills-dedupe]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/ext/skills/src/host_roots.rs#L451-L454
 [skill-name]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/ext/skills/src/loader/mod.rs#L21
 [skill-discovery]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/ext/skills/src/loader/discovery.rs#L147-L159
 [skill-recursive]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/ext/skills/src/loader/host.rs#L105-L111
