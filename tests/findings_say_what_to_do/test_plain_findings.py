@@ -89,9 +89,8 @@ EXPECTED = {
         "edit those files. A later Codex run could then follow different instructions or run a command it would "
         "otherwise ask you to approve.",
     ("environment_inheritance", "config-1:shell_environment_policy"):
-        "**With these settings, commands Codex runs get your environment variables.** They start with the "
-        "environment Codex was launched with, apart from a few Codex launch variables. Credentials in it could be "
-        "misused, even if Codex filters out some variable names.",
+        "**By default, Codex passes environment variables to the commands it runs.** For example, a command that "
+        "receives `GITHUB_TOKEN` can read code from private repositories the token has permission to read.",
     ("network_access", "config-2:sandbox_workspace_write.network_access"):
         "**With these settings, commands Codex runs can use the network.** Your sandbox allows network access, so "
         "injected instructions could send your private data to an outside service.",

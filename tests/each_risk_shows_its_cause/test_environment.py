@@ -29,6 +29,8 @@ class EnvironmentInheritanceTests(ConfigCase):
             with self.subTest(paths=paths):
                 markdown = render(inspect(paths), "markdown")
                 overview = markdown.split("\n## Findings\n")[0]
+                self.assertTrue(overview.split("\n\n")[2].startswith("stay-safe read "))
+                self.assertNotIn("No Codex config file found", overview)
                 blocks = finding_items(markdown)
                 self.assertEqual(len(blocks), len(titles))
                 for number, (block, title) in enumerate(zip(blocks, titles), 1):

@@ -12,6 +12,9 @@ from . import toml
 MAX_BYTES = 1024 * 1024
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,79}\Z")
 MISSING_SANDBOX = "sandbox_mode is absent; the reader does not infer its effective value."
+CONFIG_READ_ACTION = "Check its permissions and that it is a readable regular file."
+DEFAULT_CONFIG_UNREADABLE = "Default config file could not be read. " + CONFIG_READ_ACTION
+SELECTED_CONFIG_UNREADABLE = "Selected config file could not be read. " + CONFIG_READ_ACTION
 APPROVALS = ("auto", "prompt", "writes", "approve")
 AUTO_REVIEW_VALUES = ("auto_review", "guardian_subagent")
 APP_TOOL_REVIEWER_GAP = ("{label} requests AI review if this tool needs approval. "
@@ -744,8 +747,9 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, loca
             reader.gap('Selected config file is missing. Check the path supplied to --config.')
         elif not discovered and isinstance(error, OSError) and error.errno == errno.ELOOP:
             reader.gap('Selected config file is a symlink and was not followed. Select its target file explicitly with --config.')
-        elif not discovered and isinstance(error, OSError):
-            reader.gap('Selected config file could not be read. Check its permissions and that it is a readable regular file.')
+        elif isinstance(error, OSError) and (not discovered or
+                                            error.errno not in (errno.ELOOP, errno.EISDIR, errno.ENOTDIR)):
+            reader.gap(DEFAULT_CONFIG_UNREADABLE if discovered else SELECTED_CONFIG_UNREADABLE)
         elif not discovered and isinstance(error, UnicodeDecodeError):
             reader.gap('Selected config file is not valid UTF-8. Save a copy as UTF-8 and select it with --config.')
         elif not discovered and isinstance(error, toml.TOMLDecodeError):

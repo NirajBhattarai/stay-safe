@@ -4,13 +4,13 @@ from pathlib import Path
 import re
 
 from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP,
-                    EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, HEADER_ACTION, HEADER_CHECK_HINT, HEADER_REASON, HEADER_REVIEW,
-                    INLINE_HTTP_HEADERS, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
+                    CONFIG_READ_ACTION, DEFAULT_CONFIG_UNREADABLE, EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, HEADER_ACTION,
+                    HEADER_CHECK_HINT, HEADER_REASON, HEADER_REVIEW, INLINE_HTTP_HEADERS, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
                     INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_PROFILE_SELECTOR,
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
                     MISSING_SANDBOX, PROFILE_LOADER_VERSION, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
-                    ROOT_HOME_UNKNOWN, UNKNOWN_HEADER, WEB_SEARCH_MODES, WORKSPACE_HOME, WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN,
-                    read_file)
+                    ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, UNKNOWN_HEADER, WEB_SEARCH_MODES, WORKSPACE_HOME,
+                    WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, read_file)
 from .codex_rules import UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .repo_locations import setting_line
 from .rules import SANDBOX_OFF_EXPLANATION, evaluate
@@ -162,9 +162,9 @@ FINDINGS = {
         "why": '`auto` and `writes` use hints supplied by the server. ' + SOURCE_ONLY,
         "how": INJECTION},
     "environment_inheritance": {
-        "headline": "With these settings, commands Codex runs get your environment variables.",
-        "why": "They start with the environment Codex was launched with, apart from a few Codex launch variables. "
-               "Credentials in it could be misused, even if Codex filters out some variable names.",
+        "headline": "By default, Codex passes environment variables to the commands it runs.",
+        "why": "For example, a command that receives `GITHUB_TOKEN` can read code from private repositories "
+               "the token has permission to read.",
         "how": "An agent that could read a production database URL dropped all 22 production tables with a migration "
                "command."},
 }
@@ -454,7 +454,11 @@ WITHHELD = "The value is left out of this report."
 EXTRA_FOLDERS = "Some may be outside your workspace. Their paths are withheld."
 REVIEW_ROOTS = ("Review each folder in `writable_roots` and remove any that commands shouldn't change, "
                 "such as the Docker socket (`/var/run/docker.sock`).")
+CONFIG_READ_ERRORS = (DEFAULT_CONFIG_UNREADABLE, SELECTED_CONFIG_UNREADABLE)
+UNREADABLE_TITLE = "Stay-safe couldn't read your Codex config file."
 GAPS = {
+    **dict.fromkeys(CONFIG_READ_ERRORS, f"**{UNREADABLE_TITLE}** Stay-safe can't tell from this file whether "
+                    "Codex passes variables such as `GITHUB_TOKEN` to commands."),
     APPS_LAUNCH_GAP:
         "**Not checked: launches outside a Codex session.** A session ignores the program configured in "
         "`mcp_servers.codex_apps`. Stay-safe did not check whether other Codex operations can start it.",
@@ -478,8 +482,6 @@ GAPS = {
         '**Not checked: your config file.** The selected file is missing.',
     'Selected config file is a symlink and was not followed. Select its target file explicitly with --config.':
         "**Not checked: your config file.** The selected file is a symlink, so stay-safe didn't follow it.",
-    'Selected config file could not be read. Check its permissions and that it is a readable regular file.':
-        "**Not checked: your config file.** stay-safe couldn't read the selected file. Error details are left out of this report.",
     'Selected config file is not valid UTF-8. Save a copy as UTF-8 and select it with --config.':
         "**Not checked: your config file.** The selected file isn't valid UTF-8. Its contents are left out of this report.",
     'Selected config file is not valid TOML. Fix the TOML syntax locally, then run stay-safe again.':
@@ -738,8 +740,7 @@ STEPS = {
         'Check the path supplied to --config.',
     'Selected config file is a symlink and was not followed. Select its target file explicitly with --config.':
         'Select its target file explicitly with --config.',
-    'Selected config file could not be read. Check its permissions and that it is a readable regular file.':
-        'Check its permissions and that it is a readable regular file.',
+    **dict.fromkeys(CONFIG_READ_ERRORS, CONFIG_READ_ACTION),
     'Selected config file is not valid UTF-8. Save a copy as UTF-8 and select it with --config.':
         'Save a copy as UTF-8 and select it with --config.',
     'Selected config file is not valid TOML. Fix the TOML syntax locally, then run stay-safe again.':
@@ -951,6 +952,8 @@ def finding(risk, files=None, contexts=None):
     pick = lambda text: (text.get(keys[0]) if isinstance(text, dict)
                          else text[len(keys) == 4] if isinstance(text, tuple) else text)
     headline, why, step = pick(plain["headline"]), pick(plain["why"]), advice(risk, files or {}, contexts or {})
+    if risk["rule"] == "environment_inheritance" and "inherit: all (explicit)" in risk["configured_evidence"]:
+        headline = "Your config tells Codex to pass environment variables to the commands it runs."
     if "scope_note" in risk:
         why += " " + risk["scope_note"]
     if keys == ["apps", "_default"]:
@@ -1214,9 +1217,9 @@ def command_summaries(report, labelled):
         yield f"`{source}`: {summary}" if labelled else summary
 
 
-def introduction(report, files, read):
+def introduction(report, files, read, absent):
     risks, gaps = report["risks"], report["inspection_gaps"]
-    paragraphs = []
+    paragraphs = ["No Codex config file found. Stay-safe checked the defaults."] if absent else []
     if read:
         names = []
         for kind, description in READ.items():
@@ -1229,8 +1232,12 @@ def introduction(report, files, read):
             f"stay-safe read {number} {'file' if len(read) == 1 else 'files'}: "
             f"{', '.join(names[:-1])}{' and ' if names[:-1] else ''}{names[-1]}. This report describes what "
             f"{'that file says' if len(read) == 1 else 'those files say'}, without running any tests in Codex.")
-    else:
-        paragraphs.append("stay-safe could not read any configuration files. See Not checked for the reason.")
+    elif not absent:
+        config_gaps = [gap.partition(": ")[2] for gap in gaps if gap.startswith("config-")]
+        if len(config_gaps) == 1 and config_gaps[0] in CONFIG_READ_ERRORS:
+            paragraphs.append(UNREADABLE_TITLE + " See Not checked for details.")
+        else:
+            paragraphs.append("stay-safe could not read any configuration files. See Not checked for the reason.")
     if ("rules-1" in read and files.get("rules-1") is None
             and not any(entry["source"] == "rules-1" for entry in report["catalog"])
             and not any(gap.startswith("rules-1: ") for gap in gaps)):
@@ -1276,9 +1283,10 @@ def markdown(report, files=None):
     files = files or {}
     risks, gaps = ordered(report["risks"]), report["inspection_gaps"]
     read = files_read(report, files)
+    absent = {entry["source"] for entry in report["catalog"] if entry["kind"] == "configuration file"}
     lines = ["# Codex configuration diagnostic", "",
              f"{count(len(risks), 'finding', 'findings')}, {count(len(gaps), 'thing', 'things')} not checked.", ""]
-    for paragraph in introduction(report, files, read):
+    for paragraph in introduction(report, files, read, absent):
         lines += [paragraph, ""]
     files = {source: path for source, path in files.items() if path is not None}
     blocks, titles = [], []
@@ -1310,7 +1318,6 @@ def markdown(report, files=None):
         lines += ["None of stay-safe's rules matched your settings. That doesn't mean your setup is safe: "
                   "see what stay-safe didn't check and what this report can't see, below.", ""]
     lines += ["## Not checked", ""]
-    absent = {entry["source"] for entry in report["catalog"] if entry["kind"] == "configuration file"}
     if gaps:
         lines += [NOT_CHECKED, "", "\n\n---\n\n".join(gap(text, absent, files, contexts) for text in gaps), ""]
     else:

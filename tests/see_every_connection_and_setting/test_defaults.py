@@ -168,7 +168,8 @@ class DefaultConfigTests(ConfigCase):
             return original_open(file, *args, **kwargs)
         with patch('stay_safe.codex.os.open', side_effect=denied):
             status, report = self.report()
-        self.assertEqual((status, report['inspection_gaps'], report['risks']), (2, [READ_GAP], []))
+        denied_gap = "config-1: Default config file could not be read. Check its permissions and that it is a readable regular file."
+        self.assertEqual((status, report['inspection_gaps'], report['risks']), (2, [denied_gap], []))
         self.assertNotIn(NOTICE, json.dumps(report))
         self.assertNotIn('private-error', json.dumps(report))
 
