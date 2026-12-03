@@ -8,21 +8,35 @@ stay-safe reads your settings and explains what you can change if your agent has
 
 ## Ask Codex or Claude Code
 
-On your computer, open the project you want to check in Codex or Claude Code and paste this request. If you use **Claude Code Cloud**, [copy the cloud scan request](docs/usage.md#claude-code-cloud) to scan the connected repository.
+1. Start a **local** chat. In ChatGPT, choose **Code → New chat** to check your Codex user settings. No project is required. In local Claude Code, open the project folder to include its settings. For **Claude Code Cloud**, use the [cloud scan request](docs/usage.md#claude-code-cloud).
+2. For a first run, [download the scanner ZIP in your browser](https://github.com/chalkbadger/stay-safe/archive/eb27f7805dfc8e3d42c3ffb0934900099db5195a.zip) and leave it in Downloads. If your browser unzips it, leave the folder there. If your chat can’t read Downloads, supply the ZIP in the chat or give it a path it can read. You can skip this step if your agent can fetch the scanner or you opened the official stay-safe checkout.
+3. Paste the request below. The ZIP and checkout work with [Python 3.9 or newer](docs/usage.md#python-setup) and need no installation.
 
 ```text
-Run stay-safe for the agent I’m using. Confirm you’re on my computer in the project I opened. If you aren’t, stop and tell me. Stay in that project. Add --agent codex for Codex or --agent claude for Claude Code.
+Run stay-safe here. Stop if you cannot confirm your shell is on my computer. Keep the current working directory. Use --agent codex for Codex or --agent claude for Claude Code.
 
-1. If this project is my official chalkbadger/stay-safe checkout, verify its Git remote and tracked stay_safe package. From its root, run python3 -I -B ./stay_safe with the agent flag. This works offline.
-2. Otherwise, use this pinned ZIP with Python 3.9 or newer. Use my supplied copy first, or download it into a temporary folder outside my project. Extract it there and run python3 -I -B "/actual/path/to/extracted/stay_safe" with the agent flag.
+If this is the official chalkbadger/stay-safe checkout, verify its Git remote and tracked stay_safe package and use it. Otherwise use the pinned ZIP or extracted folder I supplied or downloaded to Downloads. If missing, fetch this ZIP outside my project:
 https://github.com/chalkbadger/stay-safe/archive/eb27f7805dfc8e3d42c3ffb0934900099db5195a.zip
-3. If the source route is unavailable, try an installed uvx: `uvx --python 3.11 stay-safe@0.3.1 --agent claude` (use --agent codex for Codex). If a blocked download still prevents the scan, give me the ZIP link and ask for its local path. Continue when I supply it.
 
-Stop after the first report, including exit 2. Show it exactly as printed with the scanner’s exit status. If no scan ran, say why. Put your notes under "Agent's own report".
-Don't open auth files, run configured commands, or change my project or settings.
+If your shell cannot reach GitHub, use an authorized GitHub connection as described at https://github.com/chalkbadger/stay-safe/blob/main/README.md#get-the-scanner-through-a-github-connection
+
+Extract outside my project. With Python 3.9 or newer, run python3 -I -B "/actual/path/to/stay_safe" with the agent flag. If the source route is unavailable, try installed uvx: uvx --python 3.11 stay-safe@0.3.1 --agent claude (for Codex use --agent codex). If you still need the ZIP, give me the link and ask for a copy you can read.
+
+Stop after the first report, even at exit 2. Show it exactly as printed and give the scanner’s exit status. If no scan ran, say why. Put your notes under "Agent's own report". Don’t open auth files, run configured commands, or change my project or settings.
 ```
 
-If the agent asks for download permission, approve it for this run. [How to supply a ZIP](docs/usage.md#if-the-agent-cannot-download).
+<details>
+<summary>For agents with a GitHub connection and no shell download</summary>
+
+### Get the scanner through a GitHub connection
+
+Use this route only if the chat can read the public repository and save files to a local temporary folder. No private repository or settings file needs to go through GitHub.
+
+1. Read the Git tree of `chalkbadger/stay-safe` at `eb27f7805dfc8e3d42c3ffb0934900099db5195a`. Copy the tracked files under `stay_safe/`, plus `harnesses/codex.md`, `harnesses/claude-code.md`, and `incidents.md`, into a new temporary folder outside the project. Preserve their paths and bytes.
+2. Check each file against its blob ID in that tree before executing any code. Git hashes the bytes of `blob `, the decimal file size, a NUL byte, and the file content with SHA-1. Then replace the literal `$Format:%H$` line in `stay_safe/release.txt` with the full commit ID above, as Git does when creating the ZIP. Keep the final newline.
+3. From the original working directory, run the Python command in the request with the path to the temporary copy and the selected agent flag. If any file is unavailable or fails verification, discard the temporary copy.
+
+</details>
 
 ## Run it yourself
 
