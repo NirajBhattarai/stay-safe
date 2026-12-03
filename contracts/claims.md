@@ -99,28 +99,39 @@ Tests: [tests/nothing_in_my_setup_changes/](../tests/nothing_in_my_setup_changes
 Issue: https://github.com/chalkbadger/stay-safe/issues/82
 Tests: [tests/overview_lists_findings_first/](../tests/overview_lists_findings_first/)
 
+### Claude Code findings
+
 - When I read Claude Code findings in Markdown or on the saved page, I see the numbering continue from one group to the next. `test_overview.py::test_claude_finding_groups_keep_numbered_lists_in_markdown_and_html`
-- When I scan two startup hooks alongside two hooks that can decide a tool call, I see the two decision hooks counted in both the terminal and the saved page. `test_terminal.py::test_command_hook_overviews_count_only_hooks_that_can_decide`
+- When I read the terminal or saved Claude Code report, I see how many hooks can change or approve a matching tool call. `test_terminal.py::test_command_hook_overviews_count_only_hooks_that_can_decide`
 - When I scan local Claude Code settings for a credential helper, file suggestions or a status line, I see which settings supply each command and when Claude Code can run it. `test_overview.py::test_claude_command_titles_name_the_source_and_trigger`
-- When I remove the quotes from `enabled = "false"` for one of two Codex servers, I see the suggested edit only for the server that still has quotes. `test_report_layout.py::test_fixing_server_switches_one_at_a_time_removes_only_the_completed_edits`
-- When I remove the quotes from `enabled = "false"` for both servers, I see both listed as off. `test_report_layout.py::test_fixing_server_switches_one_at_a_time_removes_only_the_completed_edits`
+
+### Fixing Codex server settings
+
+- When I remove the quotes from `enabled = "false"` for one Codex server, I see the same edit suggested only for servers that still need it. `test_report_layout.py::test_fixing_server_switches_one_at_a_time_removes_only_the_completed_edits`
+- When I change a Codex server's `enabled` setting from `"false"` to `false`, I see that server listed as off. `test_report_layout.py::test_fixing_server_switches_one_at_a_time_removes_only_the_completed_edits`
 - When I set `enabled = "true"` for a Codex server, I see how to turn it on by removing the quotes. `test_report_layout.py::test_quoted_true_shows_the_unquoted_edit_to_turn_the_server_on`
-- When I give a Codex server an `enabled` value such as `1`, I see both valid edits, `enabled = false` to turn it off or `enabled = true` to turn it on. `test_report_layout.py::test_an_unrecognized_switch_value_offers_both_unquoted_choices`
+- When I give a Codex server an `enabled` value the report cannot interpret as on or off, I see how to turn it off with `enabled = false` or on with `enabled = true`. `test_report_layout.py::test_an_unrecognized_switch_value_offers_both_unquoted_choices`
 - When I put quotes around a Codex server's `enabled` value and the report withholds its name, I see the server table number in the suggested edit. `test_report_layout.py::test_server_switch_edits_for_private_names_identify_the_table_without_revealing_the_name`
 - When I add `http_headers` to a Codex server that uses `command`, I see the instruction to remove `http_headers` under "Problems in your config file" before the findings. `test_report_layout.py::test_rejected_server_header_opens_with_the_edit_and_counts_once`
 - When I remove `http_headers` from an enabled Codex server that uses `command`, I see the finding that the server can start a program. `test_report_layout.py::test_fixing_only_the_header_keeps_the_folder_question_and_reveals_the_program`
 - When I remove the rejected `http_headers` setting but leave `sandbox_mode` unset, I still see how to check writable folders with `/status`. `test_report_layout.py::test_fixing_only_the_header_keeps_the_folder_question_and_reveals_the_program`
-- When I scan two files that omit `sandbox_mode`, I see "After fixing" in the writable-folder advice only for the file with the rejected `http_headers` setting. `test_report_layout.py::test_only_the_file_with_the_rejected_header_gets_the_repair_first_instruction`
-- When I use the `read-only` sandbox with Codex approvals set to `never` and no permission profile, I see that commands in the sandbox cannot change files. `test_overview.py::test_command_overview_explains_what_each_configured_sandbox_allows`
-- When I use `workspace-write` with Codex approvals set to `never` and no permission profile, I see that commands in the sandbox can change files in my workspace and other writable folders. `test_overview.py::test_command_overview_explains_what_each_configured_sandbox_allows`
-- When I use `danger-full-access` with Codex approvals set to `never` and no permission profile, I see that ordinary commands can run without asking me and can change files my account can write. `test_overview.py::test_command_overview_explains_what_each_configured_sandbox_allows`
+- When I compare writable-folder advice for Codex files with `sandbox_mode` unset, I see the instruction to fix the file first only for the file with rejected `http_headers`. `test_report_layout.py::test_only_the_file_with_the_rejected_header_gets_the_repair_first_instruction`
+
+### Codex sandbox modes with approvals set to `never` and no permission profile
+
+- When I use `read-only`, I see that sandboxed commands cannot change files. `test_overview.py::test_command_overview_explains_what_each_configured_sandbox_allows`
+- When I use `workspace-write`, I see that sandboxed commands can change files in my workspace and other writable folders. `test_overview.py::test_command_overview_explains_what_each_configured_sandbox_allows`
+- When I use `danger-full-access`, I see that ordinary commands can run without asking me and can change files my account can write. `test_overview.py::test_command_overview_explains_what_each_configured_sandbox_allows`
+
+### Reading Codex findings
+
 - When I read the Codex Markdown overview, I see each finding listed once in the order explained in the report guide. `test_overview.py::test_every_finding_appears_once_in_policy_order_with_matching_details`
 - When I look up a finding number from the Codex terminal overview, I find its details under the same number. `test_overview.py::test_every_finding_appears_once_in_policy_order_with_matching_details`
 - When I have Codex findings about network access, credentials or connected tools, I see how many belong to that group. `test_overview.py::test_network_credentials_and_tools_group_uses_topic_and_count`
-- When I get the same title for two Codex settings files in Markdown, I see `config-1` and `config-2` beside links to different finding numbers. `test_overview.py::test_two_files_with_the_same_title_keep_their_labels_and_each_link_reaches_its_own_finding`
-- When I follow a title shared by two Codex files on the saved page, I reach the details for the file I chose. `test_overview.py::test_two_files_with_the_same_title_keep_their_labels_and_each_link_reaches_its_own_finding`
+- When I see the same finding title for different Codex files in Markdown, I see each file's label beside the link to its numbered finding. `test_overview.py::test_two_files_with_the_same_title_keep_their_labels_and_each_link_reaches_its_own_finding`
+- When I follow a finding link on the saved Codex report, I reach the details for the file I chose even if another finding has the same title. `test_overview.py::test_two_files_with_the_same_title_keep_their_labels_and_each_link_reaches_its_own_finding`
 - When I get no Codex findings, I see a reminder that a scan with no matches can still miss risks. `test_overview.py::test_no_findings_does_not_imply_safety_or_hide_incomplete_checks`
-- When I get no findings for a Codex file that uses the old `profile` setting, I still see the explanation under "Not checked". `test_overview.py::test_no_findings_does_not_imply_safety_or_hide_incomplete_checks`
+- When I get no Codex findings but a setting could not be checked, I still see the reason under "Not checked". `test_overview.py::test_no_findings_does_not_imply_safety_or_hide_incomplete_checks`
 - When I read the default Codex report in my terminal, I see plain text with the source URLs written out. `test_terminal.py::test_terminal_default_is_plain_with_links_and_private_values_withheld`
 
 ## [see_every_connection_and_setting] I see supported settings and saved approvals from my files, with defaults identified.
