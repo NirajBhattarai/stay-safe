@@ -28,7 +28,7 @@
 [13](#understand_inspection_limits-i-can-tell-what-the-report-establishes-and-what-needs-further-checking). See what still needs checking\
 [14](#explain_profile_settings-i-can-tell-when-a-profile-setting-in-my-file-would-stop-codex-from-loading-it-and-when-that-depends-on-how-i-start-codex). Check when a profile setting prevents Codex from loading your file\
 [15](#invalid_hook_settings_say_what_to_fix-when-a-hook-setting-is-invalid-i-see-which-field-to-fix-and-no-claim-about-what-that-hook-can-do). Locate the field to fix in an invalid hook\
-[16](#hook_fields_follow_the_docs-when-i-give-a-hook-a-field-that-the-claude-code-reference-doesnt-document-for-its-hook-type-other-than-args-i-see-the-same-report-as-without-it). Check which hook fields stay-safe ignores
+[16](#hook_fields_follow_the_docs-when-i-add-an-unknown-field-or-one-meant-for-another-hook-type-i-see-the-same-hook-findings-and-inspection-gaps-except-for-args). Check which hook fields stay-safe ignores
 
 ### Share and verify a report
 
@@ -544,13 +544,13 @@ Tests: [tests/invalid_hook_settings_say_what_to_fix/](../tests/invalid_hook_sett
 - When I configure two invalid fields on one hook, I see which field has a recorded skip and which has an unknown outcome. `test_skipped_hook_fields.py::test_one_hook_keeps_observed_and_unobserved_field_outcomes_separate`
 - When I export a field warning to SARIF, I see whether the affected hook was skipped in our test. `test_skipped_hook_fields.py::test_sarif_gap_distinguishes_a_recorded_prompt_skip_from_an_unverified_agent`
 
-## [hook_fields_follow_the_docs] When I give a hook a field that the Claude Code reference doesn't document for its hook type, other than `args`, I see the same report as without it.
+## [hook_fields_follow_the_docs] When I add an unknown field or one meant for another hook type, I see the same hook findings and inspection gaps, except for `args`.
 Issue: https://github.com/chalkbadger/stay-safe/issues/297
 Tests: [tests/hook_fields_follow_the_docs/](../tests/hook_fields_follow_the_docs/)
 
 - When I compare the fields stay-safe knows for each hook type with the pinned reference tables, I see the same fields, including `continueOnBlock` for prompt hooks only. `test_claude_hook_field_table.py::test_each_hook_type_has_the_fields_the_pinned_tables_document_and_no_others`
-- When I give a hook a field the reference documents only for other hook types, other than `args`, I see the same report as without it. `test_claude_hook_field_table.py::test_a_field_documented_only_for_other_hook_types_leaves_the_report_unchanged`
-- When I give a hook a field name the reference doesn't list, I see the same report as without it. `test_claude_hook_field_table.py::test_a_field_name_the_reference_does_not_list_leaves_the_report_unchanged`
+- When I give a hook a field the reference documents only for other hook types, other than `args`, I see the same hook findings and inspection gaps as without it. `test_claude_hook_field_table.py::test_a_field_documented_only_for_other_hook_types_leaves_the_report_unchanged`
+- When I give a hook a field name the reference doesn't list, I see the same hook findings and inspection gaps as without it. `test_claude_hook_field_table.py::test_a_field_name_the_reference_does_not_list_leaves_the_report_unchanged`
 
 ## [share_without_exposing_secrets] My report withholds commands, addresses, tokens and environment values; names need checking before sharing.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1

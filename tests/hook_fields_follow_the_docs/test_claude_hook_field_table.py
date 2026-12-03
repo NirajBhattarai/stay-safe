@@ -33,6 +33,7 @@ class ClaudeHookFieldTableTests(ConfigCase):
 
     def test_each_hook_type_has_the_fields_the_pinned_tables_document_and_no_others(self):
         from stay_safe.claude import FIELD_TABLE
+        self.assertEqual(set(FIELD_TABLE), set(ALL_FIELDS))
         for kind in HOOKS:
             with self.subTest(kind=kind):
                 documented = set(PINNED["common"]) | set(PINNED[kind])
