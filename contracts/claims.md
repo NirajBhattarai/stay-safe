@@ -27,7 +27,8 @@
 [1](#findings_say_what_to_do-each-finding-explains-what-is-wrong-and-what-i-can-do). Find the suggested fix for a finding\
 [2](#understand_inspection_limits-i-can-tell-what-the-report-establishes-and-what-needs-further-checking). See what still needs checking\
 [3](#explain_profile_settings-i-can-tell-when-a-profile-setting-in-my-file-would-stop-codex-from-loading-it-and-when-that-depends-on-how-i-start-codex). Check when a profile setting prevents Codex from loading your file\
-[4](#invalid_hook_settings_say_what_to_fix-when-a-hook-setting-is-invalid-i-see-which-field-to-fix-and-no-claim-about-what-that-hook-can-do). Locate the field to fix in an invalid hook
+[4](#invalid_hook_settings_say_what_to_fix-when-a-hook-setting-is-invalid-i-see-which-field-to-fix-and-no-claim-about-what-that-hook-can-do). Locate the field to fix in an invalid hook\
+[5](#fix_codex_server_settings-when-stay-safe-flags-a-codex-servers-enabled-or-http_headers-setting-i-see-what-to-edit). Fix Codex server settings
 
 ### Share and verify a report
 
@@ -104,24 +105,6 @@ Tests: [tests/overview_lists_findings_first/](../tests/overview_lists_findings_f
 - When I read Claude Code findings in Markdown or on the saved page, I see the numbering continue from one group to the next. `test_overview.py::test_claude_finding_groups_keep_numbered_lists_in_markdown_and_html`
 - When I read the terminal or saved Claude Code report, I see how many hooks can change or approve a matching tool call. `test_terminal.py::test_command_hook_overviews_count_only_hooks_that_can_decide`
 - When I scan local Claude Code settings for a credential helper, file suggestions or a status line, I see which settings supply each command and when Claude Code can run it. `test_overview.py::test_claude_command_titles_name_the_source_and_trigger`
-
-### Fixing Codex server settings
-
-- When I remove the quotes from `enabled = "false"` for one Codex server, I see the same edit suggested only for servers that still need it. `test_report_layout.py::test_fixing_server_switches_one_at_a_time_removes_only_the_completed_edits`
-- When I change a Codex server's `enabled` setting from `"false"` to `false`, I see that server listed as off. `test_report_layout.py::test_fixing_server_switches_one_at_a_time_removes_only_the_completed_edits`
-- When I set `enabled = "true"` for a Codex server, I see how to turn it on by removing the quotes. `test_report_layout.py::test_quoted_true_shows_the_unquoted_edit_to_turn_the_server_on`
-- When I give a Codex server an `enabled` value the report cannot interpret as on or off, I see how to turn it off with `enabled = false` or on with `enabled = true`. `test_report_layout.py::test_an_unrecognized_switch_value_offers_both_unquoted_choices`
-- When I put quotes around a Codex server's `enabled` value and the report withholds its name, I see the server table number in the suggested edit. `test_report_layout.py::test_server_switch_edits_for_private_names_identify_the_table_without_revealing_the_name`
-- When I add `http_headers` to a Codex server that uses `command`, I see the instruction to remove `http_headers` under "Problems in your config file" before the findings. `test_report_layout.py::test_rejected_server_header_opens_with_the_edit_and_counts_once`
-- When I remove `http_headers` from an enabled Codex server that uses `command`, I see the finding that the server can start a program. `test_report_layout.py::test_fixing_only_the_header_keeps_the_folder_question_and_reveals_the_program`
-- When I remove the rejected `http_headers` setting but leave `sandbox_mode` unset, I still see how to check writable folders with `/status`. `test_report_layout.py::test_fixing_only_the_header_keeps_the_folder_question_and_reveals_the_program`
-- When I compare writable-folder advice for Codex files with `sandbox_mode` unset, I see the instruction to fix the file first only for the file with rejected `http_headers`. `test_report_layout.py::test_only_the_file_with_the_rejected_header_gets_the_repair_first_instruction`
-
-### Codex sandbox modes with approvals set to `never` and no permission profile
-
-- When I use `read-only`, I see that sandboxed commands cannot change files. `test_overview.py::test_command_overview_explains_what_each_configured_sandbox_allows`
-- When I use `workspace-write`, I see that sandboxed commands can change files in my workspace and other writable folders. `test_overview.py::test_command_overview_explains_what_each_configured_sandbox_allows`
-- When I use `danger-full-access`, I see that ordinary commands can run without asking me and can change files my account can write. `test_overview.py::test_command_overview_explains_what_each_configured_sandbox_allows`
 
 ### Reading Codex findings
 
@@ -277,6 +260,12 @@ Tests: [tests/each_risk_shows_its_cause/](../tests/each_risk_shows_its_cause/)
 - I turn the sandbox off and see that commands could change Codex's own configuration, saved approvals and instructions. `test_conditions.py::test_sandbox_off_explains_changes_to_settings_saved_approvals_and_instructions`
 - I change command or sandbox settings and get warnings only when their conditions apply. `test_conditions.py::test_command_prompt_and_filesystem_rules_have_independent_positive_and_negative_cases`
 - I combine `danger-full-access` with `on-request` or `never` and see that ordinary commands, or MCP and app tool calls, can run without asking. `test_conditions.py::test_full_access_lets_on_request_commands_and_never_tool_calls_run_without_asking`
+
+### Codex sandbox modes with approvals set to `never` and no permission profile
+
+- When I use `read-only`, I see that sandboxed commands cannot change files. `test_sandbox_overview.py::test_command_overview_explains_what_each_configured_sandbox_allows`
+- When I use `workspace-write`, I see that sandboxed commands can change files in my workspace and other writable folders. `test_sandbox_overview.py::test_command_overview_explains_what_each_configured_sandbox_allows`
+- When I use `danger-full-access`, I see that ordinary commands can run without asking me and can change files my account can write. `test_sandbox_overview.py::test_command_overview_explains_what_each_configured_sandbox_allows`
 
 ### Codex: Environment
 
@@ -580,6 +569,20 @@ Tests: [tests/invalid_hook_settings_say_what_to_fix/](../tests/invalid_hook_sett
 - When I disable a hook with an invalid field, I see its repair without a claim about running it. `test_skipped_hook_fields.py::test_disabled_hook_keeps_its_repair_without_a_runtime_note`
 - When I configure two invalid fields on one hook, I see which field has a recorded skip and which has an unknown outcome. `test_skipped_hook_fields.py::test_one_hook_keeps_observed_and_unobserved_field_outcomes_separate`
 - When I export a field warning to SARIF, I see whether the affected hook was skipped in our test. `test_skipped_hook_fields.py::test_sarif_gap_distinguishes_a_recorded_prompt_skip_from_an_unverified_agent`
+
+## [fix_codex_server_settings] When stay-safe flags a Codex server's `enabled` or `http_headers` setting, I see what to edit.
+Issue: https://github.com/chalkbadger/stay-safe/issues/347
+Tests: [tests/fix_codex_server_settings/](../tests/fix_codex_server_settings/)
+
+- When I remove the quotes from `enabled = "false"` for one Codex server, I see the same edit suggested only for servers that still need it. `test_server_settings.py::test_fixing_server_switches_one_at_a_time_removes_only_the_completed_edits`
+- When I change a Codex server's `enabled` setting from `"false"` to `false`, I see that server listed as off. `test_server_settings.py::test_fixing_server_switches_one_at_a_time_removes_only_the_completed_edits`
+- When I set `enabled = "true"` for a Codex server, I see how to turn it on by removing the quotes. `test_server_settings.py::test_quoted_true_shows_the_unquoted_edit_to_turn_the_server_on`
+- When I give a Codex server an `enabled` value the report cannot interpret as on or off, I see how to turn it off with `enabled = false` or on with `enabled = true`. `test_server_settings.py::test_an_unrecognized_switch_value_offers_both_unquoted_choices`
+- When I put quotes around a Codex server's `enabled` value and the report withholds its name, I see the server table number in the suggested edit. `test_server_settings.py::test_server_switch_edits_for_private_names_identify_the_table_without_revealing_the_name`
+- When I add `http_headers` to a Codex server that uses `command`, I see the instruction to remove `http_headers` under "Problems in your config file" before the findings. `test_server_settings.py::test_rejected_server_header_opens_with_the_edit_and_counts_once`
+- When I remove `http_headers` from an enabled Codex server that uses `command`, I see the finding that the server can start a program. `test_server_settings.py::test_fixing_only_the_header_keeps_the_folder_question_and_reveals_the_program`
+- When I remove the rejected `http_headers` setting but leave `sandbox_mode` unset, I still see how to check writable folders with `/status`. `test_server_settings.py::test_fixing_only_the_header_keeps_the_folder_question_and_reveals_the_program`
+- When I compare writable-folder advice for Codex files with `sandbox_mode` unset, I see the instruction to fix the file first only for the file with rejected `http_headers`. `test_server_settings.py::test_only_the_file_with_the_rejected_header_gets_the_repair_first_instruction`
 
 ## [share_without_exposing_secrets] My report withholds commands, addresses, tokens and environment values; names need checking before sharing.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1
