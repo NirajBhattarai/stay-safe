@@ -45,13 +45,15 @@
 Issue: https://github.com/chalkbadger/stay-safe/issues/3
 Tests: [tests/runs_without_a_coding_agent/](../tests/runs_without_a_coding_agent/)
 
-- When I run the cloud quickstart, I can distinguish a missing checkout or scanner from an inspection gap in a returned report. `test_readme.py::test_cloud_quickstart_distinguishes_stopped_setup_from_scanner_status`
-
-- When I run the Git or ZIP preview from my project with Apple's Python 3.9, I see its Claude Code hook and the scan adds no files to my home folder. `test_readme.py::test_git_and_zip_quickstarts_report_the_hook_in_my_project`
+- When I use the Claude Code Cloud quickstart and it cannot find my checkout or fetch the scanner, I see the message "No scan ran." `test_readme.py::test_cloud_quickstart_distinguishes_stopped_setup_from_scanner_status`
+- When I set `permissions.allow` to a number and use the Claude Code Cloud quickstart, I see "It isn't a list" in the report. `test_readme.py::test_cloud_quickstart_distinguishes_stopped_setup_from_scanner_status`
+- When I run the Git or ZIP quickstart from my project with Apple's Python 3.9, I see my project's `SessionStart` hook in the report. `test_readme.py::test_git_and_zip_quickstarts_report_the_hook_in_my_project`
+- When I run the Git or ZIP quickstart with Apple's Python 3.9, I find no new files in my home folder after the scan. `test_readme.py::test_git_and_zip_quickstarts_report_the_hook_in_my_project`
 - When I scan a valid or malformed Codex file on Python 3.9 or 3.10, I get the same JSON report and exit status as on Python 3.11. `test_python_compatibility.py::test_supported_python_reports_valid_and_malformed_codex_files`
-- I use an older Python and see an available supported command. `test_python_entry.py::test_too_old_python_names_the_newest_python_on_the_path_and_exits_2`
-- I have no supported Python command and get setup guidance. `test_python_entry.py::test_too_old_python_without_a_recognized_command_links_setup_and_exits_2`
-- I run the installed package and get the checkout's report, with saving in my working directory. `test_package.py::test_wheel_and_sdist_keep_report_resources_revision_and_safe_current_directory_save`
+- When I start stay-safe with an unsupported Python and `python3.12` is the newest command it recognizes on my path, I see how to rerun my command with `python3.12`. `test_python_entry.py::test_too_old_python_names_the_newest_python_on_the_path_and_exits_2`
+- When I start stay-safe with an unsupported Python and it cannot find a command to recommend, I get a link to instructions for selecting or installing a supported Python. `test_python_entry.py::test_too_old_python_without_a_recognized_command_links_setup_and_exits_2`
+- When I run the installed package and the checkout on the same Codex settings file, I see the same terminal report. `test_package.py::test_wheel_and_sdist_keep_report_resources_revision_and_safe_current_directory_save`
+- When I use `--save` with the installed package, I find `stay-safe-report.html` in the directory where I ran the command. `test_package.py::test_wheel_and_sdist_keep_report_resources_revision_and_safe_current_directory_save`
 
 ## [check_every_installed_agent] I run one command and see a report for each coding agent I have installed, or choose one with `--agent`.
 Issue: https://github.com/chalkbadger/stay-safe/issues/163
