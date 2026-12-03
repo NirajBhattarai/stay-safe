@@ -22,7 +22,7 @@ If your shell cannot reach GitHub, use an authorized GitHub connection as descri
 
 Extract outside my project. With Python 3.9 or newer, run python3 -I -B "/actual/path/to/stay_safe" with the agent flag. If the source route is unavailable, try installed uvx: uvx --python 3.11 stay-safe@0.3.1 --agent claude (for Codex use --agent codex). If you still need the ZIP, give me the link and ask for a copy you can read.
 
-Show the first report exactly as printed and its exit status, including exit 2. If no scan ran, say why. Put your notes under "Agent's own report". Don’t open auth files, run configured commands, or change my project or settings.
+Stop after the first report, even at exit 2. Show it exactly as printed and give the scanner’s exit status. If no scan ran, say why. Put your notes under "Agent's own report". Don’t open auth files, run configured commands, or change my project or settings.
 ```
 
 <details>
