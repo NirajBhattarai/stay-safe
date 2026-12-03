@@ -10,7 +10,7 @@
 
 ### Read the report
 
-[4](#overview_lists_findings_first-i-can-scan-the-report-and-reach-each-findings-details). Jump from the overview to a finding\
+[4](#overview_lists_findings_first-the-overview-lists-findings-by-number-on-the-saved-page-i-can-follow-a-findings-title-to-its-details). Jump from the overview to a finding\
 [5](#see_every_connection_and_setting-i-see-supported-settings-and-saved-approvals-from-my-files-with-defaults-identified). Identify configured settings, saved approvals and defaults\
 [6](#each_risk_shows_its_cause-each-warning-identifies-the-setting-and-evidence-behind-it). Find the setting that triggered a warning\
 [7](#follow_rule_evidence-i-can-follow-a-finding-to-its-rules-evidence-and-challenges). Follow a rule to its evidence and challenges
@@ -95,26 +95,33 @@ Tests: [tests/nothing_in_my_setup_changes/](../tests/nothing_in_my_setup_changes
 - When I use `--save` and stay-safe cannot write the report file, I see "Could not save stay-safe-report.html" and the full report, with no command to open it. `test_save.py::test_when_the_report_cannot_be_written_one_line_says_so_then_the_markdown_report_follows`
 - When I read the saved report's HTML, I find no scripts or external resources for my browser to load automatically. `test_page.py::test_saved_page_has_no_script_and_loads_nothing_from_outside_the_file`
 
-## [overview_lists_findings_first] I can scan the report and reach each finding's details.
+## [overview_lists_findings_first] The overview lists findings by number. On the saved page, I can follow a finding's title to its details.
 Issue: https://github.com/chalkbadger/stay-safe/issues/82
 Tests: [tests/overview_lists_findings_first/](../tests/overview_lists_findings_first/)
 
-- I see the same two numbered lists in the Claude Markdown overview and saved page. `test_overview.py::test_claude_finding_groups_keep_numbered_lists_in_markdown_and_html`
+- When I scan Claude Code allow rules for `Bash`, `Bash(git status)` and `WebFetch`, I see the numbering continue at 3 in the next group in Markdown and on the saved page. `test_overview.py::test_claude_finding_groups_keep_numbered_lists_in_markdown_and_html`
 - When I scan two startup hooks alongside two hooks that can decide a tool call, I see the two decision hooks counted in both the terminal and the saved page. `test_terminal.py::test_command_hook_overviews_count_only_hooks_that_can_decide`
-- When I scan local Claude Code findings for a credential helper, file suggestions or a status line, I see where each command comes from and when it can run. `test_overview.py::test_claude_command_titles_name_the_source_and_trigger`
-- When I fix two quoted server switches one at a time, I see only the edits still needed until both servers are listed as off. `test_report_layout.py::test_fixing_server_switches_one_at_a_time_removes_only_the_completed_edits`
-- When I quote `true` for a server switch, I see how to turn that server on. `test_report_layout.py::test_quoted_true_shows_the_unquoted_edit_to_turn_the_server_on`
-- When I enter a server switch value with no clear on or off choice, I see both valid edits. `test_report_layout.py::test_an_unrecognized_switch_value_offers_both_unquoted_choices`
-- When I mistype a switch under a server name the report withholds, I see which server table to edit. `test_report_layout.py::test_server_switch_edits_for_private_names_identify_the_table_without_revealing_the_name`
-- When I give a command server `http_headers`, I see the edit under config problems before the findings. `test_report_layout.py::test_rejected_server_header_opens_with_the_edit_and_counts_once`
-- When I remove just the rejected header setting, I see the server's program finding alongside the check for writable folders. `test_report_layout.py::test_fixing_only_the_header_keeps_the_folder_question_and_reveals_the_program`
-- When I select two files that omit `sandbox_mode`, I see the repair-first instruction only for the file with the rejected header. `test_report_layout.py::test_only_the_file_with_the_rejected_header_gets_the_repair_first_instruction`
-- When I read the Codex overview, I see where my settings let commands change files without asking me. `test_overview.py::test_command_overview_explains_what_each_configured_sandbox_allows`
-- I see every finding once in the documented order, with matching details. `test_overview.py::test_every_finding_appears_once_in_policy_order_with_matching_details`
-- I see how many findings concern network access, credentials, or connected tools when that group appears. `test_overview.py::test_network_credentials_and_tools_group_uses_topic_and_count`
-- I follow identical titles from different files and reach the correct details. `test_overview.py::test_two_files_with_the_same_title_keep_their_labels_and_each_link_reaches_its_own_finding`
-- I get no findings and still see the incomplete checks and warning against assuming safety. `test_overview.py::test_no_findings_does_not_imply_safety_or_hide_incomplete_checks`
-- I read the terminal report without Markdown markers, with source links available. `test_terminal.py::test_terminal_default_is_plain_with_links_and_private_values_withheld`
+- When I scan local Claude Code settings for a credential helper, file suggestions or a status line, I see which settings supply each command and when Claude Code can run it. `test_overview.py::test_claude_command_titles_name_the_source_and_trigger`
+- When I remove the quotes from `enabled = "false"` for one of two Codex servers, I see the suggested edit only for the server that still has quotes. `test_report_layout.py::test_fixing_server_switches_one_at_a_time_removes_only_the_completed_edits`
+- When I remove the quotes from `enabled = "false"` for both servers, I see both listed as off. `test_report_layout.py::test_fixing_server_switches_one_at_a_time_removes_only_the_completed_edits`
+- When I set `enabled = "true"` for a Codex server, I see how to turn it on by removing the quotes. `test_report_layout.py::test_quoted_true_shows_the_unquoted_edit_to_turn_the_server_on`
+- When I give a Codex server an `enabled` value such as `1`, I see both valid edits, `enabled = false` to turn it off or `enabled = true` to turn it on. `test_report_layout.py::test_an_unrecognized_switch_value_offers_both_unquoted_choices`
+- When I put quotes around a Codex server's `enabled` value and the report withholds its name, I see the server table number in the suggested edit. `test_report_layout.py::test_server_switch_edits_for_private_names_identify_the_table_without_revealing_the_name`
+- When I add `http_headers` to a Codex server that uses `command`, I see the instruction to remove `http_headers` under "Problems in your config file" before the findings. `test_report_layout.py::test_rejected_server_header_opens_with_the_edit_and_counts_once`
+- When I remove `http_headers` from an enabled Codex server that uses `command`, I see the finding that the server can start a program. `test_report_layout.py::test_fixing_only_the_header_keeps_the_folder_question_and_reveals_the_program`
+- When I remove the rejected `http_headers` setting but leave `sandbox_mode` unset, I still see how to check writable folders with `/status`. `test_report_layout.py::test_fixing_only_the_header_keeps_the_folder_question_and_reveals_the_program`
+- When I scan two files that omit `sandbox_mode`, I see "After fixing" in the writable-folder advice only for the file with the rejected `http_headers` setting. `test_report_layout.py::test_only_the_file_with_the_rejected_header_gets_the_repair_first_instruction`
+- When I use the `read-only` sandbox with Codex approvals set to `never` and no permission profile, I see that commands in the sandbox cannot change files. `test_overview.py::test_command_overview_explains_what_each_configured_sandbox_allows`
+- When I use `workspace-write` with Codex approvals set to `never` and no permission profile, I see that commands in the sandbox can change files in my workspace and other writable folders. `test_overview.py::test_command_overview_explains_what_each_configured_sandbox_allows`
+- When I use `danger-full-access` with Codex approvals set to `never` and no permission profile, I see that ordinary commands can run without asking me and can change files my account can write. `test_overview.py::test_command_overview_explains_what_each_configured_sandbox_allows`
+- When I read the Codex Markdown overview, I see each finding listed once in the order explained in the report guide. `test_overview.py::test_every_finding_appears_once_in_policy_order_with_matching_details`
+- When I look up a finding number from the Codex terminal overview, I find its details under the same number. `test_overview.py::test_every_finding_appears_once_in_policy_order_with_matching_details`
+- When I have Codex findings about network access, credentials or connected tools, I see how many belong to that group. `test_overview.py::test_network_credentials_and_tools_group_uses_topic_and_count`
+- When I get the same title for two Codex settings files in Markdown, I see `config-1` and `config-2` beside links to different finding numbers. `test_overview.py::test_two_files_with_the_same_title_keep_their_labels_and_each_link_reaches_its_own_finding`
+- When I follow a title shared by two Codex files on the saved page, I reach the details for the file I chose. `test_overview.py::test_two_files_with_the_same_title_keep_their_labels_and_each_link_reaches_its_own_finding`
+- When I get no Codex findings, I see a reminder that a scan with no matches can still miss risks. `test_overview.py::test_no_findings_does_not_imply_safety_or_hide_incomplete_checks`
+- When I get no findings for a Codex file that uses the old `profile` setting, I still see the explanation under "Not checked". `test_overview.py::test_no_findings_does_not_imply_safety_or_hide_incomplete_checks`
+- When I read the default Codex report in my terminal, I see plain text with the source URLs written out. `test_terminal.py::test_terminal_default_is_plain_with_links_and_private_values_withheld`
 
 ## [see_every_connection_and_setting] I see supported settings and saved approvals from my files, with defaults identified.
 Issue: https://github.com/chalkbadger/stay-safe/issues/13
