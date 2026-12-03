@@ -6,7 +6,7 @@
 
 [1](#runs_without_a_coding_agent-i-can-run-stay-safe-without-an-agent-and-get-guidance-if-my-python-is-too-old). Run without an agent and find a compatible Python\
 [2](#check_every_installed_agent-i-can-check-my-codex-and-claude-code-settings-in-one-run-or-choose-one-agent-with---agent). Scan Codex and Claude Code together or choose one with `--agent`\
-[3](#nothing_in_my_setup_changes-stay-safe-leaves-my-settings-unchanged-and-saves-a-report-only-when-i-use---save). See what changes when you scan or save a report
+[3](#nothing_in_my_setup_changes-stay-safe-leaves-my-settings-unchanged-it-writes-the-report-to-a-file-only-when-i-use---save). See what changes when you scan or save a report
 
 ### Read the report
 
@@ -84,7 +84,7 @@ Tests: [tests/check_every_installed_agent/](../tests/check_every_installed_agent
 - When I select both agents and pass a file with `--config`, I see a message asking me to choose `codex` or `claude`. `test_agents.py::test_selected_files_need_exactly_one_agent_and_rules_need_codex`
 - When I use `--rules` with `--agent claude`, I see that `--rules` reads Codex files only. `test_agents.py::test_selected_files_need_exactly_one_agent_and_rules_need_codex`
 
-## [nothing_in_my_setup_changes] stay-safe leaves my settings unchanged and saves a report only when I use `--save`.
+## [nothing_in_my_setup_changes] stay-safe leaves my settings unchanged. It writes the report to a file only when I use `--save`.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1
 Tests: [tests/nothing_in_my_setup_changes/](../tests/nothing_in_my_setup_changes/)
 
