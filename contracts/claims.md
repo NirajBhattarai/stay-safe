@@ -427,8 +427,16 @@ Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 - I follow the sandbox advice in a file with extra writable folders and see that the advice and the new report both tell me to review `writable_roots`. `test_what_to_do.py::test_following_the_sandbox_advice_with_writable_roots_leaves_them_to_review`
 - I combine a `danger-full-access` file with another file that sets `read-only`, and every finding on the first file suggests `read-only`; with `on-request`, it says ordinary commands can still run without asking. `test_what_to_do.py::test_full_access_advice_matches_the_read_only_edit_when_another_file_sets_read_only`
 
+### Codex: Helpers and shared credentials
+
+- When I remove only an HTTP server's header helper, I see that the server stays enabled and may lose its authentication. `test_keep_or_change.py::test_http_header_helper_advice_distinguishes_authentication_from_disabling_tools`
+- When I give two programs the same server name, I can see which configured path points inside the Codex app bundle without exposing either program or guessing its purpose. `test_keep_or_change.py::test_helper_location_does_not_identify_its_purpose_or_publisher`
+- When I turn off one of two helpers, I see which capability I give up and which helper still has findings. `test_keep_or_change.py::test_removing_the_notification_or_disabling_the_server_affects_only_that_helper`
+- When I move the token out of my settings file, I see why the edit protects future copies and leaves the old token usable until I revoke it. `test_keep_or_change.py::test_moving_a_bearer_token_protects_future_copies_without_revoking_it`
+
 ### Codex: Saved approvals
 
+- When I remove one saved approval, I see that another rule can still allow the command. `test_keep_or_change.py::test_removing_one_of_two_overlapping_saved_approvals_leaves_the_other_finding`
 - I see how to check whether Codex used each saved approval when stay-safe skips a line in its file. `test_plain_findings.py::test_unchecked_rules_put_the_startup_check_beside_each_saved_approval`
 - I get this startup check only when the same file contains a saved approval and an unchecked line. `test_plain_findings.py::test_startup_check_needs_both_an_approval_and_unchecked_lines_in_its_file`
 
@@ -444,6 +452,7 @@ Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 
 ### Claude Code: Permissions
 
+- When I remove a Bash or WebFetch allow rule, I see that other rules can still allow the action. `test_keep_or_change.py::test_claude_allow_edits_withdraw_only_the_chosen_bash_or_fetch_allowance`
 - I get advice for each Claude Code finding, naming the setting to change and how to check it. `test_claude_advice.py::test_each_claude_code_finding_says_what_to_change_where_and_how_to_check`
 - I see how to remove broad WebFetch access without adding sandbox hosts, with the versions that honor a domain wildcard. `test_claude_advice.py::test_all_domain_rule_gets_broad_advice_and_distinct_evidence`
 - I see that the auto-mode edit applies to user settings when I select a Claude Code settings file. `test_claude_advice.py::test_auto_mode_edit_is_conditional_on_user_settings`

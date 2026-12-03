@@ -83,3 +83,14 @@ class KeepOrChangeTests(ConfigCase):
                 self.assertIn("other rules", block)
                 self.assertIn("without asking", block)
                 self.assertNotIn("example.invalid", block)
+
+    def test_http_header_helper_advice_distinguishes_authentication_from_disabling_tools(self):
+        server = BASE + '[mcp_servers.docs]\nurl="https://example.invalid"\ndefault_tools_approval_mode="prompt"\n'
+        before = self.codex(server + 'http_headers_helper="private-helper"\n')
+        after = self.codex(server)
+        self.assertEqual([r['rule'] for r in before['risks']], ['configured_program'])
+        self.assertEqual(after['risks'], [])
+        block, = finding_items(render(before))
+        for phrase in ('headers', 'may stop authenticating', 'tools'):
+            self.assertIn(phrase, block)
+        self.assertNotIn('private-helper', block)
