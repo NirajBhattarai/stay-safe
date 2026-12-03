@@ -6,15 +6,36 @@
 
 stay-safe reads your settings and explains what you can change if your agent has more access than you want. It checks Codex settings and saved approvals, and Claude Code user and project settings for permissions, hooks, and helper commands. Each finding names the setting behind it and links to evidence. The report names defaults and inspection gaps. It describes configured access. Live connections and session permissions are outside its scope.
 
+## Ask Codex or Claude Code
+
+On your computer, open the project you want to check in Codex or Claude Code and paste the request below. The agent downloads the scanner for you. The ZIP runs with Python 3.9 or newer, without installing uv or stay-safe. If you use **Claude Code Cloud**, [copy the cloud scan request](docs/usage.md#claude-code-cloud) to scan the connected repository.
+
+```text
+Run stay-safe for the agent I'm using. First confirm your tools are running on my computer in the project I opened. If they aren’t, stop and tell me.
+With Python 3.9 or newer, download this ZIP into a temporary folder outside my project and extract it there:
+https://github.com/chalkbadger/stay-safe/archive/eb27f7805dfc8e3d42c3ffb0934900099db5195a.zip
+Keep my project as the working directory. Run python3 -I -B "/absolute/path/to/extracted/stay_safe" using the actual path. Add --agent codex for Codex or --agent claude for Claude Code.
+If that Python is unavailable and uvx is installed, run `uvx --python 3.11 stay-safe@0.3.1 --agent claude` from my project. For Codex, replace --agent claude with --agent codex.
+If neither route is available, tell me what stopped the scan.
+Show the report exactly as printed and its exit status. Put your notes under "Agent's own report".
+Don't open auth files, run configured commands, or change my project or settings.
+```
+
+If the agent asks for download permission, approve it for this run. If it cannot download the scanner, [give it a ZIP you downloaded](docs/usage.md#if-the-agent-cannot-download).
+
 ## Run it yourself
 
-On Unix, open a terminal in the project where you use your agent. If you have [uv](https://docs.astral.sh/uv/), run:
+On macOS or Linux, [download the scanner ZIP](https://github.com/chalkbadger/stay-safe/archive/eb27f7805dfc8e3d42c3ffb0934900099db5195a.zip) and extract it in your Downloads folder. Open a terminal **in the project you want to scan**. With [Python 3.9 or newer](docs/usage.md#python-setup), run:
+
+```sh
+python3 -I -B "$HOME/Downloads/stay-safe-eb27f7805dfc8e3d42c3ffb0934900099db5195a/stay_safe"
+```
+
+You can also [use Git](docs/usage.md#with-git). If you already use [uv](https://docs.astral.sh/uv/), run this from the same project:
 
 ```sh
 uvx --python 3.11 stay-safe@0.3.1
 ```
-
-You can also use [the Git or ZIP preview with Python 3.9 or newer](docs/usage.md#other-ways-to-run). No coding agent is required. Leave the terminal in your project so stay-safe can find its `.claude/settings.json`.
 
 | What to scan | Add to the command |
 | --- | --- |
@@ -24,23 +45,6 @@ You can also use [the Git or ZIP preview with Python 3.9 or newer](docs/usage.md
 | Both, even when one agent’s settings are missing | `--agent codex --agent claude` |
 
 You get a separate report for each agent selected. Exit status `2` with a report means a check was incomplete. See [how stay-safe selects files](docs/usage.md#choose-what-to-scan).
-
-## Ask Codex or Claude Code
-
-Using Claude Code in the cloud? [Copy the cloud scan request](docs/usage.md#claude-code-cloud).
-
-For Codex or Claude Code on your computer, open your project and paste this prompt:
-
-```text
-Confirm your tools are running on my computer in the project I opened. If you can't, stop.
-From that project, run `uvx --python 3.11 stay-safe@0.3.1 --agent claude` for Claude Code.
-For Codex, use the same command with `--agent codex` instead of `--agent claude`.
-If uvx is missing or the download fails, stop and tell me.
-Show the report exactly as printed and its exit status. Put your notes under "Agent's own report".
-Don't open auth files, run configured commands, or change my project or settings.
-```
-
-If asked for download permission, approve it for this run only. If you don't have uv or the download is blocked, use the [ZIP prompt](docs/usage.md#if-the-agent-cannot-download).
 
 ## Example finding
 
