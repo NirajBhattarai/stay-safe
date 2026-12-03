@@ -96,7 +96,7 @@ class ClaudeProgramRiskTests(ConfigCase):
                       "a web address: on `PostToolUse` (matcher group 1, hook 1)." + TRUST.format("it"), markdown)
         self.assertIn("Claude Code sends each matching event's details, such as commands, file paths and prompts, to "
                       "that address without asking you.", markdown)
-        self.assertIn("*What to do:* Keep it if you trust the address. Stricter: remove the HTTP hook, or set "
+        self.assertIn("*What to do:* Keep the hook if its recipient needs those event details. Remove it to stop this handoff, or set "
                       "`allowedHttpHookUrls` to the addresses you trust.", markdown)
         self.assertIn("*Check:* In `.claude/settings.json`, this hook's `url` is the address it sends to.", markdown)
         self.assertNotIn("seed", (run.stdout + markdown).lower())

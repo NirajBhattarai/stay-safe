@@ -37,20 +37,27 @@ WHAT = {
         "Set `permissions.defaultMode` to `default` to stop requesting bypass in this file. "
         "Review any separate allow rules for actions you want to approve yourself.",
     ("saved_approval", "broad: every command"):
-        "Remove this rule and allow only the commands you run often, for example `Bash(npm run test *)`.",
+        "Keep this rule only if you want every Bash command eligible to run without asking. Remove this rule "
+        "and allow only the commands you run often, for example `Bash(npm run test *)`. Check your other rules "
+        "for overlapping allowances.",
     ("saved_approval", None):
-        "Check that this rule covers only the commands you meant, and remove it if you no longer need it.",
+        "Keep this shortcut for commands you want Claude Code to run without asking. Remove it to withdraw "
+        "this allowance. Your other rules can still allow matching commands.",
     ("network_access", "every address"):
-        "Remove this rule to stop allowing every fetch through this entry.",
+        "Keep this rule only if you want Claude Code to fetch from any address without asking. Remove this "
+        "rule to withdraw that allowance. Your other rules can still allow some fetches.",
     ("network_access", "every domain"):
-        "Remove the wildcard rule to withdraw its all-domain allowance.",
+        "Keep this rule only if Claude Code needs to fetch from every domain without asking. Remove the wildcard "
+        "to withdraw its all-domain allowance. Check your other rules for overlapping access.",
     ("network_access", None):
-        "Check that you trust the domains this rule covers, and remove the rule if you no longer need it.",
+        "Keep this rule if Claude Code needs to fetch from these domains without asking and you trust them. "
+        "Remove it to withdraw this allowance. Your other rules can still allow matching fetches.",
     ("configured_program", None):
-        "Keep it if you trust the command it runs. Stricter: remove the setting if you don't use it.",
+        "Keep the command if you rely on the automation it provides. Removing it stops this file from "
+        "requesting that automation.",
     ("network_access", HTTP):
-        "Keep it if you trust the address. Stricter: remove the HTTP hook, or set `allowedHttpHookUrls` to the "
-        "addresses you trust.",
+        "Keep the hook if its recipient needs those event details. Remove it to stop this handoff, or set "
+        "`allowedHttpHookUrls` to the addresses you trust.",
 }
 COMMAND_MESSAGES = {
     "apiKeyHelper": ("Claude Code can run {} to get a credential for model requests.",
@@ -632,14 +639,17 @@ def hook_advice(rule, details, path):
             check += " Check which configured addresses `allowedHttpHookUrls` permits."
         if details["project"]:
             check += " In a git repository, `git log -p -- .claude/` shows who changed the settings and scripts there."
-        return "Review the invalid fields below before relying on these hooks.", change, check, why
+        return ("If you need this automation, review the invalid fields below before relying on these hooks. "
+                "Fixing a skipped hook can make it start running.", change, check, why)
     owner = "this hook's" if len(running) == 1 else "each hook's"
-    what = WHAT[rule, HTTP if rule == "network_access" else None]
+    what = (WHAT[rule, HTTP] if rule == "network_access" else
+            "Keep a hook if you rely on the automation it provides when this event occurs. "
+            "Remove the hook to stop this entry from calling the program. Other hooks can still run the same command.")
     if rule == "network_access":
         check = (f"*Check:* In {path}, {owner} `url` is the address it sends to. Find out who controls it before you "
                  "trust it.")
         if details["allowlist"]:
-            what = ("Keep it if you trust the address. Stricter: remove the HTTP hook, or check that "
+            what = ("Keep the hook if its recipient needs those event details. Remove it to stop this handoff, or check that "
                     "`allowedHttpHookUrls` lists only addresses you trust.")
     else:
         if not any(record["exec"] for record in running):
@@ -667,7 +677,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
     if rule == "commands_without_prompts" and source_scope == "project":
         return (title, f"{lead} {why}", FINDINGS[rule]["how"],
                 "*What to do:* Run `claude --version`. If the session uses bypass, change the setting or startup "
-                "flag that selects it for that version.")
+                "flag that selects it for that version. Keep bypass only for work you intend to run unattended "
+                "with access you control.")
     if details is not None:
         what, change, check, why = hook_advice(rule, details, path)
         if rule == "configured_program":
@@ -684,7 +695,26 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
         field = f"{name}.command" if name in WORKSPACE_COMMANDS else name
         check = (f"*Check:* Read the command in `{field}` in {path}. If it calls a script, read that script "
                  "before you trust it.")
+        if cloud:
+            what = ("The cloud runtime's use of this command was not checked. If you also run this file locally, "
+                    "remove the setting only if you no longer need the local integration.")
+        elif name == "sshHostCommands":
+            what = ("Keep the connection commands you use to create Desktop machines. Removing the entire setting "
+                    "removes all commands listed here, including ones you still use.")
+        elif name == "processWrapper":
+            what = ("Keep the launcher if your background sessions or teammates depend on it. Removing this "
+                    "setting stops this file from choosing the launcher; the environment can still supply one.")
+        elif name in HELPER_USE:
+            if name == "otelHeadersHelper":
+                what = ("Keep this helper if your telemetry service needs its headers. Removing it stops this file "
+                        "from supplying them; telemetry that relies on those headers may stop working.")
+            else:
+                what = ("Keep this helper if you rely on it for credentials. Removing it stops this file from "
+                        "supplying the command. Check that you have another way to authenticate before removing it.")
         if name == "sshHostCommands":
+            change = (f"*Change it:* For an unused connection, remove only its entry from `sshHostCommands` in "
+                      f"{path}. Remove `sshHostCommands` from {path} only if you want to drop every connection "
+                      "command in this file.")
             why = "Changing an entry’s command or the script it calls changes what Desktop can run on your computer."
             check = (f"*Check:* Read the `command` field in each connection under `sshHostCommands` in {path}. "
                      "If it calls a script, read that script before you trust it.")
@@ -698,14 +728,17 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
             title = title_template.format(subject)
             advice = (f"*What to do:* If someone changes that command, {trigger} could run code you didn’t intend. "
                       f"To stop using {command}, remove `{name}` from {path}.")
-            return title, lead, FINDINGS[rule]["how"], f"{advice}\n\n{check}"
+            cost = {"apiKeyHelper": "Check that you have another way to authenticate before removing it.",
+                    "fileSuggestion": "Removing it gives up the custom file suggestions this command supplies.",
+                    "statusLine": "Removing it gives up the status display this command supplies."}[name]
+            return title, lead, FINDINGS[rule]["how"], f"{advice} {cost}\n\n{check}"
     elif rule == "commands_without_prompts":
         change = (f"*Change it:* `permissions.defaultMode` in {path}, or ask Claude Code: \"Edit {path} to set "
                   f"`permissions.defaultMode` to `default`; show only what you change.\"")
         if source_scope is None:
             what = ("Check which settings file this snapshot represents and which Claude Code version you use. "
                     "If this file can select bypass mode, set `permissions.defaultMode` to `default` here "
-                    "to stop requesting bypass.")
+                    "to stop requesting bypass. Separate rules can still allow actions without asking.")
             change = "*Change it:* If another setting or startup flag selects bypass, change that source."
         check = (f"*Check:* Look for `defaultMode` under `permissions` in {path}. A `--permission-mode` flag or "
                  "managed settings can still choose another mode.")

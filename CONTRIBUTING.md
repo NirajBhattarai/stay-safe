@@ -53,7 +53,7 @@ the product-claim folders.
 ### Writing report messages and claims
 
 - **Lead with what matters.** Tell the reader what their settings allow, what could happen, or what stay-safe couldn't determine. Name the setting where it helps them act.
-- **Explain what the edit buys them.** Tell the reader what would change and when they can leave the setting alone. Answer what the selected file can tell you before asking them to check anything.
+- **Explain what the edit buys them.** For each distinct kind of finding, tell the reader when to keep the setting, what the edit protects, what capability they give up and what access remains. Use only the detail their decision needs. Answer what the selected file can tell you before asking them to check anything.
 - **Give each evidence bullet one situation and one observable result.** A reader should be able to predict what the report will say for that input.
 
 **Before:** “When I put a tool-call condition on a `SessionStart` or `PreToolUse` hook, I see that the hook cannot run or that it needs a matching tool call.”
