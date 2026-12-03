@@ -8,24 +8,27 @@ stay-safe reads your settings and explains what you can change if your agent has
 
 ## Ask Codex or Claude Code
 
-On your computer, open the project you want to check in Codex or Claude Code and paste the request below. The agent downloads the scanner for you. The ZIP runs with Python 3.9 or newer, without installing uv or stay-safe. If you use **Claude Code Cloud**, [copy the cloud scan request](docs/usage.md#claude-code-cloud) to scan the connected repository.
+On your computer, open the project you want to check in Codex or Claude Code and paste this request. If you use **Claude Code Cloud**, [copy the cloud scan request](docs/usage.md#claude-code-cloud) to scan the connected repository.
 
 ```text
-Run stay-safe for the agent I'm using. First confirm your tools are running on my computer in the project I opened. If they aren’t, stop and tell me.
-With Python 3.9 or newer, download this ZIP into a temporary folder outside my project and extract it there:
+Run stay-safe for the agent I’m using. Confirm you’re on my computer in the project I opened. If you aren’t, stop and tell me. Stay in that project. Add --agent codex for Codex or --agent claude for Claude Code.
+
+1. If this project is my official chalkbadger/stay-safe checkout, verify its Git remote and tracked stay_safe package. From its root, run python3 -I -B ./stay_safe with the agent flag. This works offline.
+2. Otherwise, use this pinned ZIP with Python 3.9 or newer. Use my supplied copy first, or download it into a temporary folder outside my project. Extract it there and run python3 -I -B "/actual/path/to/extracted/stay_safe" with the agent flag.
 https://github.com/chalkbadger/stay-safe/archive/eb27f7805dfc8e3d42c3ffb0934900099db5195a.zip
-Keep my project as the working directory. Run python3 -I -B "/absolute/path/to/extracted/stay_safe" using the actual path. Add --agent codex for Codex or --agent claude for Claude Code.
-If that Python is unavailable and uvx is installed, run `uvx --python 3.11 stay-safe@0.3.1 --agent claude` from my project. For Codex, replace --agent claude with --agent codex.
-If neither route is available, tell me what stopped the scan.
-Show the report exactly as printed and its exit status. Put your notes under "Agent's own report".
+3. If the source route is unavailable, try an installed uvx: `uvx --python 3.11 stay-safe@0.3.1 --agent claude` (use --agent codex for Codex). If a blocked download still prevents the scan, give me the ZIP link and ask for its local path. Continue when I supply it.
+
+Stop after the first report, including exit 2. Show it exactly as printed with the scanner’s exit status. If no scan ran, say why. Put your notes under "Agent's own report".
 Don't open auth files, run configured commands, or change my project or settings.
 ```
 
-If the agent asks for download permission, approve it for this run. If it cannot download the scanner, [give it a ZIP you downloaded](docs/usage.md#if-the-agent-cannot-download).
+If the agent asks for download permission, approve it for this run. [How to supply a ZIP](docs/usage.md#if-the-agent-cannot-download).
 
 ## Run it yourself
 
-On macOS or Linux, [download the scanner ZIP](https://github.com/chalkbadger/stay-safe/archive/eb27f7805dfc8e3d42c3ffb0934900099db5195a.zip) and extract it in your Downloads folder. Open a terminal **in the project you want to scan**. With [Python 3.9 or newer](docs/usage.md#python-setup), run:
+If the project you opened is the stay-safe repository, run `python3 -I -B ./stay_safe` from its root. No download is needed.
+
+For any other project on macOS or Linux, [download the scanner ZIP](https://github.com/chalkbadger/stay-safe/archive/eb27f7805dfc8e3d42c3ffb0934900099db5195a.zip) and extract it in your Downloads folder. Open a terminal **in the project you want to scan**. With [Python 3.9 or newer](docs/usage.md#python-setup), run:
 
 ```sh
 python3 -I -B "$HOME/Downloads/stay-safe-eb27f7805dfc8e3d42c3ffb0934900099db5195a/stay_safe"
