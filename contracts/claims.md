@@ -5,7 +5,7 @@
 ### Run a scan
 
 [1](#runs_without_a_coding_agent-i-can-run-stay-safe-without-an-agent-and-get-guidance-if-my-python-is-too-old). Run without an agent and find a compatible Python\
-[2](#check_every_installed_agent-i-run-one-command-and-see-a-report-for-each-coding-agent-i-have-installed-or-choose-one-with---agent). Scan all installed agents or choose one with `--agent`\
+[2](#check_every_installed_agent-i-can-check-my-codex-and-claude-code-settings-in-one-run-or-choose-one-agent-with---agent). Scan Codex and Claude Code together or choose one with `--agent`\
 [3](#nothing_in_my_setup_changes-running-stay-safe-leaves-my-setup-unchanged-saving-writes-only-the-report). See what changes when you scan or save a report
 
 ### Read the report
@@ -55,29 +55,34 @@ Tests: [tests/runs_without_a_coding_agent/](../tests/runs_without_a_coding_agent
 - When I run the installed package and the checkout on the same Codex settings file, I see the same terminal report. `test_package.py::test_wheel_and_sdist_keep_report_resources_revision_and_safe_current_directory_save`
 - When I use `--save` with the installed package, I find `stay-safe-report.html` in the directory where I ran the command. `test_package.py::test_wheel_and_sdist_keep_report_resources_revision_and_safe_current_directory_save`
 
-## [check_every_installed_agent] I run one command and see a report for each coding agent I have installed, or choose one with `--agent`.
+## [check_every_installed_agent] I can check my Codex and Claude Code settings in one run or choose one agent with `--agent`.
 Issue: https://github.com/chalkbadger/stay-safe/issues/163
 Tests: [tests/check_every_installed_agent/](../tests/check_every_installed_agent/)
 
-- When I follow the example command in the Claude Code report, I see the credential-helper finding from my selected settings file. `test_select_claude_settings.py::test_report_command_finds_the_selected_files_credential_helper`
-- When I open command help, I see how to select Claude Code settings and what repeating the file option does. `test_select_claude_settings.py::test_help_explains_agent_selection_and_independent_files`
-- When I run default discovery in a project with only `.claude/settings.local.json`, I see that the file was left unread. `test_agents.py::test_default_run_names_a_project_local_only_file_without_opening_it`
-- When I start in a Git subfolder with local settings at the root and in my starting folder, I see both unread locations. `test_local_settings.py::test_subfolder_discovery_names_both_root_and_starting_copies`
-- When I scan a linked worktree, I see the unread main-checkout location in each report format without exposing private paths or opening the settings file. `test_local_settings.py::test_worktree_discovery_reports_the_unread_main_checkout_file_privately`
-- When I scan a repository whose metadata cannot locate the local settings file, I see the uncertainty alongside any copy in my starting folder. `test_local_settings.py::test_uncertain_location_keeps_the_starting_copy_visible`
-- When I run discovery with no agent settings and an unreadable Git location, I still see the default Codex report. `test_local_settings.py::test_an_unresolved_git_marker_alone_keeps_the_default_codex_report`
-- When I start outside Git or in a repository rooted at my home, I see no warning for a local file found only in a parent folder. `test_local_settings.py::test_outside_git_and_home_root_ignore_a_parent_copy`
-- I have Codex and Claude Code folders and one run reports both. `test_agents.py::test_default_run_reports_every_installed_agent`
-- I have only a Claude Code home and get only its report, even with account and extension files present. `test_agents.py::test_claude_only_home_keeps_just_its_report_even_with_account_and_extensions`
-- I configure a missing or invalid Claude folder and still see my Codex findings beside the Claude gap. `test_agents.py::test_bad_configured_claude_home_keeps_codex_findings_and_reports_gap`
-- I have an inaccessible Claude folder and see its gap alongside my Codex findings. `test_agents.py::test_inaccessible_claude_directory_keeps_the_other_report`
-- I have neither agent folder and see the Codex default assessment. `test_agents.py::test_neither_home_keeps_codex_defaults_and_any_explicit_claude_gap`
-- I select a Claude account or credential file as settings or saved rules and see it excluded before it is opened. `test_agents.py::test_selected_account_file_never_reaches_the_opener`
-- I have no Claude Code folder and see the same report as `--agent codex`. `test_agents.py::test_without_a_claude_folder_the_default_run_is_the_codex_report`
-- I choose `--agent claude` and see only the Claude Code report. `test_agents.py::test_agent_claude_reports_only_claude_code`
-- I set `CLAUDE_CONFIG_DIR` and see the settings in that folder. `test_agents.py::test_claude_config_dir_selects_the_claude_folder`
-- I choose `--agent claude` without a Claude Code folder and see that nothing was inspected. `test_agents.py::test_agent_claude_without_its_folder_says_nothing_was_inspected`
-- I pass a file with both agents chosen, or a rules file for Claude Code, and am told what to choose. `test_agents.py::test_selected_files_need_exactly_one_agent_and_rules_need_codex`
+- When I use the report's example command to check a Claude Code file that sets `apiKeyHelper`, I see that Claude Code can run the configured helper. `test_select_claude_settings.py::test_report_command_finds_the_selected_files_credential_helper`
+- When I run `--help`, I see that `--config` reads Codex settings by default and that `--agent claude` selects Claude Code settings. `test_select_claude_settings.py::test_help_explains_agent_selection_and_independent_files`
+- When I look up `--config` in the command help, I see that repeating it checks each file independently. `test_select_claude_settings.py::test_help_explains_agent_selection_and_independent_files`
+- When I let stay-safe choose the agent in a project whose only agent settings file is `.claude/settings.local.json`, I get a Claude Code report saying that file was not inspected. `test_agents.py::test_default_run_names_a_project_local_only_file_without_opening_it`
+- When I scan from a Git subfolder on macOS or Linux and both it and the repository root contain `.claude/settings.local.json`, I see both copies listed as unread. `test_local_settings.py::test_subfolder_discovery_names_both_root_and_starting_copies`
+- When I scan a linked Git worktree on macOS or Linux and its main checkout contains `.claude/settings.local.json`, I see that the file was left unread. `test_local_settings.py::test_worktree_discovery_reports_the_unread_main_checkout_file_privately`
+- When I view the warning about the main checkout in the terminal, Markdown, JSON, SARIF or the saved report, I see "main checkout" in place of my private folder names. `test_local_settings.py::test_worktree_discovery_reports_the_unread_main_checkout_file_privately`
+- When I check Claude Code from a Git subfolder on macOS or Linux and the repository's `.git` file points to a missing directory, I see that stay-safe could not check where `.claude/settings.local.json` belongs. `test_local_settings.py::test_uncertain_location_keeps_the_starting_copy_visible`
+- When I have `.claude/settings.local.json` in my starting folder on macOS or Linux and Git points to a missing directory, I see my copy listed as unread beside the location warning. `test_local_settings.py::test_uncertain_location_keeps_the_starting_copy_visible`
+- When I scan a Git subfolder on macOS or Linux with no agent settings and a `.git` file pointing to a missing directory, I get the default Codex report. `test_local_settings.py::test_an_unresolved_git_marker_alone_keeps_the_default_codex_report`
+- When I scan outside Git on macOS or Linux, I see no warning about `.claude/settings.local.json` found only in a parent folder. `test_local_settings.py::test_outside_git_and_home_root_ignore_a_parent_copy`
+- When I scan a subfolder on macOS or Linux and my home folder is the Git root, I see no warning about `.claude/settings.local.json` found only above my starting folder. `test_local_settings.py::test_outside_git_and_home_root_ignore_a_parent_copy`
+- When I have both Codex and Claude Code settings and run stay-safe without choosing an agent, I see the Codex report followed by the Claude Code report. `test_agents.py::test_default_run_reports_every_installed_agent`
+- When I have Claude Code settings, an account file and plugins but no Codex folder, I get only the Claude Code report. `test_agents.py::test_claude_only_home_keeps_just_its_report_even_with_account_and_extensions`
+- When I have Codex settings and point `CLAUDE_CONFIG_DIR` to a missing folder or a file, I see my Codex findings alongside a warning about `$CLAUDE_CONFIG_DIR`. `test_agents.py::test_bad_configured_claude_home_keeps_codex_findings_and_reports_gap`
+- When I have Codex settings and stay-safe cannot check `~/.claude`, I see my Codex findings alongside the warning about the Claude Code folder. `test_agents.py::test_inaccessible_claude_directory_keeps_the_other_report`
+- When I have no agent folders or project settings and run stay-safe without overrides, I get the Codex defaults report. `test_agents.py::test_neither_home_keeps_codex_defaults_and_any_explicit_claude_gap`
+- When I select `.claude.json` or `.credentials.json` with `--config` or `--rules`, I see that stay-safe excluded the account file without opening it. `test_agents.py::test_selected_account_file_never_reaches_the_opener`
+- When I run from my home folder with a `.codex` folder, no `.claude` folder and no overrides, I get the same report with or without `--agent codex`. `test_agents.py::test_without_a_claude_folder_the_default_run_is_the_codex_report`
+- When I have both agents' settings and choose `--agent claude`, I get only the Claude Code report. `test_agents.py::test_agent_claude_reports_only_claude_code`
+- When I set `CLAUDE_CONFIG_DIR` and run `--agent claude`, I see the permission mode from that folder's `settings.json`. `test_agents.py::test_claude_config_dir_selects_the_claude_folder`
+- When I choose `--agent claude` with neither a Claude Code home folder nor a project `.claude/settings.json`, I see that no Claude Code files were inspected. `test_agents.py::test_agent_claude_without_its_folder_says_nothing_was_inspected`
+- When I select both agents and pass a file with `--config`, I see a message asking me to choose `codex` or `claude`. `test_agents.py::test_selected_files_need_exactly_one_agent_and_rules_need_codex`
+- When I use `--rules` with `--agent claude`, I see that `--rules` reads Codex files only. `test_agents.py::test_selected_files_need_exactly_one_agent_and_rules_need_codex`
 
 ## [nothing_in_my_setup_changes] Running stay-safe leaves my setup unchanged; saving writes only the report.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1
