@@ -476,9 +476,9 @@ class Reader:
                 if program:
                     self.gap(APPS_LAUNCH_GAP)
             facts["configured_program"] = program and not reserved
-            if facts["configured_program"] and stdio and app_bundle_program(command):
-                obs.append("configured program path in Codex app bundle")
             environment = server.get("environment_id", "local")
+            if facts["configured_program"] and stdio and environment == "local" and app_bundle_program(command):
+                obs.append("configured program path in Codex app bundle")
             if stdio and facts["configured_program"] and isinstance(environment, str) and environment != "local":
                 obs.append("program host not checked")
                 self.gap(MCP_LAUNCH_ENVIRONMENT.format(label=config_name(parts)))

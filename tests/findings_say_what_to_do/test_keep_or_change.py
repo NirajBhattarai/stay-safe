@@ -25,9 +25,15 @@ class KeepOrChangeTests(ConfigCase):
                 self.assertEqual("configured path points inside the Codex app bundle" in program, inside)
                 self.assertIn("which feature uses", program)
                 self.assertIn("without running", program)
+                notify = self.codex('notify=[' + json.dumps(path) + ']\n' + BASE)
+                note, = finding_items(render(notify))
+                self.assertEqual("configured path points inside the Codex app bundle" in note, inside)
                 self.assertNotIn("JavaScript", program)
                 for fmt in ('markdown', 'plain', 'html', 'json', 'sarif'):
                     output = render(report, fmt)
+                    if fmt in ('markdown', 'plain', 'html'):
+                        self.assertEqual("configured path points inside the Codex app bundle" in output, inside)
+                        self.assertIn("without running", output)
                     for private in (path, 'private-program', 'private-argument', 'other-program'):
                         self.assertNotIn(private, output)
 
@@ -42,8 +48,8 @@ class KeepOrChangeTests(ConfigCase):
             self.assertCountEqual(actual, [(rule, key) for key in expected for rule in (
                 ('configured_program', 'self_described_tools') if key.startswith('mcp') else ('configured_program',))])
             blocks = finding_items(render(report)) if actual else []
-            for key, phrases in [('notify', ('messages', 'last reply', 'alert')),
-                                 ('mcp_servers.node_repl', ('tools from this server',))]:
+            for key, phrases in [('notify', ('messages', 'last reply', 'Removing `notify` stops that handoff', 'alert or automation')),
+                                 ('mcp_servers.node_repl', ('tools from this server', 'through this server entry', 'makes those tools unavailable'))]:
                 if key in expected:
                     block = next(b for b in blocks if 'configured_program' in b and ('config-1:' + key + '`') in b)
                     for phrase in phrases:
@@ -91,6 +97,60 @@ class KeepOrChangeTests(ConfigCase):
         self.assertEqual([r['rule'] for r in before['risks']], ['configured_program'])
         self.assertEqual(after['risks'], [])
         block, = finding_items(render(before))
-        for phrase in ('headers', 'may stop authenticating', 'tools'):
+        for phrase in ('supplies HTTP headers', 'server stays enabled', 'may stop authenticating',
+                       'remove `http_headers_helper` from `[mcp_servers.docs]`'):
             self.assertIn(phrase, block)
         self.assertNotIn('private-helper', block)
+
+
+    def test_disabling_the_server_leaves_a_notification_that_starts_the_same_program(self):
+        shared = '/private/shared-program'
+        cfg = 'notify=[' + json.dumps(shared) + ']\n' + BASE + SERVER.format(shared)
+        before = self.codex(cfg)
+        server = next(block for block in finding_items(render(before)) if 'configured_program' in block
+                      and 'config-1:mcp_servers.node_repl' in block)
+        self.assertIn("through this server entry", server)
+        after = self.codex(cfg + 'enabled=false\n')
+        self.assertEqual([(r['rule'], r['entry']) for r in after['risks']], [('configured_program', 'config-1:notify')])
+        notice, = finding_items(render(after))
+        self.assertIn("last reply", notice)
+        self.assertNotIn(shared, notice)
+
+    def test_a_server_in_an_unknown_environment_directs_the_check_to_its_actual_host(self):
+        for location in ('', 'environment_id="private-remote"\n'):
+            risk = self.codex(BASE + SERVER.format(BUNDLE) + location)
+            block = next(b for b in finding_items(render(risk)) if 'configured_program' in b)
+            if location:
+                self.assertIn("which machine", block)
+                self.assertIn("on that machine", block)
+                self.assertNotIn("your local agent", block)
+                self.assertNotIn("path points inside the Codex app bundle", block)
+                self.assertNotIn("private-remote", render(risk))
+            else:
+                self.assertIn("configured path points inside the Codex app bundle", block)
+                self.assertIn("your local agent", block)
+
+    def test_removing_one_of_two_hooks_keeps_the_other_call_at_the_same_event(self):
+        cmd = {'type':'command', 'command':'/private/shared-program'}
+        for count in (2, 1, 0):
+            hooks = {'SessionStart':[{'hooks':[cmd]*count}]} if count else {}
+            report = claude_report.inspect([self.config(json.dumps(
+                {'permissions':{'defaultMode':'default'}, 'hooks':hooks}), 'settings.json')])
+            self.assertEqual([r['rule'] for r in report['risks']], ['configured_program'] if count else [])
+            if count:
+                block = section(render(report), 'Claude Code findings')
+                self.assertIn("Other hooks can still run the same command", block)
+                self.assertNotIn('/private/shared-program', block)
+
+    def test_removing_one_ssh_connection_keeps_the_other_connection_command(self):
+        connections = [{'id':str(i), 'name':'private-connection', 'command':'private-helper'} for i in (1, 2)]
+        for remaining in (connections, connections[1:], []):
+            report = claude_report.inspect([self.config(json.dumps(
+                {'permissions':{'defaultMode':'default'}, 'sshHostCommands':remaining}), 'settings.json')], scopes=['user'])
+            self.assertEqual([r['rule'] for r in report['risks']], ['configured_program'] if remaining else [])
+            if remaining:
+                block = section(render(report), 'Claude Code findings')
+                edit = next(s for s in block.split('\n\n') if s.startswith('*Change it:*'))
+                self.assertIn("remove only its entry", edit)
+                self.assertIn("only if you want to drop every connection command", edit)
+                self.assertNotIn('private-connection', block)

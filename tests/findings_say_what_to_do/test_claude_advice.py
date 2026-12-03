@@ -430,8 +430,8 @@ class ClaudeAdviceTests(ConfigCase):
         found = items(section(run.stdout, "Claude Code findings").split("\n\n", 1)[1])
         steps = [[p for p in item.split("\n\n") if p.startswith(("*What to do:*", "*Change it:*", "*Check:*"))]
                  for item in found]
-        keep = ("*What to do:* Keep a hook if you rely on the automation it provides when this event occurs. Removing that "
-                "hook stops its command at that event. Other hooks stay configured.")
+        keep = ("*What to do:* Keep a hook if you rely on the automation it provides when this event occurs. Remove the "
+                "hook to stop this entry from calling the program. Other hooks can still run the same command.")
         script = ("If it runs a script file, check that file too: changes to the script don't show in {}. Find out who "
                   "wrote them before you trust them.")
         user = "hook 1 of matcher group 1 under `hooks.PostToolUse`"

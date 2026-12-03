@@ -644,7 +644,7 @@ def hook_advice(rule, details, path):
     owner = "this hook's" if len(running) == 1 else "each hook's"
     what = (WHAT[rule, HTTP] if rule == "network_access" else
             "Keep a hook if you rely on the automation it provides when this event occurs. "
-            "Removing that hook stops its command at that event. Other hooks stay configured.")
+            "Remove the hook to stop this entry from calling the program. Other hooks can still run the same command.")
     if rule == "network_access":
         check = (f"*Check:* In {path}, {owner} `url` is the address it sends to. Find out who controls it before you "
                  "trust it.")
@@ -712,6 +712,9 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
                 what = ("Keep this helper if you rely on it for credentials. Removing it stops this file from "
                         "supplying the command. Check that you have another way to authenticate before removing it.")
         if name == "sshHostCommands":
+            change = (f"*Change it:* For an unused connection, remove only its entry from `sshHostCommands` in "
+                      f"{path}. Remove `sshHostCommands` from {path} only if you want to drop every connection "
+                      "command in this file.")
             why = "Changing an entry’s command or the script it calls changes what Desktop can run on your computer."
             check = (f"*Check:* Read the `command` field in each connection under `sshHostCommands` in {path}. "
                      "If it calls a script, read that script before you trust it.")

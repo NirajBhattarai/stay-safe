@@ -429,10 +429,12 @@ Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 
 ### Codex: Helpers and shared credentials
 
+- When I disable a server that starts the same program as my notifications, I see that the notification can still call it. `test_keep_or_change.py::test_disabling_the_server_leaves_a_notification_that_starts_the_same_program`
+- When I give a server a named environment, I see which machine to identify before checking the program. `test_keep_or_change.py::test_a_server_in_an_unknown_environment_directs_the_check_to_its_actual_host`
 - When I remove only an HTTP server's header helper, I see that the server stays enabled and may lose its authentication. `test_keep_or_change.py::test_http_header_helper_advice_distinguishes_authentication_from_disabling_tools`
 - When I give two programs the same server name, I can see which configured path points inside the Codex app bundle without exposing either program or guessing its purpose. `test_keep_or_change.py::test_helper_location_does_not_identify_its_purpose_or_publisher`
 - When I turn off one of two helpers, I see which capability I give up and which helper still has findings. `test_keep_or_change.py::test_removing_the_notification_or_disabling_the_server_affects_only_that_helper`
-- When I move the token out of my settings file, I see why the edit protects future copies and leaves the old token usable until I revoke it. `test_keep_or_change.py::test_moving_a_bearer_token_protects_future_copies_without_revoking_it`
+- When I move the token out of my settings file, I see that moving it does not revoke it or erase earlier copies. `test_keep_or_change.py::test_moving_a_bearer_token_protects_future_copies_without_revoking_it`
 
 ### Codex: Saved approvals
 
@@ -468,10 +470,12 @@ Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 
 ### Claude Code: Hooks
 
+- When I remove one of two hooks for the same program, I see that the other hook can still call it. `test_keep_or_change.py::test_removing_one_of_two_hooks_keeps_the_other_call_at_the_same_event`
 - I get advice for a Claude Code hook finding, naming the setting to remove and, for a project file, how to see who changed it. `test_claude_advice.py::test_program_settings_say_how_to_remove_them_and_where_to_look`
 
 ### Claude Code: Helper commands
 
+- When I remove one SSH connection, I see that the other connection keeps its configured command. `test_keep_or_change.py::test_removing_one_ssh_connection_keeps_the_other_connection_command`
 - When I open a credential helper, file suggestion or status line finding, I see the setting to remove from my user settings or the file I selected. `test_claude_advice.py::test_command_edits_name_the_user_file_or_selected_snapshot`
 
 ## [understand_inspection_limits] I can tell what the report establishes and what needs further checking.

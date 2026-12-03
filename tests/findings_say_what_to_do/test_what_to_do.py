@@ -111,7 +111,7 @@ def destructive_tool(tool, app, file=FILE):
 def program_server(name, file=FILE, where=WHERE):
     return block(
         "Keep it if you use tools from this server. Setting `enabled = false` stops Codex from starting this "
-        "program and makes those tools unavailable.",
+        "program through this server entry and makes those tools unavailable.",
         f"under `[mcp_servers.{name}]`",
         f"Edit {file} to set `enabled = false` for my `{name}` MCP server",
         check="This file does not identify which feature uses this program. Ask your local agent to "

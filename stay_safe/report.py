@@ -265,7 +265,7 @@ ADVICE = {
     ("unrestricted_filesystem", "sandbox_mode", 1): SANDBOX,
     ("configured_program", "mcp_servers", 2): {
         "what": "Keep it if you use tools from this server. Setting `enabled = false` stops Codex from starting "
-                "this program and makes those tools unavailable.",
+                "this program through this server entry and makes those tools unavailable.",
         "where": "under `[{table}]`",
         "ask": "Edit {file} to set `enabled = false` for my `{name}` MCP server",
         "check": "{program_location}This file does not identify which feature uses this program. Ask your local "
@@ -406,10 +406,14 @@ def advice(risk, files, contexts, tool_edit=""):
         return None
     context = contexts.get(source, {})
     spec = pick_spec(spec, context)
+    if risk["rule"] == "configured_program" and "program host not checked" in risk["configured_evidence"]:
+        spec = {**spec, "check": "Check which machine the named environment uses. Then check installation records "
+                                 "on that machine for the program without running it or sharing private values. "
+                                 "If you cannot identify the host, the feature using this program remains unknown."}
     if risk["rule"] == "configured_program" and "HTTP; endpoint withheld" in risk["configured_evidence"]:
         spec = {**spec,
                 "what": "This command supplies HTTP headers for the server connection. Remove "
-                        "`http_headers_helper` to stop calling the helper. The server stays enabled but may stop "
+                        "`http_headers_helper` to stop this connection from calling the helper. The server stays enabled but may stop "
                         "authenticating. Disable the server instead if you do not use its tools.",
                 "where": "under `[{table}]`, remove `http_headers_helper`",
                 "ask": "Edit {file} to remove `http_headers_helper` from `[{table}]`",
