@@ -58,7 +58,7 @@ jobs:
           grep -F 'stay-safe read your Claude Code settings (`.claude/settings.json`)' "$RUNNER_TEMP/quickstart.md"
           grep -F 'hook 1 of matcher group 1 under `hooks.SessionStart`' "$RUNNER_TEMP/quickstart.md"
       - if: matrix.python == '3.11'
-        run: python -m pip install git+https://github.com/chalkbadger/wirth@69673d0da0499f3e701f4b079b8c5396628b32b7
+        run: python -m pip install git+https://github.com/chalkbadger/wirth@a606a9d380bd6f7a608b95ab6b758c287ca94a47
       - if: matrix.python == '3.11'
         run: wirth validate
   old-python:
