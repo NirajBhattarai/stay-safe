@@ -99,7 +99,7 @@ Tests: [tests/nothing_in_my_setup_changes/](../tests/nothing_in_my_setup_changes
 Issue: https://github.com/chalkbadger/stay-safe/issues/82
 Tests: [tests/overview_lists_findings_first/](../tests/overview_lists_findings_first/)
 
-- When I scan Claude Code allow rules for `Bash`, `Bash(git status)` and `WebFetch`, I see the numbering continue at 3 in the next group in Markdown and on the saved page. `test_overview.py::test_claude_finding_groups_keep_numbered_lists_in_markdown_and_html`
+- When I read Claude Code findings in Markdown or on the saved page, I see the numbering continue from one group to the next. `test_overview.py::test_claude_finding_groups_keep_numbered_lists_in_markdown_and_html`
 - When I scan two startup hooks alongside two hooks that can decide a tool call, I see the two decision hooks counted in both the terminal and the saved page. `test_terminal.py::test_command_hook_overviews_count_only_hooks_that_can_decide`
 - When I scan local Claude Code settings for a credential helper, file suggestions or a status line, I see which settings supply each command and when Claude Code can run it. `test_overview.py::test_claude_command_titles_name_the_source_and_trigger`
 - When I remove the quotes from `enabled = "false"` for one of two Codex servers, I see the suggested edit only for the server that still has quotes. `test_report_layout.py::test_fixing_server_switches_one_at_a_time_removes_only_the_completed_edits`
