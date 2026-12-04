@@ -12,6 +12,38 @@ PROJECT_LOCAL_GAP = (".claude/settings.local.json is present and was not inspect
 ROOT_LOCAL_GAPS = {place: f".claude/settings.local.json at the {place} was not inspected. "
                           "It can override settings in the user and shared project files."
                    for place in ("repository root", "main checkout")}
+def local_git_message(place, status):
+    previous = PROJECT_LOCAL_GAP if place == "starting folder" else ROOT_LOCAL_GAPS[place]
+    if place == "starting folder":
+        previous = "In the starting folder, " + previous
+    location = f"in the {place}" if place == "starting folder" else f"at the {place}"
+    ignore = f"add `/settings.local.json` at the end of `.claude/.gitignore` in the {place}"
+    check = (f"Run `git -c core.fsmonitor=false check-ignore -q -- .claude/settings.local.json` from the {place}. "
+             "Exit 0 means ignored, 1 means unignored. Any other status means the check failed.")
+    check_index = (f"Run `git -c core.fsmonitor=false ls-files --error-unmatch -- .claude/settings.local.json` from the {place}. "
+                   f"If Git lists the file, it is tracked. If it reports no match, check the ignore rules. {check}")
+    diagnosis, step = {
+        "tracked": ("Git tracks this file. A commit can include its local settings.",
+                    f"An ignore rule alone cannot untrack it. To keep your copy on disk, run "
+                    f"`git rm --cached -- .claude/settings.local.json` from the {place}, then {ignore}."),
+        "eligible": ("An ordinary `git add .` from the repository root can pick up this untracked file.",
+                     f"To keep its settings local, {ignore} before staging."),
+        "ignored": ("Git ignores this untracked file.",
+                    "No change is needed. An ordinary `git add .` skips this file."),
+        "unknown index": ("stay-safe could not check the Git index for this copy.", check_index),
+        "unknown config": ("stay-safe could not check the Git configuration that applies to this copy.", check_index),
+        "unknown ignore": ("Git does not track this file. stay-safe could not check all the ignore rules for this copy.", check),
+    }[status]
+    raw = f"{diagnosis} {previous} {step}".replace("`", "")
+    lead = (f"**{diagnosis}** The contents of `.claude/settings.local.json` {location} were not inspected. "
+            "Its settings can override the user and shared project files.")
+    return raw, (lead, step)
+
+
+LOCAL_GIT = {(place, status): local_git_message(place, status)
+             for place in ("starting folder", *ROOT_LOCAL_GAPS)
+             for status in ("tracked", "eligible", "ignored", "unknown index", "unknown config", "unknown ignore")}
+GIT_LOCAL_GAPS = dict(LOCAL_GIT.values())
 LOCAL_LOCATION_GAP = ("The location of .claude/settings.local.json could not be checked. "
                       "Repository metadata or the settings folder was inaccessible or invalid.")
 SCOPE = [
@@ -754,7 +786,7 @@ def gap(text, files, entries, gaps):
     source, separator, message = text.partition(": ")
     if not (separator and source.startswith("settings-")):
         source, message = None, text
-    lead_step = GAPS.get(message)
+    lead_step = GIT_LOCAL_GAPS.get(message) or GAPS.get(message)
     if message.startswith(AUTO_MODE_GAP):
         lead, step = GAPS[AUTO_MODE_GAP]
         lead_step = lead, step + message.removeprefix(AUTO_MODE_GAP)
@@ -770,7 +802,7 @@ def gap(text, files, entries, gaps):
         diagnosis = re.sub(r"\b(sshHostCommands|sshConfigs|id|name|command)\b", r"`\1`", diagnosis)
         lead_step = (f"**{diagnosis}.**", repair)
     elif message in (MISSING_MODE, MISSING_FILE_MODE) and files and (
-            any(gap in gaps for gap in (PROJECT_LOCAL_GAP, LOCAL_LOCATION_GAP, *ROOT_LOCAL_GAPS.values()))
+            any(g in GIT_LOCAL_GAPS or g in (PROJECT_LOCAL_GAP, LOCAL_LOCATION_GAP, *ROOT_LOCAL_GAPS.values()) for g in gaps)
             or any(entry["name"] == "permissions.defaultMode" for entry in entries.values())):
         lead_step = (GAPS[message][0], CHECK_MODE)
     if lead_step is None and message.startswith("Settings outside reader coverage were not evaluated: "):
