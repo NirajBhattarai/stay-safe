@@ -34,9 +34,10 @@ class PackageTests(unittest.TestCase):
                 self.assertFalse(any(name.endswith("sarif-schema-2.1.0.json") for name in archive.namelist()))
                 self.assertEqual(archive.read("stay_safe/data/harnesses/claude-code.md"),
                                  (source / "harnesses/claude-code.md").read_bytes())
+                self.assertEqual(archive.read("stay_safe/_tomli/LICENSE"), (source / "stay_safe/_tomli/LICENSE").read_bytes())
                 archive.extractall(install)
                 metadata = archive.read(next(n for n in archive.namelist() if n.endswith('/METADATA'))).decode()
-                self.assertIn('Requires-Python: >=3.11', metadata)
+                self.assertIn('Requires-Python: >=3.9', metadata)
                 entry = archive.read(next(n for n in archive.namelist() if n.endswith('/entry_points.txt'))).decode()
                 self.assertIn('stay-safe = stay_safe.cli:main', entry)
             work = base / 'working directory'
@@ -44,7 +45,7 @@ class PackageTests(unittest.TestCase):
             config = work / 'config.toml'
             config.write_text('approval_policy = "on-request"\nsandbox_mode = "danger-full-access"\n[mcp_servers.sample]\nurl = "https://private.invalid"\n')
             env = dict(os.environ, PYTHONPATH=str(install), PYTHONDONTWRITEBYTECODE='1')
-            args = ('-m', 'stay_safe', '--config', str(config))
+            args = ('-S', '-m', 'stay_safe', '--config', str(config))
             installed = run(sys.executable, *args, '--format', 'json', cwd=work, env=env)
             clone = run(sys.executable, *args, '--format', 'json', cwd=source)
             self.assertEqual(installed.returncode, 0, installed.stdout + installed.stderr)
@@ -64,7 +65,7 @@ class PackageTests(unittest.TestCase):
             clone_plain = run(sys.executable, *args, cwd=source)
             self.assertEqual(plain.stdout, clone_plain.stdout)
             self.assertEqual(plain.returncode, clone_plain.returncode)
-            missing_args = ('-m', 'stay_safe', '--config', str(work / 'missing-private.toml'))
+            missing_args = ('-S', '-m', 'stay_safe', '--config', str(work / 'missing-private.toml'))
             missing = run(sys.executable, *missing_args, '--format', 'json', cwd=work, env=env)
             self.assertEqual(missing.returncode, 2)
             self.assertIn('Inspection incomplete (exit 2)', missing.stderr)

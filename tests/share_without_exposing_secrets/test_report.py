@@ -222,7 +222,7 @@ def denied(file, *args, **kwargs):
 with patch('stay_safe.codex.os.open', side_effect=denied):
     sys.exit(main(['--format', sys.argv[1]]))
 '''
-        gap = 'config-1: Input is missing, unreadable, a symlink, or invalid UTF-8 TOML; raw errors were withheld.'
+        gap = 'config-1: Default config file could not be read. Check its permissions and that it is a readable regular file.'
         cases = [
             ('permission', home, ['-c', script], [gap]),
             ('regular-file-home', home_file, ['-m', 'stay_safe', '--format'], [

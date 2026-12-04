@@ -4,18 +4,22 @@ from pathlib import Path
 import re
 
 from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP,
-                    EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
+                    CONFIG_READ_ACTION, DEFAULT_CONFIG_UNREADABLE, EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, HEADER_ACTION,
+                    HEADER_CHECK_HINT, HEADER_REASON, HEADER_REVIEW, INLINE_HTTP_HEADERS, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
                     INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_PROFILE_SELECTOR,
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
                     MISSING_SANDBOX, PROFILE_LOADER_VERSION, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
-                    ROOT_HOME_UNKNOWN, WEB_SEARCH_MODES, WORKSPACE_HOME, WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN,
-                    read_file)
+                    ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, UNKNOWN_HEADER, WEB_SEARCH_MODES, WORKSPACE_HOME,
+                    WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, config_name, read_file)
 from .codex_rules import UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .repo_locations import setting_line
 from .rules import SANDBOX_OFF_EXPLANATION, evaluate
 from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link, resource
 
 INCIDENTS = resource("incidents.md")
+ENVIRONMENT_CHECK = ("To see which common API key or token names a command receives, rerun your stay-safe command with "
+                     "only `--check-env` in the Codex session you want to check. A run in another terminal checks only "
+                     "that command.")
 ENV_SCOPE = "Other fields in this policy can change which variables reach commands. Stay-safe doesn't read those fields."
 INCIDENT_STATUS = "reported, not verified"
 APPROVAL_OPTIONS = ", ".join(f'`"{mode}"`' for mode in APPROVALS[:-1]) + f' or `"{APPROVALS[-1]}"`'
@@ -46,7 +50,7 @@ SCOPE = [
 ]
 
 
-def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None, repo_files=None):
+def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None, repo_files=None, check_header_credentials=False):
     entries, gaps = [], list(gaps)
     hashes = fingerprints()
     provenance = identify(hashes=hashes)
@@ -54,7 +58,8 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     for index, path in enumerate(paths, 1):
         source = f"config-{index}"
         selected = (repo_files or {}).get(path)
-        found, missing = read_file(path, source, discovered=discovered, workspace=workspace, location=selected)
+        found, missing = read_file(path, source, discovered=discovered, workspace=workspace, location=selected,
+                                   check_header_credentials=check_header_credentials)
         if selected and selected.lines:
             repo_locations[source] = (selected.uri, selected.lines)
         entries.extend(found)
@@ -71,6 +76,10 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
+        if risk["rule"] in TOOL_APPROVAL_RULES:
+            if entry["facts"].get("inherits_app_approval"):
+                risk["configured_evidence"].append("tool approval inherited from apps._default")
+            risk["explanation"] = " ".join(tool_approval_copy(risk)).replace("`", "")
         if entry["facts"].get("unchecked_environment_fields"):
             risk["scope_note"] = ENV_SCOPE
             risk["explanation"] += " " + ENV_SCOPE
@@ -101,7 +110,7 @@ def cell(value):
 
 
 PROGRAM = "If that program or your config file were tampered with, it could run code you didn't intend."
-AUTOMATIC = "Untrusted tool content could lead to unwanted actions."
+TOOL_APPROVAL_RULES = {"automatic_tools", "self_described_tools"}
 DESTRUCTIVE = "A mistaken operation could change or delete data in the connected service."
 SOURCE_ONLY = "Based on Codex's source code, not yet seen in a live run."
 INJECTION = ("Instructions hidden in public GitHub issues and issue comments could take over agents that read them.")
@@ -140,8 +149,6 @@ FINDINGS = {
                "wrote itself into an agent's settings so its code ran at every start. Google reported that intruders "
                "changed project settings so Claude Code would download a backdoor at startup."},
     "automatic_tools": {
-        "headline": ("{Subject}'s tool approval mode is `approve`.", "{Subject} has approval mode `approve`."),
-        "why": AUTOMATIC,
         "how": "Hidden instructions in public GitHub issues could take over agents using a GitHub MCP server, and "
                "injected text got another agent to turn off its own approvals."},
     "destructive_tools": {
@@ -156,13 +163,11 @@ FINDINGS = {
                "outside service.",
         "how": INJECTION},
     "self_described_tools": {
-        "headline": ("{Subject} uses server hints for tool approval.", "{Subject} uses server hints for tool approval."),
-        "why": '`auto` and `writes` use hints supplied by the server. ' + SOURCE_ONLY,
         "how": INJECTION},
     "environment_inheritance": {
-        "headline": "With these settings, commands Codex runs get your environment variables.",
-        "why": "They start with the environment Codex was launched with, apart from a few Codex launch variables. "
-               "Credentials in it could be misused, even if Codex filters out some variable names.",
+        "headline": "By default, Codex passes environment variables to the commands it runs.",
+        "why": "For example, a command that receives `GITHUB_TOKEN` can read code from private repositories "
+               "the token has permission to read.",
         "how": "An agent that could read a production database URL dropped all 22 production tables with a migration "
                "command."},
 }
@@ -174,21 +179,13 @@ PLACEHOLDERS = ("`<config-1>` and similar labels stand for a file you passed wit
 TOP = "near the top of the file, before any `[section]`"
 SAVED_STILL = "commands a saved approval allows still run outside the sandbox."
 TOOL_PROMPT = {
-    "what": "Set `approval_mode = \"prompt\"` for this tool.",
+    "what": "{tool_edit} Other tools keep their own settings.",
     "where": "under `[{table}]`",
-    "ask": "Edit {file} to set `approval_mode = \"prompt\"` for the `{tool}` tool of my `{name}` {kind}"}
-AUTOMATIC_GROUP = {
-    "what": "Set `default_tools_approval_mode = \"writes\"` (uses server hints){allowlist}. "
-            "Stricter: `default_tools_approval_mode = \"prompt\"`.",
-    "allowlist": ", or list only the tools you use in `enabled_tools`",
+    "ask": 'Edit {file} to set `approval_mode = "prompt"` for the `{tool}` tool of my `{name}` {kind}'}
+GROUP_PROMPT = {
+    "what": "{tool_edit} Individual tools can still have their own approval settings.",
     "where": "under `[{table}]`",
-    "ask": "Edit {file} to set `default_tools_approval_mode = \"writes\"` for my `{name}` {kind}"}
-LABELS_GROUP = {
-    "what": "Set `default_tools_approval_mode = \"prompt\"` with `approval_mode = \"approve\"` only for tools you trust"
-            "{allowlist}. Stricter: `default_tools_approval_mode = \"prompt\"` for every tool.",
-    "allowlist": ", or list only the tools you use in `enabled_tools`",
-    "where": "under `[{table}]`, with each trusted tool's `approval_mode` under `[{table}.tools.<tool>]`",
-    "ask": "Edit {file} so my `{name}` {kind} uses `default_tools_approval_mode = \"prompt\"` with `approval_mode = \"approve\"` only for these tools I trust: <tool names>"}
+    "ask": 'Edit {file} to set `default_tools_approval_mode = "prompt"` under `[{table}]`'}
 KEEP_SANDBOX = "Edit {file} to set `approval_policy = \"on-request\"` without changing `sandbox_mode`"
 PROFILE_CHECK = "Review `default_permissions` in {profile} and any profile it names."
 COMMANDS_CHECK = "Look for `approval_policy` and `sandbox_mode` in {where}."
@@ -256,110 +253,93 @@ SANDBOX = {
                 "folders in `writable_roots`, so review that list). Stricter: "
                 "`sandbox_mode = \"read-only\"` (commands can't write files).",
         "where": TOP, "ask": "Edit {file} to set `sandbox_mode = \"workspace-write\"`"}}
-FULL_ACCESS_TOOLS = {
-    "read-only": {
-        "what": "Set `sandbox_mode = \"read-only\"`, as `{label}` does (each server's and app's tool approval mode then "
-                "applies, Codex refuses calls that need approval instead of asking, and commands can't write files).",
-        "where": "`sandbox_mode` " + TOP,
-        "ask": "Edit {file} to set `sandbox_mode = \"read-only\"` without changing `approval_policy`"},
-    None: {
-        "what": "Set `sandbox_mode = \"workspace-write\"` (each server's and app's tool approval mode then applies, and "
-                "Codex refuses calls that need approval instead of asking), and review any extra folders in "
-                "`writable_roots`. Stricter: `sandbox_mode = \"read-only\"` "
-                "(commands can't write files).",
-        "where": "`sandbox_mode` " + TOP,
-        "ask": "Edit {file} to set `sandbox_mode = \"workspace-write\"` without changing `approval_policy`"}}
-FULL_ACCESS_HEADLINES = {
-    "commands_without_prompts": ("With these settings, Codex runs most commands without asking you.",
-                                 "With `sandbox_mode = \"danger-full-access\"`, ordinary commands can run without "
-                                 "asking, including ones that delete or change files. For commands without a matching "
-                                 "rule, Codex asks first only if it flags the command as dangerous, such as a forced "
-                                 "`rm`."),
-    "automatic_tools": ("With these settings, Codex can use MCP server and app tools without asking you.",
-                        "`approval_policy = \"never\"` with `sandbox_mode = \"danger-full-access\"` can allow MCP "
-                        "server and app tools to run without asking you, even when a tool's approval mode requests "
-                        "approval. " + AUTOMATIC)}
+FULL_ACCESS_TOOLS = {"what": "{tool_edit}", "where": APPROVAL_ONLY, "ask": KEEP_SANDBOX}
+FULL_ACCESS_COMMANDS = ("With these settings, Codex runs most commands without asking you.",
+                        'With `sandbox_mode = "danger-full-access"`, ordinary commands can run without '
+                        "asking, including ones that delete or change files. For commands without a matching "
+                        "rule, Codex asks first only if it flags the command as dangerous, such as a forced "
+                        "`rm`.")
 ADVICE = {
     ("commands_without_prompts", "approval_policy", 1): COMMANDS,
     ("automatic_tools", "approval_policy", 1): FULL_ACCESS_TOOLS,
     ("unrestricted_filesystem", "sandbox_mode", 1): SANDBOX,
     ("configured_program", "mcp_servers", 2): {
-        "what": "Keep it if you trust the program it starts. Stricter: `enabled = false`; if nothing you use stops "
-                "working, leave it off.",
+        "what": "Keep it if you use tools from this server. Setting `enabled = false` stops Codex from starting "
+                "this program through this server entry and makes those tools unavailable.",
         "where": "under `[{table}]`",
         "ask": "Edit {file} to set `enabled = false` for my `{name}` MCP server",
-        "check": "Under `[{table}]` in {where}, the program is `command` with its `args` (or `http_headers_helper`); "
-                 "for a launcher such as `npx`, `uvx`, `docker`, `node` or `python`, what runs is named in `args`. Find "
-                 "out who publishes it before you trust it."},
+        "check": "{program_location}This file does not identify which feature uses this program. Ask your local "
+                 "agent to check installation records for the configured program without running it or sharing its "
+                 "path or arguments. If the records do not identify it, leave its purpose unknown."},
     ("configured_program", "notify", 1): {
-        "what": "Keep it if you trust the program it starts. Stricter: remove `notify` if you don't need notifications.",
+        "what": "When a turn finishes, this program can receive your messages for the turn and Codex’s last reply. "
+                "Keep it for its alert or automation. Removing `notify` stops that handoff. Built-in terminal "
+                "notifications have a separate setting.",
         "where": "delete the `notify` setting, including any lines its list continues on",
         "ask": "Edit {file} to remove the `notify` setting",
-        "check": "In {where}, the first item in the `notify` list is the program it starts; for a launcher such as "
-                 "`node` or `npx`, the next items name what runs. Find out who publishes it before you trust it."},
+        "check": "{program_location}If you don’t recognize the alert, ask your local agent to identify the first "
+                 "program in `notify` from installation records without running it or sharing private values."},
     ("configured_program", "hooks", 2): {
-        "what": "Keep them if you trust the commands they run. Stricter: remove these hooks if you don't use them.",
+        "what": "Keep these hooks if you rely on their automation at {name}. Removing them stops the commands "
+                "configured for that event here. Hooks for other events stay in place.",
         "where": "delete each `[[{table}]]` section with everything under it, including its `[[{table}.hooks]]` "
                  "sections",
         "ask": "Edit {file} to remove my `{name}` hooks",
-        "check": "In {where}, each `command` in the `hooks` of `[[{table}]]`, often written as `[[{table}.hooks]]` "
-                 "sections, is a command they run. Find out who publishes the program it starts before you trust it."},
-    ("automatic_tools", "mcp_servers", 2): AUTOMATIC_GROUP,
-    ("automatic_tools", "apps", 2): AUTOMATIC_GROUP,
+        "check": "Read the command or script in each `[[{table}.hooks]]` entry before deciding which to keep."},
+    ("automatic_tools", "mcp_servers", 2): GROUP_PROMPT,
+    ("automatic_tools", "apps", 2): GROUP_PROMPT,
     ("automatic_tools", "mcp_servers", 4): TOOL_PROMPT,
     ("automatic_tools", "apps", 4): TOOL_PROMPT,
-    ("self_described_tools", "mcp_servers", 2): LABELS_GROUP,
-    ("self_described_tools", "apps", 2): LABELS_GROUP,
+    ("self_described_tools", "mcp_servers", 2): GROUP_PROMPT,
+    ("self_described_tools", "apps", 2): GROUP_PROMPT,
     ("self_described_tools", "mcp_servers", 4): TOOL_PROMPT,
     ("self_described_tools", "apps", 4): TOOL_PROMPT,
     ("destructive_tools", "apps", 2): {
-        "what": "Set `destructive_enabled = false` and leave `default_tools_enabled` unset (tools the app marks as not "
+        "what": "If you use this app only to read data, set `destructive_enabled = false` and leave `default_tools_enabled` unset (tools the app marks as not "
                 "destructive stay on; tools marked destructive, or not marked, turn off). Stricter: `enabled = false`, "
                 "if you don't need the app.",
         "where": "under `[{table}]`, removing any `default_tools_enabled` line there",
         "ask": "Edit {file} to set `destructive_enabled = false` for my `{name}` app and remove its "
                "`default_tools_enabled` line if it has one"},
     ("destructive_tools", "apps", 4): {
-        "what": "If you don't need this tool, set `enabled = false` for it.",
+        "what": "Keep this tool if you need it to change data in the service. Setting `enabled = false` turns "
+                "off this tool. Other tools in the app keep their own settings.",
         "where": "under `[{table}]`",
         "ask": "Edit {file} to set `enabled = false` for the `{tool}` tool of my `{name}` app"},
     ("writable_project_settings", "sandbox_workspace_write", 2): {
-        "what": "Remove the project's `.codex` directory from `writable_roots`. You can keep the workspace writable.",
+        "what": "Keep this grant only if commands need to edit the project's Codex settings. Remove the project's "
+                "`.codex` directory from `writable_roots`. You can keep the workspace writable.",
         "where": "under `[sandbox_workspace_write]`, remove each entry for that directory",
         "ask": "Edit {file} to remove the selected project's `.codex` directory from `writable_roots`, "
                "keeping the other entries",
         "check": "Rerun stay-safe with the same `--workspace` and config selection."},
     ("network_access", "sandbox_workspace_write", 2): {
-        "what": "Set `network_access = false` unless commands need the network.",
+        "what": "Keep network access if commands need to fetch dependencies or call a service. Set "
+                "`network_access = false` to restrict network access for workspace-sandboxed commands. "
+                "Commands that need a connection may stop working.",
         "where": "under `[sandbox_workspace_write]`",
         "ask": "Edit {file} to set `network_access = false` under `[sandbox_workspace_write]`"},
     ("environment_inheritance", "shell_environment_policy", 1): {
-        "what": "Set `inherit = \"core\"` (commands get only core variables, such as `HOME` and `PATH`, plus any you "
+        "what": "Keep inherited variables when commands need them, for example to authenticate. Set `inherit = \"core\"` (commands get only core variables, such as `HOME` and `PATH`, plus any you "
                 "list under `set`). Stricter: `inherit = \"none\"` (no inherited variables).",
         "where": "under `[shell_environment_policy]` (inside its `{{ }}` if it's on one line)",
         "ask": "Edit {file} to set `inherit = \"core\"` under `[shell_environment_policy]`",
-        "check": "In a terminal like the one you start Codex from, run "
-                 "`awk 'BEGIN {{ for (name in ENVIRON) print name }}'` to list the names of your environment variables "
-                 "without their values, and look for names that suggest credentials."},
+        "check": ENVIRONMENT_CHECK},
     ("saved_approval", "prefix_rule", 2): {
-        "what": "Replace it with a rule whose `pattern` has more words (it then covers only the commands you meant), "
-                "for example `[\"git\", \"status\"]` instead of `[\"git\"]`. Stricter: delete line {line}.",
+        "what": "Keep this shortcut if you want matching commands to skip a prompt outside the sandbox. "
+                "To narrow it, add words to its `pattern`, for example `[\"git\", \"status\"]` instead of `[\"git\"]`. "
+                "Deleting line {line} removes this approval; another rule can still allow the same command.",
         "where": "on line {line}, add the next words of the command you meant to the `pattern` list",
         "ask": "Edit {file} to replace line {line} with a rule that allows only <the command you meant>",
         "check": "Open {where} and read line {line}: its `pattern` lists the words a command must start with."},
 }
 TEMPLATE_HEADLINES = {
-    "automatic_tools": "Apps your config doesn't name use tool approval mode `approve`, set in `apps._default`.",
     "destructive_tools": "Apps your config doesn't name have tools that can change or delete data turned on, set in "
                          "`apps._default`."}
 TEMPLATE_ADVICE = {
-    "automatic_tools": {
-        "what": "Set `default_tools_approval_mode = \"writes\"` (uses server hints). Stricter: "
-                "`default_tools_approval_mode = \"prompt\"`. Apps you name without their own mode change too.",
-        "where": "under `[apps._default]`",
-        "ask": "Edit {file} to set `default_tools_approval_mode = \"writes\"` under `[apps._default]`"},
+    "automatic_tools": GROUP_PROMPT,
     "destructive_tools": {
-        "what": "Set `destructive_enabled = false` (tools marked as not destructive stay on; tools marked destructive, "
+        "what": "If you use unnamed apps only to read data, set `destructive_enabled = false` (tools marked as not destructive stay on; tools marked destructive, "
                 "or not marked, turn off). Stricter: `enabled = false` (apps your config doesn't name turn off; apps "
                 "you name stay on).",
         "where": "under `[apps._default]`",
@@ -412,12 +392,12 @@ def pick_spec(spec, context):
         if context.get("other"):
             return COMMANDS["other"]
         return COMMANDS["missing" if context.get("never_without_sandbox") else None]
-    if spec is SANDBOX or spec is FULL_ACCESS_TOOLS:
+    if spec is SANDBOX:
         return spec["read-only"] if context.get("other") else spec[None]
     return spec
 
 
-def advice(risk, files, contexts):
+def advice(risk, files, contexts, tool_edit=""):
     source, _, name = risk["entry"].partition(":")
     keys = parts(name)
     spec = (TEMPLATE_ADVICE.get(risk["rule"]) if keys == ["apps", "_default"]
@@ -426,18 +406,39 @@ def advice(risk, files, contexts):
         return None
     context = contexts.get(source, {})
     spec = pick_spec(spec, context)
+    if risk["rule"] == "configured_program" and "program host not checked" in risk["configured_evidence"]:
+        spec = {**spec, "check": "Check which machine the named environment uses. Then check installation records "
+                                 "on that machine for the program without running it or sharing private values. "
+                                 "If you cannot identify the host, the feature using this program remains unknown."}
+    if risk["rule"] == "configured_program" and "HTTP; endpoint withheld" in risk["configured_evidence"]:
+        spec = {**spec,
+                "what": "This command supplies HTTP headers for the server connection. Remove "
+                        "`http_headers_helper` to stop this connection from calling the helper. The server stays enabled but may stop "
+                        "authenticating. Disable the server instead if you do not use its tools.",
+                "where": "under `[{table}]`, remove `http_headers_helper`",
+                "ask": "Edit {file} to remove `http_headers_helper` from `[{table}]`",
+                "check": "Check which credentials your server requires before removing its header helper."}
     path = files.get(source)
     other = context.get("other") or ("", "")
     mode = context.get("sandbox")
     fields = {"file": f"`{path}`" if path else f"`<{source}>`", "where": f"`{path}`" if path else f"`<{source}>`",
               "table": name, "name": keys[1] if len(keys) > 1 else "", "tool": keys[3] if len(keys) == 4 else "",
               "kind": KINDS.get(keys[0], ""), "line": keys[1] if len(keys) > 1 else "",
-              "allowlist": spec.get("allowlist", "") if keys[0] == "mcp_servers" else "",
+              "tool_edit": tool_edit,
+              "program_location": ("The configured path points inside the Codex app bundle on macOS. "
+                                   if "configured program path in Codex app bundle" in risk["configured_evidence"]
+                                   else ""),
               "value": other[0], "label": other[1], "profile": context.get("profile", ""),
               "mode_note": f"This file sets `sandbox_mode` to `{mode}`. " if mode else ""}
     fill = lambda text: text.format(**fields)
     paragraphs = [f"*What to do:* {fill(spec['what'])}",
                   f"*Change it:* {fill(spec['where'])}, or ask Codex: \"{fill(spec['ask'])}; show only what you change.\""]
+    if risk["rule"] == "unrestricted_filesystem":
+        paragraphs[0] += " Keep full access only if the task needs to change files you cannot limit to specific folders."
+    if spec is FULL_ACCESS_TOOLS:
+        sandbox_edit = fill(pick_spec(SANDBOX, context)["what"])
+        paragraphs.append('*Alternative if you want to keep prompts off:* Keep `approval_policy = "never"` '
+                          "and restrict the sandbox so Codex refuses tool calls that require approval. " + sandbox_edit)
     if "check" in spec:
         paragraphs.append(f"*Check:* {fill(spec['check'])}")
     return "\n\n".join(paragraphs)
@@ -452,7 +453,11 @@ WITHHELD = "The value is left out of this report."
 EXTRA_FOLDERS = "Some may be outside your workspace. Their paths are withheld."
 REVIEW_ROOTS = ("Review each folder in `writable_roots` and remove any that commands shouldn't change, "
                 "such as the Docker socket (`/var/run/docker.sock`).")
+CONFIG_READ_ERRORS = (DEFAULT_CONFIG_UNREADABLE, SELECTED_CONFIG_UNREADABLE)
+UNREADABLE_TITLE = "Stay-safe couldn't read your Codex config file."
 GAPS = {
+    **dict.fromkeys(CONFIG_READ_ERRORS, f"**{UNREADABLE_TITLE}** Stay-safe can't tell from this file whether "
+                    "Codex passes variables such as `GITHUB_TOKEN` to commands."),
     APPS_LAUNCH_GAP:
         "**Not checked: launches outside a Codex session.** A session ignores the program configured in "
         "`mcp_servers.codex_apps`. Stay-safe did not check whether other Codex operations can start it.",
@@ -460,6 +465,8 @@ GAPS = {
     MCP_LAUNCH_ENVIRONMENT: ("**Not checked: where `{label}` would run.** Its command is configured to run in a named "
                              "environment. stay-safe did not check whether the environment exists or which machine "
                              "would run the program."),
+    INLINE_HTTP_HEADERS: "**Not checked: inline values in `{label}.http_headers`.** stay-safe did not check these entries for credentials.",
+    UNKNOWN_HEADER: "**" + HEADER_REVIEW.replace("{label}", "`{label}`") + "** " + HEADER_REASON,
     INLINE_MCP_VALUES: "**Not checked: inline values in `{label}`.** stay-safe did not check these entries for credentials.",
     INVALID_MCP_MAP: "**Codex cannot load this configuration.** `{label}` must be a table of strings.",
     "Unchecked section {label}; its settings were not evaluated.":
@@ -474,8 +481,6 @@ GAPS = {
         '**Not checked: your config file.** The selected file is missing.',
     'Selected config file is a symlink and was not followed. Select its target file explicitly with --config.':
         "**Not checked: your config file.** The selected file is a symlink, so stay-safe didn't follow it.",
-    'Selected config file could not be read. Check its permissions and that it is a readable regular file.':
-        "**Not checked: your config file.** stay-safe couldn't read the selected file. Error details are left out of this report.",
     'Selected config file is not valid UTF-8. Save a copy as UTF-8 and select it with --config.':
         "**Not checked: your config file.** The selected file isn't valid UTF-8. Its contents are left out of this report.",
     'Selected config file is not valid TOML. Fix the TOML syntax locally, then run stay-safe again.':
@@ -512,7 +517,6 @@ GAPS = {
                        "is not a directory, or could not be checked.",
     WORKSPACE_HOME_UNKNOWN: "**Not checked: the project settings directory.** The user Codex home is unknown "
                             "or has an unresolved path or alias.",
-    WORKSPACE_HOME: "**Not checked: user Codex home.** Codex treats this folder as its user configuration folder.",
     "sandbox_workspace_write.writable_roots is invalid; its value was withheld.":
         "**Not checked: extra folders commands can write to.** Your `writable_roots` isn't a list of folder "
         f"paths, so stay-safe can't tell where commands can write. {WITHHELD}",
@@ -720,6 +724,8 @@ STEPS = {
     ENV_GAP: "Review the other fields under `[shell_environment_policy]`, including any filters or added variables.",
     MCP_LAUNCH_ENVIRONMENT: "Look up `environment_id` under `[{label}]` in your config file. Check which machine "
                             "that environment uses and what the program could access there.",
+    INLINE_HTTP_HEADERS: HEADER_CHECK_HINT.replace("--check-header-credentials", "`--check-header-credentials`"),
+    UNKNOWN_HEADER: HEADER_ACTION.replace("env_http_headers", "`env_http_headers`"),
     INLINE_MCP_VALUES: "Review the entries for credentials in your own configuration file.",
     INVALID_MCP_MAP: "Give each entry in `{label}` a quoted string value, or remove the setting.",
     "Unchecked section {label}; its settings were not evaluated.":
@@ -732,8 +738,7 @@ STEPS = {
         'Check the path supplied to --config.',
     'Selected config file is a symlink and was not followed. Select its target file explicitly with --config.':
         'Select its target file explicitly with --config.',
-    'Selected config file could not be read. Check its permissions and that it is a readable regular file.':
-        'Check its permissions and that it is a readable regular file.',
+    **dict.fromkeys(CONFIG_READ_ERRORS, CONFIG_READ_ACTION + "\n\n*Check:* " + ENVIRONMENT_CHECK),
     'Selected config file is not valid UTF-8. Save a copy as UTF-8 and select it with --config.':
         'Save a copy as UTF-8 and select it with --config.',
     'Selected config file is not valid TOML. Fix the TOML syntax locally, then run stay-safe again.':
@@ -756,7 +761,6 @@ STEPS = {
                        "intended user's home.",
     WORKSPACE_UNKNOWN: "Use the project's direct directory path and check the listed roots locally.",
     WORKSPACE_HOME_UNKNOWN: "Check the path to your Codex home and the workspace locally.",
-    WORKSPACE_HOME: "Select the project directory with `--workspace` to check its settings.",
     "sandbox_workspace_write.writable_roots is invalid; its value was withheld.": "Make `writable_roots` a list of folder paths, or remove it.",
     "sandbox_mode is unsupported or invalid; its value was withheld.":
         "Set it to `\"read-only\"`, `\"workspace-write\"` or `\"danger-full-access\"`.",
@@ -900,9 +904,11 @@ def lookup(table, message):
         return table[message]
     for key, text in table.items():
         if "{label}" in key:
-            found = re.fullmatch(re.escape(key).replace(r"\{label\}", r'([\w./"*-]+)'), message)
+            pattern = re.escape(key).replace(r"\{label\}", r'(?P<label>[\w./"*-]+)')
+            pattern = pattern.replace(r"\{position\}", r"(?P<position>[0-9]+)")
+            found = re.fullmatch(pattern, message)
             if found:
-                return text.replace("{label}", found[1])
+                return text.format(**found.groupdict())
     return None
 
 
@@ -915,8 +921,78 @@ SUBJECTS = {("mcp_servers", 2): "your {0} MCP server", ("mcp_servers", 4): "the 
             ("hooks", 2): "your {0} hooks", ("notify", 1): "your `notify` setting"}
 
 
+def tool_approval_copy(risk):
+    table = risk["entry"].partition(":")[2]
+    if table == "approval_policy":
+        return ("Codex can skip a prompt that an MCP server or app tool requests.",
+                'Top-level `approval_policy = "never"` with `sandbox_mode = "danger-full-access"` can allow a call '
+                "without asking even when a server or tool requests approval with `prompt`.",
+                'To let Codex ask when a tool requests approval, set `approval_policy = "on-request"` at the top of '
+                "the file. This leaves the filesystem sandbox off.")
+
+    keys = parts(table)
+    tool = len(keys) == 4
+    template = keys == ["apps", "_default"]
+    evidence = risk["configured_evidence"]
+    mode = next(value.split()[2] for value in evidence if value.startswith("tool approval: "))
+    field = "approval_mode" if tool else "default_tools_approval_mode"
+    if template:
+        target = "tools of apps this file doesn't name"
+    elif tool:
+        target = f"the `{keys[3]}` tool of your `{keys[1]}` {KINDS[keys[0]]}"
+    else:
+        target = f"tools of your `{keys[1]}` {KINDS[keys[0]]}"
+    if mode == "approve":
+        headline = f"Codex can use {target} without asking" + ("." if tool else " by default.")
+    elif mode == "auto":
+        headline = f"Codex can use {target} without asking based on how the server labels the tool."
+    elif not tool and keys[0] == "mcp_servers":
+        headline = f"Codex can use a tool without asking when the `{keys[1]}` server labels it read-only."
+    else:
+        labels = "it" if tool else "them"
+        headline = f"Codex can use {target} without asking when the server labels {labels} read-only."
+    if "tool approval: auto (default)" in evidence:
+        cause = f"With `{field}` unset, Codex uses `auto`."
+    elif "tool approval inherited from apps._default" in evidence:
+        cause = f'This app inherits `{field} = "{mode}"` from `[apps._default]`.'
+    else:
+        cause = f'The setting is `{field} = "{mode}"` under `[{table}]`.'
+    if mode == "auto":
+        cause += (" A read-only label can clear this check. Without it, the server must explicitly say the tool "
+                  "is non-destructive and closed to outside interactions (open-world hint false).")
+    if mode != "approve":
+        cause += " " + SOURCE_ONLY
+    scope = "for this tool" if tool else "by default"
+    edit = f'To request approval {scope}, set `{field} = "prompt"` under `[{table}]`.'
+    if template:
+        edit += " Named apps that inherit this setting also change."
+    return headline, cause, edit
+
+
 def finding(risk, files=None, contexts=None):
     keys = parts(risk["entry"].split(":", 1)[1])
+    if risk["rule"] == "inline_bearer_token":
+        table = risk["entry"].split(":", 1)[1].removesuffix(".http_headers")
+        entries = risk["configured_evidence"][1:]
+        tokens = "bearer token" if len(entries) == 1 else "bearer tokens"
+        remove = f"Remove the `Authorization` entry ({entries[0]})"
+        move = "Put the token text after `Bearer `"
+        revoke = "Revoke the old token with the service and use a replacement."
+        if len(entries) > 1:
+            remove = f"Remove all the listed bearer entries ({', '.join(entries)})"
+            move = "Choose the token you intend to use and put its text after `Bearer `"
+            revoke = "Revoke each exposed token with the service and use a replacement."
+        return (f"**Sharing this file would also share the {tokens} configured for `{keys[1]}`.** "
+                "Anyone who gets a working token can use the access it grants.",
+                "An agent found an API token and used its access to delete production data.",
+                f"*What to do:* {move} in an environment variable such as `EXAMPLE_TOKEN`. "
+                f'{remove} and set `bearer_token_env_var = "EXAMPLE_TOKEN"` under `[{table}]`. '
+                "Future copies of this file will contain only the variable name for bearer authentication.\n\n"
+                f"**Already shared it?** Moving this value does not revoke the token or erase earlier copies. {revoke}")
+    if risk["rule"] in TOOL_APPROVAL_RULES:
+        headline, why, edit = tool_approval_copy(risk)
+        step = advice(risk, files or {}, contexts or {}, edit)
+        return f"**{headline}** {why}", FINDINGS[risk["rule"]]["how"], step
     shape = (keys[0], len(keys))
     subject = SUBJECTS.get(shape, "").format(*[f"`{key}`" for key in keys[1::2]])
     plain = FINDINGS.get(risk["rule"])
@@ -925,6 +1001,11 @@ def finding(risk, files=None, contexts=None):
     pick = lambda text: (text.get(keys[0]) if isinstance(text, dict)
                          else text[len(keys) == 4] if isinstance(text, tuple) else text)
     headline, why, step = pick(plain["headline"]), pick(plain["why"]), advice(risk, files or {}, contexts or {})
+    if risk["rule"] == "configured_program" and "program host not checked" in risk["configured_evidence"]:
+        headline = "{Subject} is configured to start a program in a named environment."
+        why = "Stay-safe did not check whether that environment exists or where the program runs. " + PROGRAM
+    if risk["rule"] == "environment_inheritance" and "inherit: all (explicit)" in risk["configured_evidence"]:
+        headline = "Your config tells Codex to pass environment variables to the commands it runs."
     if "scope_note" in risk:
         why += " " + risk["scope_note"]
     if keys == ["apps", "_default"]:
@@ -940,10 +1021,8 @@ def finding(risk, files=None, contexts=None):
                "If this approval applies, matching commands may run outside the sandbox without asking you."
                "\n\n*What to check:* Look for a rules error when you start Codex. "
                "If you see one, Codex didn't use any of your saved approvals.")
-    full_access = context.get("full_access")
-    if keys == ["approval_policy"] and (risk["rule"], full_access) in {("commands_without_prompts", "on-request"),
-                                                                      ("automatic_tools", "never")}:
-        headline, why = FULL_ACCESS_HEADLINES[risk["rule"]]
+    if risk["rule"] == "commands_without_prompts" and context.get("full_access") == "on-request":
+        headline, why = FULL_ACCESS_COMMANDS
     if "{line}" in headline:
         if shape != ("prefix_rule", 2):
             return None
@@ -963,6 +1042,15 @@ def gap(text, absent, files, contexts=None):
         source, message = None, text
     if source in absent and message in ABSENT:
         lead, step = ABSENT[message], ABSENT_STEPS[message]
+    elif message.startswith(WORKSPACE_HOME):
+        positions = message[len(WORKSPACE_HOME):]
+        noun, verb = ("entries", "list") if "," in positions else ("entry", "lists")
+        entries = f"{noun} {positions}"
+        lead = (f"**{entries.capitalize()} in `writable_roots` {verb} your Codex settings folder as writable.** "
+                "Codex looks there for settings and saved approvals that affect future sessions. "
+                "Stay-safe didn't check whether commands in your current session can write there.")
+        step = (f"If your commands don't need to change those settings or approvals, remove {entries} "
+                "under `[sandbox_workspace_write]` and rerun stay-safe.")
     else:
         lead, step = lookup(GAPS, message), lookup(STEPS, message)
     if message == MISSING_SANDBOX and contexts:
@@ -999,6 +1087,7 @@ SETUP_WORDS = {
     "inactive or selection unknown": "(applies only in `workspace-write` mode, which isn't selected or is unknown)",
     "true": "on", "false": "off",
     "configured; endpoint and credentials withheld": "set up (address and credentials left out)",
+    "configured program path in Codex app bundle": "configured path inside the Codex app bundle on macOS",
     "notification command configured; command withheld": "start a program (command left out)",
     "contents withheld": "set (contents left out)", "absent": "none found",
     "no reportable configured names": "no names that can be shown", "some names withheld": "some names left out",
@@ -1123,13 +1212,13 @@ def made_by(provenance):
 
 
 GROUPS = (
-    ("Nothing stands between a mistaken or injected instruction and your computer",
-     ("lets commands reach your whole computer unchecked", "let commands reach your whole computer unchecked"),
+    ("Command approvals and file access",
+     ("is about command approvals or file access", "are about command approvals or file access"),
      ("unrestricted_filesystem", "commands_without_prompts", "saved_approval")),
     ("Network access, credentials, and connected tools",
      ("is about network access, credentials, or connected tools",
       "are about network access, credentials, or connected tools"),
-     ("destructive_tools", "network_access", "environment_inheritance", "automatic_tools")),
+     ("destructive_tools", "network_access", "environment_inheritance", "automatic_tools", "inline_bearer_token")),
     ("Something else has to be tampered with first",
      ("matters only if something else is tampered with first", "matter only if something else is tampered with first"),
      ("configured_program",)),
@@ -1169,9 +1258,62 @@ def files_read(report, files):
                    if source.startswith("rules-") or source in listed), key=source_order)
 
 
-def introduction(report, files, read):
-    risks, gaps = report["risks"], report["inspection_gaps"]
-    paragraphs = []
+def command_summaries(report, labelled):
+    modes = {entry["source"]: entry["observations"][0] for entry in report["catalog"]
+             if entry["name"] == "sandbox_mode" and len(entry["observations"]) == 1}
+    for risk in report["risks"]:
+        if risk["rule"] != "commands_without_prompts":
+            continue
+        source = risk["entry"].partition(":")[0]
+        mode = modes.get(source)
+        summary = "Permitted commands can run without asking."
+        if mode == "read-only":
+            summary += " Commands in the read-only sandbox can't change files."
+        elif mode == "workspace-write":
+            summary += " Commands in the sandbox can change files in your workspace and other writable folders."
+        elif mode == "danger-full-access":
+            summary = ("These settings turn off the filesystem sandbox. "
+                       "Ordinary commands can run without asking and can change files your account can write.")
+        yield f"`{source}`: {summary}" if labelled else summary
+
+
+def server_problem(message):
+    header = re.fullmatch(r"Codex cannot load this configuration because stdio MCP server ([\w.-]+) sets http_headers\.", message)
+    if header:
+        name = header[1]
+        table = config_name(["mcp_servers", name])
+        edit = (f"The `{name}` server uses `command` to start a program, but `http_headers` applies only to "
+                f"servers that connect over HTTP. To keep using the program, remove `http_headers` from `[{table}]`.")
+        return name, edit
+    switch = re.fullmatch(r'Codex cannot load this configuration because (\[mcp_servers\.[\w."-]+\]|MCP server table \d+) '
+                          r'sets enabled to (quoted false|quoted true|a non-boolean value)\.', message)
+    if switch:
+        section, reason = switch.groups()
+        where = f"Under `{section}`" if section.startswith("[") else f"In {section} (name withheld)"
+        if reason == "quoted false":
+            return None, f"{where}, remove the quotes and use `enabled = false` to turn the server off."
+        if reason == "quoted true":
+            return None, f"{where}, remove the quotes and use `enabled = true` to turn the server on."
+        return None, (f"{where}, use `enabled = false` to turn the server off or `enabled = true` to turn it on. "
+                      "Leave the value unquoted.")
+
+
+def report_problems(messages):
+    problems, unchecked = {}, []
+    for text in messages:
+        source, _, message = text.partition(": ")
+        problem = server_problem(message) if re.fullmatch(r"config-\d+", source) else None
+        if problem:
+            group, edit = problem
+            problems.setdefault((source, group), []).append(edit)
+        else:
+            unchecked.append(text)
+    return problems, unchecked
+
+
+def introduction(report, files, read, problems, gaps, absent):
+    risks = report["risks"]
+    paragraphs = ["No Codex config file found. Stay-safe checked the defaults."] if absent else []
     if read:
         names = []
         for kind, description in READ.items():
@@ -1184,12 +1326,28 @@ def introduction(report, files, read):
             f"stay-safe read {number} {'file' if len(read) == 1 else 'files'}: "
             f"{', '.join(names[:-1])}{' and ' if names[:-1] else ''}{names[-1]}. This report describes what "
             f"{'that file says' if len(read) == 1 else 'those files say'}, without running any tests in Codex.")
-    else:
-        paragraphs.append("stay-safe could not read any configuration files. See Not checked for the reason.")
+    elif not absent:
+        config_gaps = [gap.partition(": ")[2] for gap in gaps if gap.startswith("config-")]
+        if len(config_gaps) == 1 and config_gaps[0] in CONFIG_READ_ERRORS:
+            paragraphs.append(UNREADABLE_TITLE + " See Not checked for details.")
+        else:
+            paragraphs.append("stay-safe could not read any configuration files. See Not checked for the reason.")
     if ("rules-1" in read and files.get("rules-1") is None
             and not any(entry["source"] == "rules-1" for entry in report["catalog"])
             and not any(gap.startswith("rules-1: ") for gap in gaps)):
         paragraphs.append("Your rules file contains no saved approvals.")
+    if problems:
+        total = len(report["inspection_gaps"]) - len(gaps)
+        paragraphs.append(f"## Problems in your config file ({total})")
+        for (source, _), edits in problems.items():
+            label = f" (`{files.get(source) or source}`)" if len(read) > 1 else ""
+            warning = f"**Codex can't load your config file{label}.**"
+            if len(edits) == 1:
+                paragraphs.append(f"{warning} {edits[0]}")
+            else:
+                paragraphs.extend([warning, "\n".join(f"- {edit}" for edit in edits)])
+        if gaps or risks:
+            paragraphs.append("## What else the report found")
     if risks:
         sentences = [f"stay-safe found {count(len(risks), 'risky setting', 'risky settings')}."]
         for group, (_, (one, several), _) in enumerate(GROUPS):
@@ -1197,19 +1355,28 @@ def introduction(report, files, read):
             if number:
                 sentences.append(f"{number} {one if number == 1 else several}.")
         paragraphs.append(" ".join(sentences))
-    if gaps:
-        one, those = len(gaps) == 1, "that file" if len(read) == 1 else "those files"
+        paragraphs.extend(command_summaries(report, len(read) > 1))
+    questions = [source for source in read if f"{source}: {MISSING_SANDBOX}" in gaps]
+    for source in questions:
+        label = f"`{files.get(source) or source}`" if len(read) > 1 else "This file"
+        next_step = "After fixing the config file, type" if any(s == source for s, _ in problems) else "Type"
+        paragraphs.append(f"**Which folders can Codex change?** {label} leaves `sandbox_mode` unset, so "
+                          f"stay-safe can't answer that from the file. {next_step} `/status` in the Codex CLI "
+                          "to see which folders the session can write to.")
+    remaining = len(gaps) - len(questions)
+    if remaining:
+        one, those = remaining == 1, "that file" if len(read) == 1 else "those files"
         reason = (f" because {'it is' if one else 'they are'} missing from {those} or outside what stay-safe covers"
                   if read else "")
         paragraphs.append(
-            f"{count(len(gaps), 'part', 'parts')} of your setup could not be verified{reason}. "
+            f"{count(remaining, 'part', 'parts')} of your setup could not be verified{reason}. "
             f"stay-safe flagged {'it' if one else 'them'} for you to review.")
     if risks:
         paragraphs.append(LEAD_IN)
     return paragraphs
 
 
-def findings_list(report, risks, titles, labelled):
+def findings_list(risks, titles, labelled, unchecked):
     paragraphs, group = [], None
     for number, (risk, title) in enumerate(zip(risks, titles), 1):
         if PLACE[risk["rule"]][0] != group:
@@ -1217,9 +1384,9 @@ def findings_list(report, risks, titles, labelled):
             paragraphs += [f"**{GROUPS[group][0]}**", ""]
         label = f" (`{risk['entry'].partition(':')[0]}`)" if labelled else ""
         paragraphs[-1] += ("\n" if paragraphs[-1] else "") + f"{number}. [{title}](#{anchor(TARGET.format(number))}){label}"
-    if report["inspection_gaps"]:
-        paragraphs.append(f"{count(len(report['inspection_gaps']), 'thing', 'things')} not checked: "
-                          "see [Not checked](#not-checked).")
+    if unchecked:
+        paragraphs.append(f"{count(unchecked, 'thing', 'things')} not checked: "
+                          f"see [Not checked](#not-checked-{unchecked}).")
     return paragraphs
 
 
@@ -1228,11 +1395,14 @@ def markdown(report, files=None):
         from .claude_report import markdown as claude_markdown
         return claude_markdown(report, files)
     files = files or {}
-    risks, gaps = ordered(report["risks"]), report["inspection_gaps"]
+    risks = ordered(report["risks"])
+    problems, gaps = report_problems(report["inspection_gaps"])
     read = files_read(report, files)
+    absent = {entry["source"] for entry in report["catalog"] if entry["kind"] == "configuration file"}
+    problem_count = count(len(report["inspection_gaps"]) - len(gaps), "config problem", "config problems") + ", " if problems else ""
     lines = ["# Codex configuration diagnostic", "",
-             f"{count(len(risks), 'finding', 'findings')}, {count(len(gaps), 'thing', 'things')} not checked.", ""]
-    for paragraph in introduction(report, files, read):
+             f"{problem_count}{count(len(risks), 'finding', 'findings')}, {count(len(gaps), 'thing', 'things')} not checked.", ""]
+    for paragraph in introduction(report, files, read, problems, gaps, absent):
         lines += [paragraph, ""]
     files = {source: path for source, path in files.items() if path is not None}
     blocks, titles = [], []
@@ -1255,18 +1425,19 @@ def markdown(report, files=None):
             step,
             f"*Rule {rule} · {kind} `{risk['entry']}` = `{'; '.join(risk['configured_evidence'])}`*"]))
     if risks:
-        for paragraph in findings_list(report, risks, titles, len(read) > 1):
+        for paragraph in findings_list(risks, titles, len(read) > 1, len(gaps)):
             lines += [paragraph, ""]
-    lines += ["## Findings", ""]
+    lines += [f"## Findings ({len(risks)})", ""]
     if risks:
         lines += [note(report, files), "", "\n\n---\n\n".join(blocks), ""]
     else:
         lines += ["None of stay-safe's rules matched your settings. That doesn't mean your setup is safe: "
                   "see what stay-safe didn't check and what this report can't see, below.", ""]
-    lines += ["## Not checked", ""]
-    absent = {entry["source"] for entry in report["catalog"] if entry["kind"] == "configuration file"}
+    lines += [f"## Not checked ({len(gaps)})", ""]
     if gaps:
         lines += [NOT_CHECKED, "", "\n\n---\n\n".join(gap(text, absent, files, contexts) for text in gaps), ""]
+    elif problems:
+        lines += ["No other checks are outstanding.", ""]
     else:
         lines += ["stay-safe checked every setting it supports in the files it read. "
                   "What this report can't see, below, still applies.", ""]
@@ -1315,7 +1486,7 @@ def markdown(report, files=None):
     return "\n".join(lines) + "\n"
 
 
-INLINE = re.compile(r"`([^`\n]*)`|\[((?:`[^`\n]*`|[^\]`\n])*)\]\((https://[^)\s]*|#finding-\d+|#not-checked|#claude-code-finding-\d+|#claude-code-not-checked)\)|\*\*|\*")
+INLINE = re.compile(r"`([^`\n]*)`|\[((?:`[^`\n]*`|[^\]`\n])*)\]\((https://[^)\s]*|#finding-\d+|#not-checked-\d+|#claude-code-finding-\d+|#claude-code-not-checked)\)|\*\*|\*")
 NUMBERED = re.compile(r"(\d+)\. (.*)")
 STYLE = """body { font-family: system-ui, sans-serif; line-height: 1.5; max-width: 52rem; margin: 2rem auto; padding: 0 1rem; }
 p, li { overflow-wrap: anywhere; }
