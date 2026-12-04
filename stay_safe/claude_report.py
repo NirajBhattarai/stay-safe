@@ -1,7 +1,7 @@
 import re
 
 from .claude import (RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
-                     CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, HOOK_OPTIONS, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
+                     CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link
 from .rules import evaluate
@@ -260,10 +260,6 @@ GAPS = {
         "may not have been inspected.",
         "Check that `.claude/settings.json` is readable, or pass it with `--agent claude --config`."),
 }
-FIELD_STEPS = {"timeout": "Set `timeout` to a number of seconds above 0, or remove it.",
-               "async": "Set `async` to `true` or `false`, or remove it.",
-               "asyncRewake": "Set `asyncRewake` to `true` or `false`, or remove it.",
-               "onFailure": 'Set `onFailure` to `"continue"` or `"block"`, or remove it.'}
 UNKNOWN = ("**Not checked:** {}", "Review this part of your setup yourself.")
 WORDS = {"default": "`default` (asks before most actions)", "manual": "`manual` (asks before most actions)",
          "acceptEdits": "`acceptEdits` (accepts file edits without asking)", "plan": "`plan` (doesn't edit files)",
@@ -381,10 +377,6 @@ def skip_clause(observed):
     return "; stay-safe can't tell whether Claude Code runs it"
 
 
-FIXES = {"timeout": "set `timeout` to a number of seconds above 0 or delete the `timeout` field",
-         "async": "set `async` to `true` or `false` or delete the `async` field",
-         "asyncRewake": "set `asyncRewake` to `true` or `false` or delete the `asyncRewake` field",
-         "onFailure": 'set `onFailure` to `"continue"` or `"block"` or delete the `onFailure` field'}
 TESTED_NAMES = {"command": "command hook", "http": "HTTP hook"}
 CAN_DO = {"PreToolUse": ("can run before Claude uses a tool",
                          "A command in this position can approve the tool call without asking you and change what "
@@ -429,10 +421,8 @@ def effect_entries(entry, hooks, files):
 
 
 def field_fix(field, event):
-    if field in HOOK_OPTIONS:
-        return f"set `{field}` to {HOOK_OPTIONS[field].expected} or delete the `{field}` field"
     if field != "matcher":
-        return FIXES[field]
+        return f"set `{field}` to {FIELD_TABLE[field].expected} or delete the `{field}` field"
     step = matcher_step(event)
     return step[0].lower() + step[1:].removesuffix(".")
 
@@ -820,10 +810,7 @@ def gap(text, files, entries, gaps):
     if field_gap:
         field, event, group, hooks, reason = field_gap.groups()
         place = f"in `hooks.{event}`, matcher group {group}" + (f", hook{'s' if ' ' in hooks else ''} {hooks}" if hooks else "")
-        if field in HOOK_OPTIONS:
-            step = f"Set `{field}` to {HOOK_OPTIONS[field].expected}, or remove it."
-        else:
-            step = matcher_step(event) if field == "matcher" else FIELD_STEPS[field]
+        step = matcher_step(event) if field == "matcher" else f"Set `{field}` to {FIELD_TABLE[field].expected}, or remove it."
         lead_step = (f"**Not checked: `{field}`.** `{field}` {place} {reason}",
                      step + " Use a text editor.")
     lead, step = lead_step or (UNKNOWN[0].format(message), UNKNOWN[1])
