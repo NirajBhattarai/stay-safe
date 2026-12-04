@@ -50,6 +50,17 @@ from the repository root.
 Contributor test-runner checks live in `tests/test_development_check.py`, outside
 the product-claim folders.
 
+### When a test cannot run on a platform
+
+Record the failing setup call and its exact error in the PR. Skip only when that
+operation returns the error that makes the setup impossible. Keep the scan and
+its assertions outside the skip handler. A wrong report must fail the test.
+
+Check whether a user could reach the same state on another volume or through a
+different path. Run the common behavior on every supported platform and require
+a CI job that can exercise the real case to fail if it skips. [#411](https://github.com/chalkbadger/stay-safe/issues/411)
+shows why this matters for a folder with an invalid UTF-8 name.
+
 ### Writing report messages and claims
 
 - **Lead with what matters.** Tell the reader what their settings allow, what could happen, or what stay-safe couldn't determine. Name the setting where it helps them act.
