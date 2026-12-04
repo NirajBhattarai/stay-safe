@@ -10,8 +10,8 @@ An introduction follows: the files stay-safe read, the number of findings in eac
 group, and the number of parts it could not verify. Then a numbered list gives every
 finding's title under its group's heading, in [the order of findings](#the-order-of-findings),
 and, when checks are incomplete, one line gives the count of things not checked. When stay-safe read more than
-one file, each list line ends with its file label, such as `config-2`. In a Markdown file rendered with heading anchors and on
-the saved page, a list line links to its detailed finding. GitHub issue and PR comments
+one file, each list line ends with its file label, such as `config-2`. On the saved page, I can click a finding’s title in the overview to read its details.
+In a Markdown file rendered with heading anchors, each title also links to its details. GitHub issue and PR comments
 may omit heading anchors, so pasted reports use the matching finding numbers there.
 In the terminal, look for the same number, such as `Finding 3`.
 See [how the introduction reports an empty or comment-only file passed to `--rules`](../contracts/claims.md#understand_inspection_limits-i-can-tell-what-the-report-establishes-and-what-needs-further-checking).
@@ -156,7 +156,7 @@ Passing software tests does not prove your live setup safe. See [Full scope](#fu
 ### Using and trusting the tool
 
 - [Running without a coding agent](../contracts/claims.md#runs_without_a_coding_agent-i-can-run-stay-safe-without-an-agent-and-get-guidance-if-my-python-is-too-old)
-- [Reading the report](../contracts/claims.md#overview_lists_findings_first-the-overview-lists-findings-by-number-on-the-saved-page-i-can-follow-a-findings-title-to-its-details)
+- [Reading the report](../contracts/claims.md#overview_lists_findings_first-i-can-scan-the-report-and-reach-each-findings-details)
 - [Privacy when sharing](../contracts/claims.md#share_without_exposing_secrets-my-report-withholds-commands-addresses-tokens-and-environment-values-names-need-checking-before-sharing)
 - [Leaving your setup unchanged](../contracts/claims.md#nothing_in_my_setup_changes-stay-safe-leaves-my-settings-unchanged-it-writes-the-report-to-a-file-only-when-i-use---save)
 - [Reproducing a report](../contracts/claims.md#anyone_can_recheck_a_report-i-can-identify-the-code-that-made-a-report-and-reproduce-it-from-the-same-files)

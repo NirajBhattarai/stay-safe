@@ -10,7 +10,7 @@
 
 ### Read the report
 
-[1](#overview_lists_findings_first-the-overview-lists-findings-by-number-on-the-saved-page-i-can-follow-a-findings-title-to-its-details). Jump from the overview to a finding\
+[1](#overview_lists_findings_first-i-can-scan-the-report-and-reach-each-findings-details). Jump from the overview to a finding\
 [2](#see_every_connection_and_setting-i-see-supported-settings-and-saved-approvals-from-my-files-with-defaults-identified). Identify configured settings, saved approvals and defaults\
 [3](#each_risk_shows_its_cause-each-warning-identifies-the-setting-and-evidence-behind-it). Find the setting that triggered a warning\
 [4](#follow_rule_evidence-i-can-follow-a-finding-to-its-rules-evidence-and-challenges). Follow a rule to its evidence and challenges
@@ -96,7 +96,7 @@ Tests: [tests/nothing_in_my_setup_changes/](../tests/nothing_in_my_setup_changes
 - When I use `--save` and stay-safe cannot write the report file, I see "Could not save stay-safe-report.html" and the full report, with no command to open it. `test_save.py::test_when_the_report_cannot_be_written_one_line_says_so_then_the_markdown_report_follows`
 - When I read the saved report's HTML, I find no scripts or external resources for my browser to load automatically. `test_page.py::test_saved_page_has_no_script_and_loads_nothing_from_outside_the_file`
 
-## [overview_lists_findings_first] The overview lists findings by number. On the saved page, I can follow a finding's title to its details.
+## [overview_lists_findings_first] I can scan the report and reach each finding's details.
 Issue: https://github.com/chalkbadger/stay-safe/issues/82
 Tests: [tests/overview_lists_findings_first/](../tests/overview_lists_findings_first/)
 
@@ -112,7 +112,7 @@ Tests: [tests/overview_lists_findings_first/](../tests/overview_lists_findings_f
 - When I look up a finding number from the Codex terminal overview, I find its details under the same number. `test_overview.py::test_every_finding_appears_once_in_policy_order_with_matching_details`
 - When I have Codex findings about network access, credentials or connected tools, I see how many belong to that group. `test_overview.py::test_network_credentials_and_tools_group_uses_topic_and_count`
 - When I see the same finding title for different Codex files in Markdown, I see each file's label beside the link to its numbered finding. `test_overview.py::test_two_files_with_the_same_title_keep_their_labels_and_each_link_reaches_its_own_finding`
-- When I follow a finding link on the saved Codex report, I reach the details for the file I chose even if another finding has the same title. `test_overview.py::test_two_files_with_the_same_title_keep_their_labels_and_each_link_reaches_its_own_finding`
+- When I click a finding's title in the saved Codex overview, I reach the details for the file I chose even if another finding has the same title. `test_overview.py::test_two_files_with_the_same_title_keep_their_labels_and_each_link_reaches_its_own_finding`
 - When I get no Codex findings, I see a reminder that a scan with no matches can still miss risks. `test_overview.py::test_no_findings_does_not_imply_safety_or_hide_incomplete_checks`
 - When I get no Codex findings but a setting could not be checked, I still see the reason under "Not checked". `test_overview.py::test_no_findings_does_not_imply_safety_or_hide_incomplete_checks`
 - When I read the default Codex report in my terminal, I see plain text with the source URLs written out. `test_terminal.py::test_terminal_default_is_plain_with_links_and_private_values_withheld`
