@@ -183,21 +183,6 @@ Tests: [tests/see_every_connection_and_setting/](../tests/see_every_connection_a
 
 - When I configure extra writable folders without passing `--workspace`, I see that the project's `.codex` folder wasn't checked, with the extra folder paths withheld. `test_unlisted_settings.py::test_active_writable_roots_give_a_gap_and_no_entry_or_risk`
 
-### Codex: Skills and environments
-
-- When I keep both skills and `environments.toml` in my Codex folder, I see both listed under "Not checked" with their contents withheld. `test_skills_and_environments.py::test_skills_and_environments_toml_each_give_their_own_gap`
-- When I keep a skill under `~/.agents/skills`, I see that folder under "Not checked" even if I move my Codex home or also keep skills in `$CODEX_HOME/skills`. `test_skills_and_environments.py::test_user_skills_name_the_folder_to_review_with_either_codex_home`
-- When I set `CODEX_HOME` to `~/.agents`, I see one review location for my skills. `test_skills_and_environments.py::test_one_review_location_when_codex_home_is_the_agents_folder`
-- When I reach one skills folder both as my Codex skills folder and as `~/.agents/skills`, through `..`, a link or different letter case, I see one review location for my skills. `test_skills_and_environments.py::test_one_review_location_when_both_skills_paths_reach_the_same_folder`
-- When I have a user skill directory the scan cannot list, I see which user skills folder it could not check. `test_skills_and_environments.py::test_unlistable_user_skills_folder_names_the_folder_it_could_not_check`
-- When I keep a skill in my Codex skills folder and stay-safe can't list a folder under `~/.agents/skills`, I see both the skills gap and the folder it could not check. `test_skills_and_environments.py::test_a_found_skill_and_an_unlistable_user_skills_folder_each_give_their_gap`
-- When I run stay-safe with an empty `HOME` or a home folder it cannot look up, I see that it could not check `~/.agents/skills` and how to fix that. `test_skills_and_environments.py::test_unknown_home_folder_names_the_user_skills_folder_it_could_not_check`
-- When I keep my only user skill in a hidden folder under `~/.agents/skills`, I see no warning about uninspected skills. `test_skills_and_environments.py::test_user_skill_discovery_observes_the_existing_search_boundaries`
-- When I link to a hidden user skill from a folder that stay-safe searches, I see `~/.agents/skills` listed under "Not checked". `test_skills_and_environments.py::test_user_skill_discovery_observes_the_existing_search_boundaries`
-- When I have a short path and a longer link to the same skill in my Codex skills folder, I see the skills listed under "Not checked". `test_skills_and_environments.py::test_a_skill_in_the_skills_folder_gives_the_gap_and_exits_2`
-- When I make `environments.toml` a folder in my Codex home, I see that stay-safe couldn't check it because it isn't a regular file. `test_skills_and_environments.py::test_environments_toml_that_is_not_a_file_gives_its_own_gap`
-- When I link my Codex skills folder to a folder I can't open, I see that stay-safe could not check my skills. `test_skills_and_environments.py::test_permission_error_on_a_linked_skills_folder_reports_failure`
-
 ### Claude Code: Settings files
 
 - When I select a Claude Code settings file with a JSON syntax error, I see the line where the parser stopped. `test_claude_settings.py::test_unreadable_files_give_a_gap_and_no_entries`
@@ -533,6 +518,21 @@ Tests: [tests/understand_inspection_limits/](../tests/understand_inspection_limi
 - When I select a readable Claude Code settings file after a skipped one, I see the readable file's finding under its own label in the incomplete report. `test_selected_config_failures.py::test_skipped_claude_file_and_readable_finding_keep_their_labels_in_either_order`
 - I get an incomplete report and an explanation of exit status 2. `test_status.py::test_reports_with_gaps_explain_exit_two_on_stderr_only`
 - When I check Claude permissions, I see that discovery checks user and project settings together and `--config` checks each file separately. `test_scope.py::test_permission_scope_distinguishes_discovery_from_explicit_files`
+
+### Codex: Skills and environments
+
+- When I keep both skills and `environments.toml` in my Codex folder, I see both listed under "Not checked" with their contents withheld. `test_skills_and_environments.py::test_skills_and_environments_toml_each_give_their_own_gap`
+- When I keep a skill under `~/.agents/skills`, I see that folder under "Not checked" even if I move my Codex home or also keep skills in `$CODEX_HOME/skills`. `test_skills_and_environments.py::test_user_skills_name_the_folder_to_review_with_either_codex_home`
+- When I set `CODEX_HOME` to `~/.agents`, I see one review location for my skills. `test_skills_and_environments.py::test_one_review_location_when_codex_home_is_the_agents_folder`
+- When I reach one skills folder both as my Codex skills folder and as `~/.agents/skills`, through `..`, a link or different letter case, I see one review location for my skills. `test_skills_and_environments.py::test_one_review_location_when_both_skills_paths_reach_the_same_folder`
+- When I have a user skill directory the scan cannot list, I see which user skills folder it could not check. `test_skills_and_environments.py::test_unlistable_user_skills_folder_names_the_folder_it_could_not_check`
+- When I keep a skill in my Codex skills folder and stay-safe can't list a folder under `~/.agents/skills`, I see both the skills gap and the folder it could not check. `test_skills_and_environments.py::test_a_found_skill_and_an_unlistable_user_skills_folder_each_give_their_gap`
+- When I run stay-safe with an empty `HOME` or a home folder it cannot look up, I see that it could not check `~/.agents/skills` and how to fix that. `test_skills_and_environments.py::test_unknown_home_folder_names_the_user_skills_folder_it_could_not_check`
+- When I keep my only user skill in a hidden folder under `~/.agents/skills`, I see no warning about uninspected skills. `test_skills_and_environments.py::test_user_skill_discovery_observes_the_existing_search_boundaries`
+- When I link to a hidden user skill from a folder that stay-safe searches, I see `~/.agents/skills` listed under "Not checked". `test_skills_and_environments.py::test_user_skill_discovery_observes_the_existing_search_boundaries`
+- When I have a short path and a longer link to the same skill in my Codex skills folder, I see the skills listed under "Not checked". `test_skills_and_environments.py::test_a_skill_in_the_skills_folder_gives_the_gap_and_exits_2`
+- When I make `environments.toml` a folder in my Codex home, I see that stay-safe couldn't check it because it isn't a regular file. `test_skills_and_environments.py::test_environments_toml_that_is_not_a_file_gives_its_own_gap`
+- When I link my Codex skills folder to a folder I can't open, I see that stay-safe could not check my skills. `test_skills_and_environments.py::test_permission_error_on_a_linked_skills_folder_reports_failure`
 
 ### Codex: Web search
 
