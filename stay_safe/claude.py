@@ -540,7 +540,8 @@ def handler_record(event, group, position, handler, bad, matcher_bad):
     return {"event": event, "group": group, "position": position, "kind": kind, "background": background,
             "if_state": condition, "exec": "args" in handler,
             "invalid": (["matcher"] if matcher_bad else []) + list(bad),
-            "continue_on_block": handler.get("continueOnBlock") is True}
+            "continue_on_block": handler.get("continueOnBlock") is True,
+            "on_failure": handler.get("onFailure") if handler.get("onFailure") in ("continue", "block") else None}
 
 
 def supported(record):
