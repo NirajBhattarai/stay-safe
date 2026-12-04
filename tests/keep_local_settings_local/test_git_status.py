@@ -54,6 +54,7 @@ class GitStatusTests(ConfigCase):
             self.assertIn("before staging", gap)
         else:
             self.assertIn("No change", gap)
+            self.assertNotIn("git add ..", gap)
 
     def test_ignore_before_staging_and_ignore_after_staging(self):
         ignore = self.repo / ".gitignore"

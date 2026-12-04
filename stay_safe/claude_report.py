@@ -20,6 +20,8 @@ def local_git_message(place, status):
     ignore = f"add `/settings.local.json` at the end of `.claude/.gitignore` in the {place}"
     check = (f"From the {place}, run `git check-ignore -q -- .claude/settings.local.json`. "
              "Exit 0 means ignored, 1 means unignored. Any other status means the check failed.")
+    check_index = (f"From the {place}, run `git ls-files --error-unmatch -- .claude/settings.local.json`. "
+                   f"If Git lists the file, it is tracked. If it reports no match, check the ignore rules. {check}")
     diagnosis, step = {
         "tracked": ("Git tracks this file. A commit can include its local settings.",
                     f"An ignore rule alone cannot untrack it. To keep your copy on disk, run "
@@ -27,10 +29,9 @@ def local_git_message(place, status):
         "eligible": ("An ordinary `git add .` from the repository root can pick up this untracked file.",
                      f"To keep its settings local, {ignore} before staging."),
         "ignored": ("Git ignores this untracked file.",
-                    "No change is needed to keep it out of an ordinary `git add .`."),
-        "unknown index": ("stay-safe could not check the Git index for this copy.",
-                          f"From the {place}, run `git ls-files --error-unmatch -- .claude/settings.local.json`. "
-                          f"If Git lists the file, it is tracked. If it reports no match, check the ignore rules. {check}"),
+                    "No change is needed. An ordinary `git add .` skips this file."),
+        "unknown index": ("stay-safe could not check the Git index for this copy.", check_index),
+        "unknown config": ("stay-safe could not check the Git configuration that applies to this copy.", check_index),
         "unknown ignore": ("Git does not track this file. stay-safe could not check all the ignore rules for this copy.", check),
     }[status]
     raw = f"{diagnosis} {previous} {step}".replace("`", "")
@@ -41,7 +42,7 @@ def local_git_message(place, status):
 
 LOCAL_GIT = {(place, status): local_git_message(place, status)
              for place in ("starting folder", *ROOT_LOCAL_GAPS)
-             for status in ("tracked", "eligible", "ignored", "unknown index", "unknown ignore")}
+             for status in ("tracked", "eligible", "ignored", "unknown index", "unknown config", "unknown ignore")}
 GIT_LOCAL_GAPS = dict(LOCAL_GIT.values())
 LOCAL_LOCATION_GAP = ("The location of .claude/settings.local.json could not be checked. "
                       "Repository metadata or the settings folder was inaccessible or invalid.")

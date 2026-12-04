@@ -232,13 +232,13 @@ def repository_local_gap(local_gaps):
         gitdir = common = marker
         label = "repository root"
         if stat.S_ISREG(mode):
-            pointer = os.fsdecode(metadata(marker, 8192)).rstrip("\r\n")
+            pointer = os.fsdecode(metadata(marker, 8192, single_link=True)).rstrip("\r\n")
             if not pointer.startswith("gitdir: ") or not pointer[8:]:
                 return claude_report.LOCAL_LOCATION_GAP
             gitdir = (root / pointer[8:]).resolve(strict=True)
             common = gitdir
             try:
-                common_path = os.fsdecode(metadata(gitdir / "commondir", 8192)).rstrip("\r\n")
+                common_path = os.fsdecode(metadata(gitdir / "commondir", 8192, single_link=True)).rstrip("\r\n")
             except FileNotFoundError:
                 if gitdir.parent.name == "worktrees":
                     return claude_report.LOCAL_LOCATION_GAP

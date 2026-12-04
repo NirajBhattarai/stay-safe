@@ -16,11 +16,29 @@ UNKNOWN_IGNORE = "unknown ignore"
 
 def optional(path, limit):
     try:
-        if path.resolve() != path or path.lstat().st_nlink != 1:
+        if path.resolve() != path:
             raise ValueError
         return metadata(path, limit, single_link=True)
     except FileNotFoundError:
         return b""
+
+
+def config_value(value):
+    quoted = escaped = False
+    for i, char in enumerate(value):
+        if escaped:
+            if char not in 'bnt"\\':
+                raise ValueError
+            escaped = False
+        elif char == "\\":
+            escaped = True
+        elif char == '"':
+            quoted = not quoted
+        elif not quoted and char in "#;":
+            return value[:i].strip()
+    if quoted or escaped:
+        raise ValueError
+    return value.strip()
 
 
 def config_options(path):
@@ -42,13 +60,13 @@ def config_options(path):
             if '"' in line.split("]", 1)[0]:
                 section = "subsection"
             continue
-        key, _, value = line.partition("=")
+        key, separator, value = line.partition("=")
         key = key.strip().lower()
         if not section or not re.fullmatch("[a-z][a-z0-9-]*", key) or line.endswith("\\"):
             raise ValueError
+        value = config_value(value) if separator else "true"
         if section == "extensions" or (section == "core" and key in (
                 "excludesfile", "ignorecase", "worktree", "sparsecheckout", "bare", "repositoryformatversion")):
-            value = re.split(r"\s+[#;]", value.strip(), maxsplit=1)[0]
             if value.startswith('"') and value.endswith('"'):
                 value = value[1:-1]
             if not value or any(c in value for c in '"\\#;'):
@@ -210,21 +228,28 @@ def status(root, gitdir, common, folder):
             return UNKNOWN_INDEX
         if not (common / "objects").is_dir() or not (common / "refs").is_dir():
             return UNKNOWN_INDEX
-        fold, excludes = git_options(common, gitdir)
+        try:
+            fold, excludes = git_options(common, gitdir)
+        except (OSError, ValueError, RuntimeError):
+            return "unknown config"
         name = os.fsencode("/".join(parts))
         ancestors = {os.fsencode("/".join(parts[:i])) for i in range(1, len(parts))}
+        ignore_files = {os.fsencode("/".join((*parts[:i], ".gitignore"))) for i in range(len(parts))}
         index_path = gitdir / "index"
         try:
             index_path.lstat()
         except FileNotFoundError:
             entries = {}
         else:
-            wanted = {p.lower() if fold else p for p in (name, *ancestors)}
+            wanted = {p.lower() if fold else p for p in (name, *ancestors, *ignore_files)}
             entries = index_entries(optional(index_path, 64 * 1024 * 1024), wanted, fold=fold)
         if name in entries:
             return "tracked"
-        if entries:
-            return UNKNOWN_INDEX
+        for indexed, (_, _, extended, _) in entries.items():
+            if indexed not in ignore_files:
+                return UNKNOWN_INDEX
+            if extended & 0x4000:
+                return UNKNOWN_IGNORE
     except (OSError, ValueError, IndexError, RuntimeError):
         return UNKNOWN_INDEX
     try:
