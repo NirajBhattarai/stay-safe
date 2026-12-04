@@ -5,16 +5,15 @@ import subprocess
 import sys
 
 from stay_safe.report import inspect, render
+from tests.report_support import GROUP_1, LEAD_IN, OverviewCase, listed, overview
 from tests.support import SELECTOR_GAP
 from tests.support import without_rule_links
-from tests.support import INCOMPLETE, REPORT, ROOT, ConfigCase, copy_checkout, run_checkout, section
+from tests.support import INCOMPLETE, REPORT, ROOT, ConfigCase, agent_home, copy_checkout, run_checkout, run_home, section
 
-GROUP_1 = "**Nothing stands between a mistaken or injected instruction and your computer**"
 GROUP_2 = "**Network access, credentials, and connected tools**"
 GROUP_3 = "**Something else has to be tampered with first**"
 NOT_RANKED = ("**Based on Codex's source code and not yet seen in a live run, so stay-safe has no basis to rank these. "
               "That does not make them minor.**")
-LEAD_IN = "Here are the findings for you to review, with actionable advice."
 NO_FINDINGS = ("None of stay-safe's rules matched your settings. That doesn't mean your setup is safe: "
                "see what stay-safe didn't check and what this report can't see, below.")
 
@@ -46,26 +45,6 @@ APPROVALS = ('\nprefix_rule(pattern=["git", "status"], decision="allow")\n' + "\
              + 'prefix_rule(pattern=["curl"], decision="allow")\n')
 SANDBOX_ONLY = QUIET.replace("read-only", "danger-full-access")
 MOST_COMMANDS = "With these settings, Codex runs most commands without asking you."
-
-
-def overview(report):
-    head, found, _ = report.partition("\n\n## Findings\n\n")
-    if not found:
-        raise AssertionError("The report has no Findings section.")
-    return head.split("\n\n")[1:]
-
-
-def listed(report):
-    lines, heading = [], None
-    for paragraph in overview(report):
-        if paragraph.startswith("**"):
-            heading = paragraph
-            continue
-        for line in paragraph.split("\n"):
-            found = re.fullmatch(r"(\d+)\. (.+)", line)
-            if found:
-                lines.append((heading, int(found[1]), found[2]))
-    return lines
 
 
 def details(report):
@@ -105,7 +84,40 @@ class Targets(HTMLParser):
             self.text[self.current] += data
 
 
-class OverviewTests(ConfigCase):
+class OverviewTests(OverviewCase):
+    def test_claude_command_titles_name_the_source_and_trigger(self):
+        settings = {"permissions": {"defaultMode": "default"}, "apiKeyHelper": "private-helper",
+                    "fileSuggestion": {"type": "command", "command": "private-suggest"},
+                    "statusLine": {"type": "command", "command": "private-status"}}
+        home = agent_home(self.root, claude=json.dumps(settings))
+        project = self.root / "repo"
+        path = project / ".claude/settings.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps(settings), encoding="utf-8")
+        hosted = run_home(home, "--agent", "claude", cwd=project, CLAUDE_CODE_REMOTE="true")
+        self.assertEqual(hosted.returncode, 0, hosted.stderr)
+        hosted_overview = hosted.stdout.split("## Claude Code findings", 1)[0]
+        self.assertEqual(re.findall(r"^\d+\. \[(.*?)\]\(", hosted_overview, re.M),
+                         ["`apiKeyHelper`", "`fileSuggestion`", "`statusLine`"])
+        for scope, command, args in (
+            ("project", "the project’s command", ()),
+            ("selected", "the selected file’s command", ("--config", str(path))),
+            ("user", "the command from your user settings", ()),
+        ):
+            with self.subTest(scope=scope):
+                if scope == "user":
+                    path.unlink()
+                run = run_home(home, "--agent", "claude", *args, cwd=project)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                overview = run.stdout.split("## Claude Code findings", 1)[0]
+                credential_command = "this project’s command" if scope == "project" else command
+                self.assertEqual(re.findall(r"^\d+\. \[(.*?)\]\(#claude-code-finding-\d+\)$", overview, re.M), [
+                    f"Claude Code can run {credential_command} to get a credential for model requests.",
+                    f"When you type `@` in a trusted project, Claude Code can run {command} to suggest files.",
+                    f"Once the project is trusted, Claude Code can run {command} to update your status line.",
+                ])
+                self.assertNotIn("private-", run.stdout)
+
     def test_claude_finding_groups_keep_numbered_lists_in_markdown_and_html(self):
         path = self.config(json.dumps({"permissions": {"defaultMode": "default",
                                                       "allow": ["Bash", "Bash(git status)", "WebFetch"]}}))
@@ -116,10 +128,6 @@ class OverviewTests(ConfigCase):
         self.assertRegex(run.stdout, r"(?m)^2\. .*\n\n\*\*Network access\*\*\n\n3\. ")
         page = (checkout / REPORT).read_text()
         self.assertEqual(re.findall(r'<ol start="(\d+)">', page), ["1", "3"])
-
-    def report(self, *texts, rules=None):
-        paths = [self.config(text, f"config-{index}.toml") for index, text in enumerate(texts, 1)]
-        return inspect(paths, rules_path=self.config(rules, "selected.rules") if rules is not None else None)
 
     def test_every_finding_appears_once_in_policy_order_with_matching_details(self):
         report = self.report(EVERY_GROUP, CHANNELS, CHANNELS, rules=APPROVALS)
@@ -169,18 +177,18 @@ class OverviewTests(ConfigCase):
             finding = body.split(f"### {heading}\n\n", 1)[1].split("\n\n---\n\n", 1)[0]
             self.assertTrue(finding.startswith(f"**{SANDBOX_OFF}** "), finding)
             self.assertIn(f"*Rule `unrestricted_filesystem` · setting `config-{number}:sandbox_mode` = ", without_rule_links(finding))
-        self.assertEqual(markdown.count("\n## Not checked\n"), 1)
+        self.assertEqual(markdown.count("\n## Not checked (0)\n"), 1)
         page = Targets(render(report, "html"))
         self.assertEqual([link for link in page.links if link.startswith("#")],
                          ["#finding-1", "#finding-2", "#finding-3", "#finding-4"])
-        for target in ("finding-1", "finding-2", "not-checked"):
+        for target in ("finding-1", "finding-2", "not-checked-0"):
             self.assertEqual(page.ids.count(target), 1)
         self.assertLess(page.ids.index("finding-1"), page.ids.index("finding-2"))
-        self.assertLess(page.ids.index("finding-2"), page.ids.index("not-checked"))
+        self.assertLess(page.ids.index("finding-2"), page.ids.index("not-checked-0"))
         for number in (1, 2):
             self.assertIn(f"config-{number}:sandbox_mode", page.text[f"finding-{number}"])
             self.assertNotIn(f"config-{3 - number}:sandbox_mode", page.text[f"finding-{number}"])
-        self.assertTrue(page.text["not-checked"].startswith("Not checked"))
+        self.assertTrue(page.text["not-checked-0"].startswith("Not checked"))
         self.assertEqual(listed(render(self.report(SANDBOX_ONLY), "markdown")),
                          [(GROUP_1, 1, f"[{SANDBOX_OFF}](#finding-1)"),
                           (GROUP_1, 2, f"[{MOST_COMMANDS}](#finding-2)")])
@@ -276,9 +284,9 @@ class OverviewTests(ConfigCase):
                     self.assertIn("**Not checked:", section(markdown, "Not checked"))
                     if report["risks"]:
                         page = Targets(render(report, "html"))
-                        self.assertIn("#not-checked", page.overview_links)
-                        self.assertEqual(page.ids.count("not-checked"), 1)
-                        self.assertIn("Not checked", page.text["not-checked"])
+                        self.assertIn(f"#not-checked-{gaps}", page.overview_links)
+                        self.assertEqual(page.ids.count(f"not-checked-{gaps}"), 1)
+                        self.assertIn("Not checked", page.text[f"not-checked-{gaps}"])
                 else:
                     self.assertNotIn("could not be verified", intro)
                     self.assertNotIn("flagged", intro)

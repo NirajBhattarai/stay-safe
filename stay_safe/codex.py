@@ -6,12 +6,15 @@ from posixpath import normpath
 import re
 import stat
 import sys
-import tomllib
 import unicodedata
+from . import toml
 
 MAX_BYTES = 1024 * 1024
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,79}\Z")
 MISSING_SANDBOX = "sandbox_mode is absent; the reader does not infer its effective value."
+CONFIG_READ_ACTION = "Check its permissions and that it is a readable regular file."
+DEFAULT_CONFIG_UNREADABLE = "Default config file could not be read. " + CONFIG_READ_ACTION
+SELECTED_CONFIG_UNREADABLE = "Selected config file could not be read. " + CONFIG_READ_ACTION
 APPROVALS = ("auto", "prompt", "writes", "approve")
 AUTO_REVIEW_VALUES = ("auto_review", "guardian_subagent")
 APP_TOOL_REVIEWER_GAP = ("{label} requests AI review if this tool needs approval. "
@@ -29,6 +32,14 @@ EMPTY_PROFILES = "The profiles table is empty. No profile names are defined. Sta
 INVALID_APPROVAL = "Codex cannot load this configuration file because {label} is not one of " + ", ".join(APPROVALS) + "."
 INVALID_BOOLEAN = "Codex cannot load this configuration file because {label} is not a boolean."
 INLINE_MCP_VALUES = "{label} contains inline values. Check the entries for credentials."
+HEADER_CHECK_HINT = "Run the same command with --check-header-credentials to check these entries on your computer."
+INLINE_HTTP_HEADERS = "{label}.http_headers contains inline values. " + HEADER_CHECK_HINT
+HEADER_REVIEW = "Before sharing this file, check entry {position} under {label}."
+HEADER_REASON = "If the service gave you that value as a password or API key, someone with the file could use it."
+HEADER_ACTION = ("Move that credential to an environment variable and use env_http_headers to point the same header "
+                 "to that variable. If it only sets a preference, such as language or response format, leave it as it is.")
+UNKNOWN_HEADER = " ".join((HEADER_REVIEW, HEADER_REASON, HEADER_ACTION))
+BEARER = re.compile(r"Bearer +[a-zA-Z0-9._~+/-]+=*", re.ASCII | re.IGNORECASE)
 MCP_LAUNCH_ENVIRONMENT = ("{label} selects a named environment to run its program. stay-safe did not check whether "
                           "the environment exists or which machine would run the program.")
 INVALID_MCP_MAP = "Codex cannot load this configuration because {label} must be a table of strings."
@@ -57,7 +68,8 @@ ROOT_HOME_UNKNOWN = ("sandbox_workspace_write.writable_roots contains a home-rel
                      "or is not absolute. The home-relative roots could not be compared with project .codex.")
 WORKSPACE_UNKNOWN = ("The project .codex comparison depends on an unresolved path, symlink or directory "
                      "that could not be checked.")
-WORKSPACE_HOME = "The selected workspace's .codex is the user Codex home, outside the project settings check."
+WORKSPACE_HOME = ("The selected workspace's .codex is the user Codex home. Session write access was not checked. "
+                  "Matching writable_roots entries: ")
 WORKSPACE_HOME_UNKNOWN = "The project settings directory could not be distinguished from the user Codex home."
 PREFERENCES = {"model", "review_model", "model_reasoning_effort", "model_reasoning_summary",
                "model_verbosity", "service_tier", "personality", "tui", "notice", "history",
@@ -74,6 +86,11 @@ def codex_home_override():
     except UnicodeError:
         return ""
     return value
+
+
+def app_bundle_program(command):
+    return (command.startswith("/Applications/Codex.app/Contents/") and not command.endswith("/")
+            and ".." not in command.split("/") and not command.endswith("/."))
 
 
 def config_name(parts):
@@ -129,7 +146,7 @@ def matches_project_config(path, workspace, info):
     except (FileNotFoundError, NotADirectoryError):
         return False
     return (file_identity(path.parent.stat()) == file_identity(parent_info)
-            and file_identity(info) == file_identity((project_dir / "config.toml").stat(follow_symlinks=False)))
+            and file_identity(info) == file_identity((project_dir / "config.toml").lstat()))
 
 
 def directory_identity(path):
@@ -138,7 +155,7 @@ def directory_identity(path):
     ancestor = None
     for index, component in enumerate((*reversed(path.parents), path)):
         try:
-            info = component.stat(follow_symlinks=False)
+            info = component.lstat()
         except FileNotFoundError:
             return (ancestor, "/".join(path.parts[index:])) if ancestor is not None else UNKNOWN
         except (OSError, ValueError):
@@ -163,7 +180,8 @@ APPS_LAUNCH_GAP = ("mcp_servers.codex_apps configures a program that Codex sessi
 
 
 class Reader:
-    def __init__(self, source, workspace=None):
+    def __init__(self, source, workspace=None, *, check_header_credentials=False):
+        self.check_header_credentials = check_header_credentials
         self.source = source
         self.workspace = workspace
         self.project_config = False
@@ -234,7 +252,7 @@ class Reader:
         self.gap(ROOTS_SCOPE)
         if selected_profile and not self.project_config:
             return
-        normalized = {configured_root(root) for root in roots}
+        normalized = [configured_root(root) for root in roots]
         if UNKNOWN in normalized:
             self.gap(ROOT_HOME_UNKNOWN)
         target = Path(self.workspace).absolute() / ".codex"
@@ -250,7 +268,8 @@ class Reader:
         home = Path(home).absolute() if home else None
         home_id = directory_identity(home) if home is not None else UNKNOWN
         if home == target or target_id == home_id:
-            self.gap(WORKSPACE_HOME)
+            positions = (str(i) for i, root in enumerate(normalized, 1) if root == target)
+            self.gap(WORKSPACE_HOME + ", ".join(positions))
             return
         if home_id is UNKNOWN or unresolved_home_alias(target_id, home_id):
             self.gap(WORKSPACE_HOME_UNKNOWN)
@@ -376,6 +395,20 @@ class Reader:
             return [APPS_APPROVAL], {}, policy_valid
         return observations, facts, policy_valid
 
+    def http_headers(self, parts, values):
+        if not self.check_header_credentials:
+            self.gap(INLINE_HTTP_HEADERS.format(label=config_name(parts)))
+            return
+        field = parts + ["http_headers"]
+        bearer_entries = []
+        for position, (key, value) in enumerate(values.items(), 1):
+            if key.lower() == "authorization" and BEARER.fullmatch(value):
+                bearer_entries.append(f"entry {position}")
+            elif key.lower() != "accept" or value != "application/json":
+                self.gap(UNKNOWN_HEADER.format(position=position, label=config_name(field)))
+        if bearer_entries:
+            self.add(field, "HTTP headers", ["literal bearer credentials", *bearer_entries], {"inline_bearer_token": True})
+
     def mcp(self, data):
         apps_server_off = False
         servers = self.table(data.get("mcp_servers", {}), "mcp_servers")
@@ -384,11 +417,18 @@ class Reader:
                  "enabled_tools", "disabled_tools", "startup_timeout_sec", "startup_timeout_ms", "tool_timeout_sec",
                  "required", "startup_readiness", "default_tools_approval_mode", "tools", "http_headers_helper",
                  "environment_id", "supports_parallel_tool_calls", "tool_input_schema_max_bytes", "omit_tools_from"}
-        for name, server in self.named(servers, "mcp_servers"):
+        tables = self.named(servers, "mcp_servers", include_withheld=True)
+        for position, (name, server) in enumerate(tables, 1):
+            enabled = server.get("enabled", True)
+            if type(enabled) is not bool:
+                section = f"[{config_name(['mcp_servers', name])}]" if name is not None else f"MCP server table {position}"
+                reason = f"quoted {enabled}" if enabled in ("false", "true") else "a non-boolean value"
+                self.gap(f"Codex cannot load this configuration because {section} sets enabled to {reason}.")
+            if name is None:
+                continue
             reserved = name == "codex_apps"
             parts = ["mcp_servers", name]
             self.unknown(server, known, "mcp_servers")
-            enabled = self.boolean(server, "enabled", True, "mcp_servers")
             obs = ["configured enabled" if enabled is True else "disabled" if enabled is False else "enablement unknown"]
             command, url = server.get("command"), server.get("url")
             stdio = isinstance(command, str) and url is None
@@ -424,7 +464,10 @@ class Reader:
             policy, facts, policy_valid = self.mcp_tools(server, parts, enabled is True and valid)
             if (enabled is True and valid and policy_valid and values and MCP_OTHER_TRANSPORT[field].isdisjoint(server)
                     and (helper is None or valid_helper)):
-                self.gap(INLINE_MCP_VALUES.format(label=config_name(parts + [field])))
+                if http:
+                    self.http_headers(parts, values)
+                else:
+                    self.gap(INLINE_MCP_VALUES.format(label=config_name(parts + [field])))
             if helper is not None and not stdio and not valid_helper:
                 self.gap("An MCP header-helper command is invalid; its value was withheld.")
             program = enabled is True and valid and (stdio or valid_helper)
@@ -434,7 +477,10 @@ class Reader:
                     self.gap(APPS_LAUNCH_GAP)
             facts["configured_program"] = program and not reserved
             environment = server.get("environment_id", "local")
+            if facts["configured_program"] and stdio and environment == "local" and app_bundle_program(command):
+                obs.append("configured program path in Codex app bundle")
             if stdio and facts["configured_program"] and isinstance(environment, str) and environment != "local":
+                obs.append("program host not checked")
                 self.gap(MCP_LAUNCH_ENVIRONMENT.format(label=config_name(parts)))
             self.add(parts, "MCP server", obs + policy, facts)
         return apps_server_off
@@ -527,6 +573,7 @@ class Reader:
                     facts["destructive_tools"] = explicit
                 if facts.get("automatic_tools") or facts.get("destructive_tools"):
                     obs.insert(1, "applies to apps not named in this file")
+            facts["inherits_app_approval"] = "default_tools_approval_mode" not in app and isinstance(default_mode, str)
             self.add(["apps", name], "app policy", obs + policy, facts)
 
     @staticmethod
@@ -607,7 +654,10 @@ class Reader:
             notify = data["notify"]
             if (isinstance(notify, list) and notify and all(isinstance(p, str) for p in notify)
                     and notify[0]):
-                self.add(["notify"], "automation", ["notification command configured; command withheld"], {"configured_program": True})
+                obs = ["notification command configured; command withheld"]
+                if app_bundle_program(notify[0]):
+                    obs.append("configured program path in Codex app bundle")
+                self.add(["notify"], "automation", obs, {"configured_program": True})
             else:
                 self.gap("notify is not a command list with a nonempty program.")
         if "hooks" in data:
@@ -690,9 +740,9 @@ def open_input(path, *, dir_fd=None):
 
 
 @exclude_account_files
-def read_file(path: Path, source: str, *, discovered=False, workspace=None, location=None):
+def read_file(path: Path, source: str, *, discovered=False, workspace=None, location=None, check_header_credentials=False):
     path = Path(path)
-    reader = Reader(source, workspace)
+    reader = Reader(source, workspace, check_header_credentials=check_header_credentials)
     try:
         try:
             fd = open_input(path)
@@ -712,17 +762,18 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, loca
         if len(content) > MAX_BYTES:
             reader.gap("Input exceeds the 1 MiB size limit.")
             return [], sorted(reader.gaps)
-        data = tomllib.loads(content.decode("utf-8"))
+        data = toml.loads(content.decode("utf-8"))
     except (OSError, RecursionError, ValueError) as error:
         if not discovered and isinstance(error, FileNotFoundError):
             reader.gap('Selected config file is missing. Check the path supplied to --config.')
         elif not discovered and isinstance(error, OSError) and error.errno == errno.ELOOP:
             reader.gap('Selected config file is a symlink and was not followed. Select its target file explicitly with --config.')
-        elif not discovered and isinstance(error, OSError):
-            reader.gap('Selected config file could not be read. Check its permissions and that it is a readable regular file.')
+        elif isinstance(error, OSError) and (not discovered or
+                                            error.errno not in (errno.ELOOP, errno.EISDIR, errno.ENOTDIR)):
+            reader.gap(DEFAULT_CONFIG_UNREADABLE if discovered else SELECTED_CONFIG_UNREADABLE)
         elif not discovered and isinstance(error, UnicodeDecodeError):
             reader.gap('Selected config file is not valid UTF-8. Save a copy as UTF-8 and select it with --config.')
-        elif not discovered and isinstance(error, tomllib.TOMLDecodeError):
+        elif not discovered and isinstance(error, toml.TOMLDecodeError):
             reader.gap('Selected config file is not valid TOML. Fix the TOML syntax locally, then run stay-safe again.')
         else:
             reader.gap("Input is missing, unreadable, a symlink, or invalid UTF-8 TOML; raw errors were withheld.")

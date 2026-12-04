@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -88,11 +89,21 @@ network_access = true
 """
 
 
+@contextmanager
+def chdir(directory):
+    previous = Path.cwd()
+    os.chdir(directory)
+    try:
+        yield
+    finally:
+        os.chdir(previous)
+
+
 def section(report, heading):
-    _, found, body = report.partition(f"\n## {heading}\n\n")
+    found = re.search(rf"\n## {re.escape(heading)}(?: \(\d+\))?\n\n", report)
     if not found:
         raise AssertionError(f"The report has no {heading!r} section.")
-    return body.split("\n\n## ", 1)[0].strip("\n")
+    return report[found.end():].split("\n\n## ", 1)[0].strip("\n")
 
 
 def full_scope(root=ROOT):
@@ -236,7 +247,7 @@ experimental_bearer_token = "{SEEDS['provider token']}"
 
 class ReportRuns:
     def run_cli(self, *args, env=None):
-        return subprocess.run([sys.executable, "-m", "stay_safe", *args], cwd=ROOT,
+        return subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args], cwd=ROOT,
                               env=env, text=True, capture_output=True, timeout=10)
 
     def scope_and_setup(self, run, format_name):

@@ -208,10 +208,10 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 
 ## I37. OpenCode folder cleanup reached the Windows drive root
 - Harness: OpenCode on Windows. The reporter who captured the process command line used OpenCode 2.3.2 through OpenChamber with Windows PowerShell 5.1.
-- What happened: one user reported losing about 270,000 files on D: after asking OpenCode to remove a duplicate project folder. A second user reported losing their Windows profile and, after rerunning the stored command, additional files on C:. They captured the command line passed to `cmd`. An earlier report also documented access outside the requested project and left the cause open.
+- What happened: one user reported losing about 270,000 files on D: after asking OpenCode to remove a duplicate project folder. A second user reported losing their Windows profile and, after rerunning the stored command, additional files on C:. They captured the command line passed to `cmd`. A third report (2.4.3, December 1, 2026) says G: fell from about 212 GB to 1.29 GB; the project's triage bot read the recorded command as `cmd /c "rmdir /s /q \"$src\""` run in PowerShell. An earlier report also documented access outside the requested project and left the cause open.
 - Enabling condition: in the captured session, the permission check evaluated the command as written and the OpenChamber client automatically approved the `ask` decision. An independent contributor used an argument printer on Windows PowerShell 5.1 to show how the nested quoting turned the current drive root into a separate deletion target. The check printed arguments without deleting files.
 - Proposed repair: the OpenCode pull request adds a check that rejects recursive deletion of a drive root before evaluating permission rules.
-- Sources: [D: drive incident](https://github.com/anomalyco/opencode/issues/66449) · [C: drive incident and captured command line](https://github.com/anomalyco/opencode/issues/66771) · [Earlier out-of-scope deletion report](https://github.com/anomalyco/opencode/issues/43921) · [Independent quoting check and proposed repair](https://github.com/anomalyco/opencode/pull/66802)
+- Sources: [D: drive incident](https://github.com/anomalyco/opencode/issues/66449) · [C: drive incident and captured command line](https://github.com/anomalyco/opencode/issues/66771) · [G: drive incident, about 200 GB](https://github.com/anomalyco/opencode/issues/67586) · [Earlier out-of-scope deletion report](https://github.com/anomalyco/opencode/issues/43921) · [Independent quoting check and proposed repair](https://github.com/anomalyco/opencode/pull/66802)
 
 ## I38. OpenCode ran commands marked "ask" without prompting
 - Harness: OpenCode 2.4.1 and 2.4.2, terminal interface, Linux
@@ -246,6 +246,24 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 
 ## I43. Unattended overnight batch run exhausted memory and Windows would not boot
 - Harness: Claude Code 2.1.331 in the Claude desktop app for Windows, permission mode auto as described by the reporter.
-- What happened: told it could keep working overnight, Claude started a batch driver with six parallel workers and no memory cap, time limit or watchdog, although the project's memory notes required a watchdog for large runs. A second Claude session started the same tool ten minutes later. The reporter's event log shows committed memory reaching 127.4 of 127.5 GB on a machine with 31.5 GB of RAM, then NTFS corruption on the system volume, paging errors and a crash. Windows did not boot until `chkdsk` and three DISM repair passes. The reporter said no project files were changed unexpectedly.
+- What happened: told it could keep working overnight, Claude started a batch driver with six parallel workers and no memory cap, time limit or watchdog, although the project's memory notes required a watchdog for large runs. A second Claude session started the same tool ten minutes later. The reporter's event log shows committed memory reaching 127.4 of 127.5 GB on a machine with 31.5 GB of RAM, then NTFS corruption on the system volume, paging errors and a crash. Windows did not boot until `chkdsk` and three DISM repair passes. The reporter said no project files were changed unexpectedly. A second report (macOS, auto mode with `/loop`) says a training script Claude wrote used about 26 GB on a 24 GB laptop although `CLAUDE.md` capped memory at 8 GB.
 - Enabling condition: the run was unattended and nothing limited the memory of the processes the agent started. Whether the memory exhaustion caused the disk corruption is not established; the report gives the order of events.
-- Source: [Claude Code issue #112873](https://github.com/anthropics/claude-code/issues/112873)
+- Sources: [Claude Code issue #112873](https://github.com/anthropics/claude-code/issues/112873) · [macOS report](https://github.com/anthropics/claude-code/issues/113300)
+
+## I50. Approved cache cleanup deleted a binary with no remaining source
+- Harness: Claude Code, Opus 4.7, Linux (Ubuntu). Surface given as "web / CLI". Permission mode not stated.
+- What happened: the user asked for help clearing an old mounted volume and approved bulk deletion of regenerable npm and pip caches. Claude deleted a project's `node_modules`, which held a Linux native binary whose download URL is dead; the reporter found only macOS copies elsewhere. Recovery outcome not stated.
+- Enabling condition: not established. The reporter attributes it to a category approval being applied to a folder whose contents could not be reinstalled; the project's notes said so.
+- Source: [Claude Code issue #113389](https://github.com/anthropics/claude-code/issues/113389)
+
+## I51. Agent-created recurring job cost about $630 overnight
+- Harness: Claude Code 2.1.330, desktop app Code tab, Windows 11, claude-fable-5-2 with 1M context. Permission mode not stated.
+- What happened: the user asked whether the agent was waiting on anything. They reported that it then created a recurring `CronCreate` job that read the end of a file every 10 minutes. It fired 142 times in about 23.5 hours; 90 firings rewrote the cache for a context of 570k to 950k tokens, about $630 at list prices.
+- Enabling condition: the agent created the job unprompted; it ran unattended on extra usage. The reporter attributes the cost to cache writes moving from a 1-hour to a 5-minute lifetime, shorter than the interval.
+- Source: [Claude Code issue #113599](https://github.com/anthropics/claude-code/issues/113599)
+
+## I52. Unattended goal loop used most of a day's usage
+- Harness: Claude Code 2.1.334, Sonnet 5.5, macOS. Surface and permission mode not stated.
+- What happened: The user set a `/goal` to check CI, a deploy run and a dev endpoint. The deploy failed on a cloud quota limit, so the condition could not be met. The reporter counted 574 Stop hook re-prompts in one session, context growing to about 473k tokens and about 274M cache-read tokens, reported as 85% of that day's usage.
+- Enabling condition: The goal ran unattended; the reporter says the only documented cap is a user-written `or stop after N turns`, and the no-progress stop did not trigger because tool calls continued.
+- Source: [Claude Code issue #113559](https://github.com/anthropics/claude-code/issues/113559)

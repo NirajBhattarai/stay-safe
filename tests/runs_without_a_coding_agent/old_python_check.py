@@ -13,17 +13,17 @@ FEEDBACK = "Report a problem or suggest an idea: https://github.com/chalkbadger/
 
 def main():
     this = "%d.%d.%d" % tuple(sys.version_info[:3])
-    if sys.version_info >= (3, 11):
-        print("FAIL: Python %s at %s is 3.11 or newer, so nothing was checked." % (this, sys.executable))
+    if sys.version_info >= (3, 9):
+        print("FAIL: Python %s at %s is 3.9 or newer, so nothing was checked." % (this, sys.executable))
         return 1
-    start = "stay-safe needs Python 3.11 or newer; this is Python %s. " % this
+    start = "stay-safe needs Python 3.9 or newer; this is Python %s. " % this
     failures = 0
     with tempfile.TemporaryDirectory() as empty, tempfile.TemporaryDirectory() as newer:
         for name, mode in (("python3.12", 0o755), ("python3.13", 0o644)):
             (Path(newer) / name).write_text(FAKE, encoding="utf-8")
             (Path(newer) / name).chmod(mode)
         cases = ((empty, start + "Select or install a supported Python: https://github.com/chalkbadger/stay-safe/blob/main/docs/usage.md#python-setup\n" + FEEDBACK),
-                 (newer, start + "Run: python3.12 -m stay_safe\n" + FEEDBACK))
+                 (newer, start + "Rerun your original command using python3.12 as the interpreter.\n" + FEEDBACK))
         for path, expected in cases:
             for way in (["-m", "stay_safe"], ["stay_safe"]):
                 command = [sys.executable, "-B"] + way + ["--config", str(SAMPLE)]
