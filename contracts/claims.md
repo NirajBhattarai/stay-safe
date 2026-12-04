@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 26106)
-Total output lines: 685
-
 # stay-safe claims
 
 ## Contents
@@ -334,7 +331,33 @@ Tests: [tests/each_risk_shows_its_cause/](../tests/each_risk_shows_its_cause/)
 - When my `apiKeyHelper` value is blank or has the wrong type, I see how to fix or remove the setting. `test_claude_api_key_helper_risk.py::test_malformed_helper_explains_how_to_fix_it`
 - When my project configures a helper, I see which file sets it and when Claude Code can run it. The command stays private. `test_claude_cloud_helpers_risk.py::test_each_project_helper_names_its_file_and_withholds_the_command`
 - When both discovered files set the same helper, I see the user setting marked as overridden and a finding for the project setting. Files selected with `--config` keep separate findings. `test_claude_cloud_helpers_risk.py::test_project_helper_overrides_user_helper_only_during_discovery`
-- When both discovered files set `fileSuggestion`, I see both settings and one finding for the project file. When I remove the project setting, I see the user finding. Either finding explains workspace trust. When I select both files with `--config`, I see a finding for each. `test_claude_file_suggestion_risk.py::test_precedence_fallback_trust_and_inde…1106 tokens truncated…s no such sentence. `test_claude_hook_effects.py::test_each_event_gets_the_effect_the_pinned_table_gives_it_and_no_other`, `test_claude_hook_effects.py::test_a_stop_command_hook_says_it_can_block_stopping_and_a_notification_one_does_not`
+- When both discovered files set `fileSuggestion`, I see both settings and one finding for the project file. When I remove the project setting, I see the user finding. Either finding explains workspace trust. When I select both files with `--config`, I see a finding for each. `test_claude_file_suggestion_risk.py::test_precedence_fallback_trust_and_independent_files`
+- When my project sets `disableAllHooks` to `true`, I see which file set it and where a higher-priority setting could still allow my `fileSuggestion` command to run. When I change the project setting to `false`, I see the finding again. `test_claude_file_suggestion_risk.py::test_a_project_disable_all_hooks_turns_off_a_user_file_suggestion`
+- When an SSH command uses an ID already listed in `sshConfigs` in the same file, I see which connection needs a unique ID. `test_claude_ssh_host_commands_risk.py::test_ssh_command_id_already_used_in_ssh_configs_names_the_connection`
+- When one SSH connection specifies a command and another needs repair, I see which connection to fix and where to check availability. `test_claude_ssh_host_commands_risk.py::test_selected_file_reports_a_configured_command_beside_an_invalid_connection`
+- When my user settings turn off hooks, I see which setting can block my SSH connection commands. When I turn hooks back on, I see the finding again. `test_claude_ssh_host_commands_risk.py::test_user_hook_switch_changes_the_ssh_command_finding`
+- When I configure `fileSuggestion` in my project, I see why I might remove the setting and which file to edit. `test_claude_file_suggestion_risk.py::test_file_suggestion_finding_names_its_file_and_withholds_the_command`
+- When I set `processWrapper` in both my user and project files, I see when the user command can run and why the project setting is ignored. `test_claude_process_wrapper_risk.py::test_process_wrapper_finding_names_its_file_and_withholds_the_command`
+- When I set `sshHostCommands` in both my user and project files, I see when the user command can run and why the project setting is ignored. `test_claude_ssh_host_commands_risk.py::test_ssh_host_commands_finding_names_its_file_and_withholds_the_command`
+- When both discovered files set `statusLine`, I see both settings and one finding for the project file. When I remove the project setting, I see the user finding. Either finding explains workspace trust. When I select both files with `--config`, I see a finding for each. `test_claude_status_line_risk.py::test_precedence_fallback_trust_and_independent_files`
+- When my project sets `disableAllHooks` to `true`, I see which file set it and where a higher-priority setting could still allow my `statusLine` command to run. When I change the project setting to `false`, I see the finding again. `test_claude_status_line_risk.py::test_a_project_disable_all_hooks_turns_off_a_user_status_line`
+- When I configure `statusLine` in my project, I see why I might remove the setting and which file to edit. `test_claude_status_line_risk.py::test_status_line_finding_names_its_file_and_withholds_the_command`
+
+## [follow_rule_evidence] I can follow a finding to its rule's evidence and challenges.
+Issue: https://github.com/chalkbadger/stay-safe/issues/100
+Tests: [tests/follow_rule_evidence/](../tests/follow_rule_evidence/)
+
+- I find each rule's section with matching setting rows and incident references and valid local targets and GitHub search and form URLs. `test_index.py::test_index_matches_rules_incidents_and_resolvable_links`
+- I follow the saved-approval finding and its rule index to the Codex approval and Claude Code credential reports. `test_index.py::test_saved_approval_links_to_both_incident_entries_in_the_report_and_index`
+- I see each readable finding's rule linked at the report revision, or plain text when that revision is unknown. `test_index.py::test_readable_rule_links_follow_revision_and_unknown_stays_plain`
+- I find the index's search label configured on the challenge form, with the rule ID directed to its required finding field. `test_index.py::test_index_matches_rules_incidents_and_resolvable_links`
+- I read what the `network_access` and `commands_without_prompts` citations support, with links to the incidents, rule, and sources the note names. `test_index.py::test_index_matches_rules_incidents_and_resolvable_links`
+
+## [hooks_that_keep_work_going] I can see which hooks can keep Claude, a subagent or a teammate working, and how to remove each one.
+Issue: https://github.com/chalkbadger/stay-safe/issues/292
+Tests: [tests/hooks_that_keep_work_going/](../tests/hooks_that_keep_work_going/)
+
+- When I configure a command or HTTP hook on `Stop`, `SubagentStop`, `TeammateIdle`, `TaskCompleted` or `TaskCreated`, I see what it can do on that event, and a `Notification` hook gets no such sentence. `test_claude_hook_effects.py::test_each_event_gets_the_effect_the_pinned_table_gives_it_and_no_other`, `test_claude_hook_effects.py::test_a_stop_command_hook_says_it_can_block_stopping_and_a_notification_one_does_not`
 - When I put several command hooks in one `Stop` group, I see the sentence only on the hooks Claude Code waits for, not on `async` or `asyncRewake` hooks. `test_claude_hook_effects.py::test_each_decision_belongs_to_its_own_stop_handler`
 - When I configure a prompt or agent hook, I see the sentence on `Stop` and `SubagentStop`, and on `TeammateIdle` for an agent hook or a prompt hook with `continueOnBlock` set to `true`. `test_claude_hook_effects.py::test_prompt_and_agent_hooks_get_the_effect_the_docs_give_their_event`
 - When I turn hooks off with `disableAllHooks`, I see no such sentence. `test_claude_hook_effects.py::test_a_disabled_stop_hook_does_not_say_it_can_block_stopping`, `test_claude_hook_effects.py::test_a_disabled_prompt_hook_on_stop_does_not_say_it_can_block_stopping`, `test_claude_hook_effects.py::test_a_disabled_teammate_hook_gets_no_entry`
