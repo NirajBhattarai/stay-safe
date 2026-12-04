@@ -80,9 +80,10 @@ class Targets(HTMLParser):
                 if self.in_list:
                     self.link_start = len(self.words)
         if "id" in attributes:
-            self.current = attributes["id"]
-            self.ids.append(self.current)
-            self.text[self.current] = ""
+            self.ids.append(attributes["id"])
+            if tag in ("h2", "h3"):
+                self.current = attributes["id"]
+                self.text[self.current] = ""
 
     def handle_endtag(self, tag):
         if tag == "ol":
