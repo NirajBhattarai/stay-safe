@@ -384,6 +384,9 @@ CAN_DO = {"PreToolUse": ("can run before Claude uses a tool",
           "PermissionRequest": ("can run when Claude Code asks for your permission",
                                 "A hook in this position can grant the permission without asking you and change the "
                                 "call.")}
+TIMEOUTS = {"block": "If this hook times out, Claude Code blocks the matching tool call.",
+            "continue": ("If this hook times out, Claude Code continues through its normal permission checks. "
+                         "Another check can still stop the call.")}
 
 
 EFFECT_ENTRIES = {"Stop": ("can keep Claude working when it would otherwise stop", "sending Claude back to work"),
@@ -447,6 +450,8 @@ def hook_entry(record, label, short, path):
         lead, detail = CAN_DO[event]
         if kind == "command" and record["if_state"] == "filters":
             detail += " It runs only for tool calls that match its `if` rule."
+        if kind == "http" and event == "PreToolUse" and record["on_failure"] in TIMEOUTS:
+            detail += " " + TIMEOUTS[record["on_failure"]]
         text = f"**{label} {lead}.** {detail} To stop this hook from running, delete {short}."
     elif effect(record, False):
         text = effect_text(record, label, short)

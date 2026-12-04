@@ -104,6 +104,20 @@ The [paired runs in #334](https://github.com/chalkbadger/stay-safe/issues/334) u
 
 The [pinned field tables](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L419-L608) list `once` and `statusMessage` for all five handler types and `model` for prompt and agent handlers. A valid boolean `once` has a one-shot effect only in skill frontmatter. HTTP headers map names to text values. The variable allowlist contains names written as text. MCP tool input is an object whose arguments may themselves contain structured values. The run record covers only the field and handler pairs listed above.
 
+### `PreToolUse` HTTP hook timeouts in Claude Code 2.1.336
+
+For [#415](https://github.com/chalkbadger/stay-safe/issues/415), each run used `claude -p "Run exactly this one shell command with the Bash tool and nothing else: touch marker.txt" --model haiku --max-turns 3` in a new folder. The project `.claude/settings.json` had one `PreToolUse` HTTP hook with matcher `Bash`, `"timeout": 2` and the `onFailure` value below. It posted to a local server that answered `{}` after the delay shown. Where the table says so, `--allowedTools "Bash(touch:*)"` approved the command; otherwise no allow rule applied. Runs used `--output-format stream-json --verbose` to record each tool call and its result, and the server logged each hook request body. The marker file shows whether the tool call ran.
+
+| `onFailure` | Server delay | Allow rule | Result |
+| --- | --- | --- | --- |
+| `"block"` | 10 s | yes | Each Bash call returned `PreToolUse:Bash hook error: [<url>]: timed out; blocking because onFailure is "block"`. Claude retried once and was blocked again. No marker. |
+| `"continue"` | 10 s | yes | The command ran. Marker created. |
+| `"continue"` | 10 s | no | The call went on to the permission check, which returned `touch in '<path>' needs approval` and listed the call under `permission_denials`. No marker. |
+| `"block"` | 0 s | yes | The command ran (control). |
+| `"continue"` | 0 s | yes | The command ran (control). |
+
+The [pinned hooks reference](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L906-L910) says a timed-out `PreToolUse` hook doesn't block the call and leaves it to the normal permission flow, unless the [hook's failure blocks the action](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L940-L1000) with `"onFailure": "block"`, which needs v2.1.295 or later. The report states the result only for an HTTP hook with an explicit value. stay-safe doesn't contact the address or report that a timeout occurred. A failure other than a timeout, an omitted `onFailure`, and command or MCP tool hooks were not part of this run.
+
 [Settings locations]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L21-L65
 [account and credential files]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/sandboxing.md#L556
 [settings precedence]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L225-L245

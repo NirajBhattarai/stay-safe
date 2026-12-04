@@ -498,6 +498,10 @@ Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 
 - When I remove one of two hooks for the same program, I see that the other hook can still call it. `test_keep_or_change.py::test_removing_one_of_two_hooks_keeps_the_other_call_at_the_same_event`
 - I get advice for a Claude Code hook finding, naming the setting to remove and, for a project file, how to see who changed it. `test_claude_advice.py::test_program_settings_say_how_to_remove_them_and_where_to_look`
+- When I set `onFailure` to `"block"` on a `PreToolUse` HTTP hook, I see that Claude Code blocks the matching tool call if the hook times out. `test_claude_hook_timeout.py::test_a_pretooluse_http_hook_says_what_happens_when_it_times_out`
+- When I set `onFailure` to `"continue"` on a `PreToolUse` HTTP hook, I see that the call continues through Claude Code's normal permission checks if the hook times out. `test_claude_hook_timeout.py::test_a_pretooluse_http_hook_says_what_happens_when_it_times_out`
+- When I give two `PreToolUse` HTTP hooks different `onFailure` values, I see each hook's own timeout result. `test_claude_hook_timeout.py::test_each_http_hook_says_what_its_own_timeout_does`
+- When I leave out `onFailure` on a `PreToolUse` HTTP hook, I see nothing about what a timeout does. `test_claude_hook_timeout.py::test_an_http_hook_without_a_valid_on_failure_on_pretooluse_says_nothing_about_timeouts`
 
 ### Claude Code: Helper commands
 
