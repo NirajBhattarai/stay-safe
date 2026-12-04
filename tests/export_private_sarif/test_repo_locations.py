@@ -76,6 +76,7 @@ class RepoLocationTests(ConfigCase):
         (home / "config.toml").write_bytes(self.sample.read_bytes())
         (home / "rules" / "default.rules").write_text('prefix_rule(pattern=["PRIVATE_COMMAND"], decision="allow")')
         self.git("add", "--", "home")
+        self.commit()
         self.assertFalse(any(self.export("--agent", "codex", env={"CODEX_HOME": str(home)}).values()))
         self.assertFalse(any(self.export("--rules", home / "rules" / "default.rules").values()))
 
