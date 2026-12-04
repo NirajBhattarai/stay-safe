@@ -64,6 +64,12 @@ Tests: [tests/check_every_installed_agent/](../tests/check_every_installed_agent
 - When I use the report's example command to check a Claude Code file that sets `apiKeyHelper`, I see that Claude Code can run the configured helper. `test_select_claude_settings.py::test_report_command_finds_the_selected_files_credential_helper`
 - When I run `--help`, I see that `--config` reads Codex settings by default and that `--agent claude` selects Claude Code settings. `test_select_claude_settings.py::test_help_explains_agent_selection_and_independent_files`
 - When I look up `--config` in the command help, I see that repeating it checks each file independently. `test_select_claude_settings.py::test_help_explains_agent_selection_and_independent_files`
+- With only a Claude Code home, an invalid UTF-8 `CODEX_HOME` leaves the default report on Claude Code. `test_codex_home_selection.py::test_non_unicode_override_does_not_select_codex_in_a_claude_only_home`
+- I have no Claude Code or Codex folder and a plain run shows one Claude Code report with the project's hook, no gaps and exit 0. `test_project_agent_selection.py::test_a_project_hook_is_reported_without_a_claude_home`
+- With no agent folders and no project file, a plain run still falls back to Codex; with a Codex folder, both reports appear. `test_project_agent_selection.py::test_without_agent_homes_or_a_project_file_the_codex_fallback_still_runs`
+- On Unix, an invalid UTF-8 `CODEX_HOME` gives me findings from the files labeled `~/.codex`. `test_codex_home_selection.py::test_non_unicode_override_reads_and_labels_the_default_codex_files`
+- A valid UTF-8 override selects the original Unix directory even when Python uses an ASCII filesystem codec. `test_codex_home_selection.py::test_valid_utf8_override_keeps_its_original_filesystem_path`
+- Given Windows environment strings, the home lookup selects the default for an unpaired surrogate and the named directory for a valid pair. `test_codex_home_selection.py::test_windows_home_lookup_accepts_paired_surrogates_and_ignores_unpaired_ones`
 - When I let stay-safe choose the agent in a project whose only agent settings file is `.claude/settings.local.json`, I get a Claude Code report saying that file was not inspected. `test_agents.py::test_default_run_names_a_project_local_only_file_without_opening_it`
 - When I scan from a Git subfolder on macOS or Linux and both it and the repository root contain `.claude/settings.local.json`, I see both copies listed as unread. `test_local_settings.py::test_subfolder_discovery_names_both_root_and_starting_copies`
 - When I scan a linked Git worktree on macOS or Linux and its main checkout contains `.claude/settings.local.json`, I see that the file was left unread. `test_local_settings.py::test_worktree_discovery_reports_the_unread_main_checkout_file_privately`
@@ -122,10 +128,6 @@ Tests: [tests/overview_lists_findings_first/](../tests/overview_lists_findings_f
 Issue: https://github.com/chalkbadger/stay-safe/issues/13
 Tests: [tests/see_every_connection_and_setting/](../tests/see_every_connection_and_setting/)
 
-### Codex and Claude Code: Report selection
-
-- With only a Claude Code home, an invalid UTF-8 `CODEX_HOME` leaves the default report on Claude Code. `test_home.py::test_non_unicode_override_does_not_select_codex_in_a_claude_only_home`
-
 ### Codex: Files and defaults
 
 - I inspect known settings and see the expected entries and findings. `test_config.py::test_known_configuration_has_exact_named_catalog_and_risks`
@@ -135,9 +137,6 @@ Tests: [tests/see_every_connection_and_setting/](../tests/see_every_connection_a
 - I have no default config file and see the assessed defaults and remaining gaps. `test_defaults.py::test_both_formats_report_cited_defaults_and_retained_gaps`
 - When I leave approval unset in my file, I see how to keep the inherited policy and when choosing on-request could reduce prompts. `test_plain_gaps.py::test_an_omitted_approval_policy_offers_inheritance_before_the_on_request_edit`
 - When I run discovery with no Codex config, I see that I can leave approval and sandbox settings unset or choose read-only before allowing workspace writes. `test_plain_gaps.py::test_absent_settings_say_there_is_no_config_file_when_none_was_found`
-- On Unix, an invalid UTF-8 `CODEX_HOME` gives me findings from the files labeled `~/.codex`. `test_home.py::test_non_unicode_override_reads_and_labels_the_default_codex_files`
-- A valid UTF-8 override selects the original Unix directory even when Python uses an ASCII filesystem codec. `test_home.py::test_valid_utf8_override_keeps_its_original_filesystem_path`
-- Given Windows environment strings, the home lookup selects the default for an unpaired surrogate and the named directory for a valid pair. `test_home.py::test_windows_home_lookup_accepts_paired_surrogates_and_ignores_unpaired_ones`
 
 ### Codex: Apps
 
@@ -245,11 +244,6 @@ Tests: [tests/see_every_connection_and_setting/](../tests/see_every_connection_a
 ## [each_risk_shows_its_cause] Each warning identifies the setting and evidence behind it.
 Issue: https://github.com/chalkbadger/stay-safe/issues/13
 Tests: [tests/each_risk_shows_its_cause/](../tests/each_risk_shows_its_cause/)
-
-### Codex and Claude Code: Report selection
-
-- I have no Claude Code or Codex folder and a plain run shows one Claude Code report with the project's hook, no gaps and exit 0. `test_claude_program_risks.py::test_a_project_hook_is_reported_without_a_claude_home`
-- With no agent folders and no project file, a plain run still falls back to Codex; with a Codex folder, both reports appear. `test_claude_program_risks.py::test_without_agent_homes_or_a_project_file_the_codex_fallback_still_runs`
 
 ### Codex: Rules and incidents
 
