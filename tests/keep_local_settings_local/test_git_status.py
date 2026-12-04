@@ -107,12 +107,12 @@ class GitStatusTests(ConfigCase):
         gap, = self.gaps(self.repo)
         self.assertIn("Git does not track this file", gap)
         self.assertIn(UNKNOWN, gap)
-        self.assertIn("git check-ignore", gap)
+        self.assertIn("git -c core.fsmonitor=false check-ignore -q -- .claude/settings.local.json from the starting folder", gap)
         (self.repo / ".git/index").write_bytes(b"invalid")
         gap, = self.gaps(self.repo)
         self.assertIn("was not inspected", gap)
         self.assertIn(UNKNOWN, gap)
-        self.assertIn("git ls-files", gap)
+        self.assertIn("git -c core.fsmonitor=false ls-files --error-unmatch -- .claude/settings.local.json from the starting folder", gap)
         self.assertNotIn("Git does not track", gap)
 
     def test_recommended_rule_wins_over_an_existing_nearer_negation(self):
@@ -150,7 +150,7 @@ raise SystemExit(main(sys.argv[1:]))
                                         text=True, timeout=10)
                 self.assertEqual((result.returncode, result.stderr), (2, INCOMPLETE))
                 self.assertIn("Git does not track this file", result.stdout)
-                self.assertIn("git check-ignore", result.stdout)
+                self.assertIn("git -c core.fsmonitor=false check-ignore", result.stdout)
                 self.assertNotIn(str(self.home), result.stdout)
                 self.assertNotIn("PRIVATE-CONTENTS", result.stdout)
         self.assertEqual(tree_state(self.repo), before)
@@ -183,7 +183,7 @@ raise SystemExit(main(sys.argv[1:]))
         self.assertEqual(self.git(self.repo, "check-ignore", "-q", "--", LOCAL), 0)
         gap, = self.gaps(self.repo)
         self.assertIn("Git does not track this file", gap)
-        self.assertIn("git check-ignore", gap)
+        self.assertIn("git -c core.fsmonitor=false check-ignore", gap)
         self.git(self.repo, "update-index", "--no-skip-worktree", ".gitignore")
         self.compare(self.repo, self.gaps(self.repo)[0], ELIGIBLE)
 
@@ -196,8 +196,51 @@ raise SystemExit(main(sys.argv[1:]))
             self.assertEqual(self.git(self.repo, "check-ignore", "-q", "--", LOCAL, check=False), 128)
             gap, = self.gaps(self.repo)
             self.assertIn("Git configuration", gap)
-            self.assertIn("git ls-files", gap)
+            self.assertIn("git -c core.fsmonitor=false ls-files", gap)
             self.assertNotIn("Git ignores", gap)
             self.assertNotIn(ELIGIBLE, gap)
             config.write_text(original)
             self.compare(self.repo, self.gaps(self.repo)[0], status)
+
+    def test_worktree_config_and_invalid_core_options_do_not_promise_the_wrong_git_status(self):
+        self.git(self.repo, "config", "core.repositoryformatversion", "1")
+        self.git(self.repo, "config", "--file", ".git/config.worktree", "core.excludesFile", "~/.gitignore_global")
+        (self.home / ".gitignore_global").write_text("settings.local.json\n")
+        config = self.repo / ".git/config"
+        original = config.read_text()
+        for value, expected, code in (("true", IGNORED, 0), ("false", ELIGIBLE, 1),
+                                      ("2", None, 0), ("mistyped", None, 128)):
+            with self.subTest(value=value):
+                config.write_text(original + f"[extensions]\nworktreeConfig={value}\n")
+                self.assertEqual(self.git(self.repo, "check-ignore", "-q", "--", LOCAL, check=False), code)
+                gap, = self.gaps(self.repo)
+                if expected:
+                    self.compare(self.repo, gap, expected)
+                else:
+                    self.assertIn("could not check the Git configuration", gap)
+                    self.assertNotIn(ELIGIBLE, gap)
+                    self.assertNotIn(IGNORED, gap)
+        for section, key, value in (("core", "filemode", "mistyped"), ("index", "version", "one"),
+                                    ("core", "abbrev", "0"), ("advice", "statusHints", "mistyped")):
+            with self.subTest(section=section, key=key):
+                config.write_text(original + f"[{section}]\n{key}={value}\n")
+                self.assertEqual(self.git(self.repo, "check-ignore", "-q", "--", LOCAL, check=False), 128)
+                self.assertIn("could not check the Git configuration", self.gaps(self.repo)[0])
+                config.write_text(original)
+                self.compare(self.repo, self.gaps(self.repo)[0], ELIGIBLE)
+
+    def test_printed_status_checks_run_with_the_configured_filesystem_monitor_disabled(self):
+        self.git(self.repo, "config", "core.fsmonitor", "PRIVATE-nonexistent-monitor")
+        (self.repo / ".gitignore").write_text(LOCAL + "\n")
+        gap, = self.gaps(self.repo)
+        commands = [item.split(" from the starting folder.", 1)[0].split() for item in gap.split("Run ")[1:]]
+        self.assertEqual(len(commands), 2)
+        before = tree_state(self.repo)
+        for command, code in zip(commands, (1, 0)):
+            self.assertEqual(command[:3], ["git", "-c", "core.fsmonitor=false"])
+            result = subprocess.run(command, cwd=self.repo, env={"HOME": str(self.home), "PATH": os.defpath,
+                                                                  "GIT_CONFIG_NOSYSTEM": "1"}, capture_output=True,
+                                    text=True, timeout=10)
+            self.assertEqual(result.returncode, code, result.stderr)
+            self.assertNotIn("PRIVATE-", result.stderr)
+        self.assertEqual(tree_state(self.repo), before)

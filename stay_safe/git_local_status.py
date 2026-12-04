@@ -41,6 +41,23 @@ def config_value(value):
     return value.strip()
 
 
+TRUE = ("true", "on", "yes", "1")
+FALSE = ("false", "off", "no", "0")
+BOOL = TRUE + FALSE
+CONFIG_VALUES = {
+    "core." + key: BOOL for key in ("ignorecase", "filemode", "trustctime", "symlinks", "precomposeunicode",
+                                    "protectntfs", "protecthfs", "ignorestat", "untrackedcache")
+}
+CONFIG_VALUES.update({
+    "core.bare": FALSE, "core.sparsecheckout": FALSE, "core.fsmonitor": FALSE,
+    "core.repositoryformatversion": ("0", "1"), "core.logallrefupdates": (*BOOL, "always"),
+    "core.autocrlf": (*BOOL, "input"), "core.safecrlf": (*BOOL, "warn"),
+    "core.checkstat": ("default", "minimal"), "extensions.worktreeconfig": BOOL,
+    "extensions.objectformat": ("sha1", "sha256"), "index.version": ("2", "3", "4"),
+    "index.sparse": FALSE,
+})
+
+
 def config_options(path):
     section = ""
     options = {}
@@ -65,13 +82,16 @@ def config_options(path):
         if not section or not re.fullmatch("[a-z][a-z0-9-]*", key) or line.endswith("\\"):
             raise ValueError
         value = config_value(value) if separator else "true"
-        if section == "extensions" or (section == "core" and key in (
-                "excludesfile", "ignorecase", "worktree", "sparsecheckout", "bare", "repositoryformatversion")):
+        if section in ("core", "extensions", "index", "feature", "advice"):
+            name = section + "." + key
             if value.startswith('"') and value.endswith('"'):
                 value = value[1:-1]
-            if not value or any(c in value for c in '"\\#;'):
+            if name == "core.excludesfile":
+                if not value or any(c in value for c in '"\\#;'):
+                    raise ValueError
+            elif value.lower() not in (BOOL if section in ("feature", "advice") else CONFIG_VALUES.get(name, ())):
                 raise ValueError
-            options[section + "." + key] = value
+            options[name] = value
     return options
 
 
@@ -94,20 +114,9 @@ def git_options(common, gitdir):
                 raise ValueError
     for path in (xdg / "git/config", home / ".gitconfig", common / "config"):
         options.update(config_options(path))
-    if options.get("extensions.worktreeconfig", "").lower() in ("true", "on", "yes", "1"):
+    if options.get("extensions.worktreeconfig", "").lower() in TRUE:
         options.update(config_options(gitdir / "config.worktree"))
-    for key, val in options.items():
-        if key == "core.worktree" or (key in ("core.bare", "core.sparsecheckout") and
-                                       val.lower() not in ("false", "off", "no", "0")):
-            raise ValueError
-        if key.startswith("extensions.") and key not in ("extensions.worktreeconfig", "extensions.objectformat"):
-            raise ValueError
-    if options.get("core.repositoryformatversion", "0") not in ("0", "1") or options.get(
-            "extensions.objectformat", "sha1").lower() not in ("sha1", "sha256"):
-        raise ValueError
-    fold = options.get("core.ignorecase", "false").lower()
-    if fold not in ("false", "off", "no", "0", "true", "on", "yes", "1"):
-        raise ValueError
+    fold = options.get("core.ignorecase", "false").lower() in TRUE
     excludes = xdg / "git/ignore"
     if "core.excludesfile" in options:
         value = options["core.excludesfile"]
@@ -117,7 +126,7 @@ def git_options(common, gitdir):
             excludes = None
         else:
             excludes = named
-    return fold in ("true", "on", "yes", "1"), excludes
+    return fold, excludes
 
 
 def matches(pattern, name, budget):

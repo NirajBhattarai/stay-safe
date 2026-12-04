@@ -18,9 +18,9 @@ def local_git_message(place, status):
         previous = "In the starting folder, " + previous
     location = f"in the {place}" if place == "starting folder" else f"at the {place}"
     ignore = f"add `/settings.local.json` at the end of `.claude/.gitignore` in the {place}"
-    check = (f"From the {place}, run `git check-ignore -q -- .claude/settings.local.json`. "
+    check = (f"Run `git -c core.fsmonitor=false check-ignore -q -- .claude/settings.local.json` from the {place}. "
              "Exit 0 means ignored, 1 means unignored. Any other status means the check failed.")
-    check_index = (f"From the {place}, run `git ls-files --error-unmatch -- .claude/settings.local.json`. "
+    check_index = (f"Run `git -c core.fsmonitor=false ls-files --error-unmatch -- .claude/settings.local.json` from the {place}. "
                    f"If Git lists the file, it is tracked. If it reports no match, check the ignore rules. {check}")
     diagnosis, step = {
         "tracked": ("Git tracks this file. A commit can include its local settings.",

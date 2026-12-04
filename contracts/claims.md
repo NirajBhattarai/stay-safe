@@ -431,6 +431,8 @@ Tests: [tests/keep_local_settings_local/](../tests/keep_local_settings_local/)
 - When I ignore `**/.claude/settings.local.json`, I see that the rule covers both root and nested copies. `test_git_status.py::test_leading_globstar_covers_root_and_nested_files_until_a_nearer_rule_wins`
 - When I keep an ignore file only in the index with the skip-worktree flag, I see a Git check for the ignore rule. `test_git_status.py::test_absent_skip_worktree_ignore_file_leaves_the_ignore_result_unknown`
 - When I scan with an invalid Git configuration, I see that stay-safe could not check how Git handles my file. `test_git_status.py::test_malformed_unrelated_git_setting_withholds_both_assurances_until_repaired`
+- When I use a Git setting value that stay-safe cannot interpret, I see that my Git configuration needs checking. `test_git_status.py::test_worktree_config_and_invalid_core_options_do_not_promise_the_wrong_git_status`
+- When I follow the suggested Git checks, I can check this copy without starting my configured filesystem monitor. `test_git_status.py::test_printed_status_checks_run_with_the_configured_filesystem_monitor_disabled`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
