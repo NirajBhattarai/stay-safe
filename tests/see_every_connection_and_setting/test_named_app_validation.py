@@ -1,7 +1,7 @@
 import json
 
 from stay_safe.report import inspect
-from tests.support import ConfigCase, copy_checkout, run_checkout, section
+from tests.support import ConfigCase, copy_checkout, run_checkout, section, without_rule_links
 
 
 class NamedAppValidationTests(ConfigCase):
@@ -115,12 +115,13 @@ class NamedAppValidationTests(ConfigCase):
                             self.assertEqual(run.returncode, 2 if invalid else 0)
                             self.assertNotRegex(run.stdout + run.stderr, r"\byes\b")
                             if fmt == "markdown":
-                                findings = section(run.stdout, "Findings")
-                                self.assertIn("`config-1:apps.notes`", findings)
+                                findings = section(without_rule_links(run.stdout), "Findings")
+                                for rule in ("automatic_tools", "destructive_tools"):
+                                    self.assertIn(f"Rule `{rule}` · setting `config-1:apps.notes`", findings)
                                 if invalid or enabled == "false":
                                     self.assertNotIn("`config-1:apps.cal", findings)
                                 else:
-                                    self.assertIn("`config-1:apps.cal.tools.archive`", findings)
+                                    self.assertIn("Rule `automatic_tools` · setting `config-1:apps.cal.tools.archive`", findings)
                                 label = f"`apps.cal.{field}`"
                                 if not invalid:
                                     self.assertIn("0 things not checked", run.stdout)
@@ -137,7 +138,8 @@ class NamedAppValidationTests(ConfigCase):
                             self.assertEqual(report["inspection_gaps"], ["config-1: " + message] if invalid else [])
                             rows = {row["name"]: row["observations"] for row in report["catalog"]}
                             risks = {risk["entry"] for risk in report["risks"]}
-                            self.assertIn("config-1:apps.notes", risks)
+                            self.assertEqual({r["rule"] for r in report["risks"] if r["entry"] == "config-1:apps.notes"},
+                                             {"automatic_tools", "destructive_tools"})
                             if enabled == "false":
                                 self.assertIn("disabled", rows["apps.cal"])
                             elif invalid:

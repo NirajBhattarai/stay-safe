@@ -48,7 +48,7 @@ class ReservedAppsTests(ConfigCase):
                 self.assertEqual([v for v in rows[app] if v.startswith("tool approval: ")], [f"tool approval: {app_mode}"])
                 if name == "codex_apps":
                     setup = section(render(report), "Your setup")
-                    line = next((s for s in setup.splitlines() if "MCP server `codex_apps`" in s), "")
+                    line = next((s for s in setup.splitlines() if s.startswith("- MCP server `codex_apps`:")), "")
                     self.assertIn("app tool approval comes from `[apps]`", line)
                     self.assertNotIn(f"approval `{server_mode}`", line)
 
