@@ -144,12 +144,12 @@ Tests: [tests/see_every_connection_and_setting/](../tests/see_every_connection_a
 
 ### Codex: Apps
 
-- When I set `features.apps = false`, I see my named apps marked off because of that setting. `test_config.py::test_named_apps_respect_the_apps_switch_in_each_file`
+- When I set `features.apps = false` and leave `features.connectors` unset, I see my named apps marked off. `test_config.py::test_named_apps_respect_the_apps_switch_in_each_file`
 - When I turn Apps off in only one of two files, I still see the app warnings from the file where Apps are on. `test_config.py::test_named_apps_respect_the_apps_switch_in_each_file`
 - When I turn apps off in `apps._default`, I see that apps my file doesn't name are off. `test_chatgpt_apps.py::test_chatgpt_apps_connection_says_whether_apps_not_named_can_change_data`
 - When I leave unnamed apps enabled, I see whether their access to destructive tools comes from `apps._default` or the Codex default. `test_chatgpt_apps.py::test_chatgpt_apps_connection_says_whether_apps_not_named_can_change_data`
 - When I disable `mcp_servers.codex_apps`, I see the ChatGPT Apps connection and its apps marked off in that file. `test_reserved_apps_server.py::test_disabled_reserved_name_turns_off_only_its_own_files_apps`
-- When I set tool approval on both `mcp_servers.codex_apps` and an app, I see that the app's setting governs its tool calls. `test_reserved_apps_server.py::test_reserved_server_approval_comes_from_apps_instead_of_its_tool_settings`
+- When I set approval on the reserved server and on an app, I see the app's policy govern app calls. `test_reserved_apps_server.py::test_reserved_server_approval_comes_from_apps_instead_of_its_tool_settings`
 - When I set tool filters on `mcp_servers.codex_apps`, I see a note that Codex sessions ignore that server's filters. `test_reserved_apps_server.py::test_sessions_ignore_tool_filters_only_on_the_reserved_server`
 - When I disable `codex_apps` with full access and approval set to `never`, I see a tool approval warning only if another MCP server is enabled. `test_reserved_apps_server.py::test_disabled_reserved_name_does_not_supply_a_full_access_tool_connection`
 - When I set an app or tool's approval to `auto`, `prompt`, `writes` or `approve`, I see that mode beside the app or tool. `test_named_app_validation.py::test_app_and_tool_accept_each_codex_approval_mode`
@@ -173,7 +173,6 @@ Tests: [tests/see_every_connection_and_setting/](../tests/see_every_connection_a
 ### Codex: Saved approvals
 
 - When I scan a rules file with several saved approvals, I see a separate entry for each one, identified by its line number. `test_saved_rules.py::test_saved_lines_keep_line_numbers_part_counts_and_broad_labels`
-- When I put a second file ending in `.rules` beside my saved approval, I see the approval and a warning that other rules files weren't checked. `test_other_rules_files.py::test_rules_named_directory_adds_no_gap_and_the_saved_approval_stays_visible`
 - When I put a folder ending in `.rules` beside my saved approval, I see the approval without an extra-file warning. `test_other_rules_files.py::test_rules_named_directory_adds_no_gap_and_the_saved_approval_stays_visible`
 - When I put a file named `.rules` beside my saved approval, I see the approval without an extra-file warning. `test_other_rules_files.py::test_only_a_rules_extension_adds_a_gap`
 - When I put `team.rules` beside my saved approval, I see the approval and an extra-file warning. `test_other_rules_files.py::test_only_a_rules_extension_adds_a_gap`
