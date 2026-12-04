@@ -1,9 +1,10 @@
 import json
 import os
 import subprocess
+import sys
 import unittest
 
-from tests.support import ConfigCase, INCOMPLETE, agent_home, run_home
+from tests.support import ConfigCase, INCOMPLETE, ROOT, agent_home, run_home, tree_state
 
 
 LOCAL = ".claude/settings.local.json"
@@ -112,3 +113,62 @@ class GitStatusTests(ConfigCase):
         self.assertIn(UNKNOWN, gap)
         self.assertIn("git ls-files", gap)
         self.assertNotIn("Git does not track", gap)
+
+    def test_recommended_rule_wins_over_an_existing_nearer_negation(self):
+        self.git(self.repo, "config", "--global", "core.excludesFile", "~/.gitignore_global")
+        (self.home / ".gitignore_global").write_text("settings.local.json\n")
+        self.compare(self.repo, self.gaps(self.repo)[0], IGNORED)
+        nearer = self.repo / ".claude/.gitignore"
+        nearer.write_text("!settings.local.json\n")
+        gap, = self.gaps(self.repo)
+        self.compare(self.repo, gap, ELIGIBLE)
+        self.assertIn("/settings.local.json at the end of .claude/.gitignore", gap)
+        nearer.write_text(nearer.read_text() + "/settings.local.json\n")
+        self.compare(self.repo, self.gaps(self.repo)[0], IGNORED)
+
+    def test_ordinary_reports_leave_settings_unopened_and_the_repository_unchanged(self):
+        self.git(self.repo, "config", "core.excludesFile", str(self.repo / LOCAL))
+        before = tree_state(self.repo)
+        script = """
+import os
+import sys
+from stay_safe.cli import main
+def guard(event, args):
+    if event in ("subprocess.Popen", "os.system", "os.exec", "os.posix_spawn"):
+        raise AssertionError("ran a program")
+    if event == "open" and isinstance(args[0], (str, bytes)) and os.path.basename(os.fsdecode(args[0])) == "settings.local.json":
+        raise AssertionError("opened local settings")
+sys.addaudithook(guard)
+raise SystemExit(main(sys.argv[1:]))
+"""
+        for kind in ("markdown", "json", "sarif"):
+            with self.subTest(kind=kind):
+                result = subprocess.run([sys.executable, "-B", "-c", script, "--agent", "claude", "--format", kind],
+                                        cwd=self.repo, env={"HOME": str(self.home), "PYTHONPATH": str(ROOT),
+                                                            "GIT_CONFIG_NOSYSTEM": "1"}, capture_output=True,
+                                        text=True, timeout=10)
+                self.assertEqual((result.returncode, result.stderr), (2, INCOMPLETE))
+                self.assertIn("Git does not track this file", result.stdout)
+                self.assertIn("git check-ignore", result.stdout)
+                self.assertNotIn(str(self.home), result.stdout)
+                self.assertNotIn("PRIVATE-CONTENTS", result.stdout)
+        self.assertEqual(tree_state(self.repo), before)
+
+    def test_leading_globstar_covers_root_and_nested_files_until_a_nearer_rule_wins(self):
+        sub = self.repo / "nested"
+        sub.mkdir()
+        self.local(sub)
+        global_dir = self.home / ".config/git"
+        global_dir.mkdir(parents=True)
+        pattern = "**/.claude/settings.local.json\n"
+        for ignore in (self.repo / ".gitignore", global_dir / "ignore"):
+            with self.subTest(rule_source=ignore.name):
+                ignore.write_text(pattern)
+                gaps = self.gaps(sub)
+                self.compare(sub, next(g for g in gaps if "starting folder" in g), IGNORED)
+                self.compare(self.repo, next(g for g in gaps if "repository root" in g), IGNORED)
+                nearer = sub / ".claude/.gitignore"
+                nearer.write_text("!settings.local.json\n")
+                self.compare(sub, next(g for g in self.gaps(sub) if "starting folder" in g), ELIGIBLE)
+                nearer.unlink()
+                ignore.unlink()

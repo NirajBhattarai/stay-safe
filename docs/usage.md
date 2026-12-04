@@ -14,6 +14,10 @@ To scan a particular Claude file, append `--agent claude --config /path/to/setti
 
 Claude Code command hooks appear as programs and HTTP hooks as network access. Commands and addresses are withheld. Account data, managed settings and plugin contents are outside discovery. The 0.3.1 release skips `.claude/settings.local.json`. Starting with the [project-local discovery change](https://github.com/chalkbadger/stay-safe/commit/a807b2b60223c22d1aae6852f32663b1d0c830bb), a project containing that file gets a Claude Code report naming it as unchecked and exit status 2. Local discovery on macOS and Linux also checks for an unread local file at the repository root, or at the main checkout for a linked worktree. An older copy can still exist in the starting folder. [Claude Code’s local settings locations](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L83-L95). See the [Claude Code meanings table](../harnesses/claude-code.md) for supported settings and sources.
 
+For each local settings file it finds in a supported Git checkout, stay-safe reports whether Git already tracks it or an ordinary `git add .` from the repository root would pick it up. A tracked file stays tracked after you ignore it. For untracked files, the check considers global, repository and per-folder [Git ignore rules](https://git-scm.com/docs/gitignore). The result describes this checkout today. It cannot tell whether anyone received a copy.
+
+stay-safe reads Git metadata without running Git, opening local settings or printing ignore rules. It supports ordinary indexes and common ignore patterns, including negation and ignored parent folders. If a setup needs other Git configuration, a split or sparse index, or rules it cannot interpret, the report gives a read-only Git command for that copy. The contents remain unchecked in every case.
+
 With `--format json`, a single report is an object with a `harness` field. For two agents the outer object contains a `reports` array, with Codex first and Claude Code second.
 
 ## Check which credential names a command receives

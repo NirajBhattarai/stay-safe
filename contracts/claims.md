@@ -20,7 +20,8 @@
 [1](#hooks_that_keep_work_going-i-can-see-which-hooks-can-keep-claude-a-subagent-or-a-teammate-working-and-how-to-remove-each-one). Find and remove hooks that keep Claude, a subagent or a teammate working\
 [2](#check_workspace_settings-i-name-my-codex-workspace-and-see-when-my-settings-grant-commands-write-access-to-its-project-settings-directory). Check whether Codex settings let commands write to the project settings directory\
 [3](#check_credential_names-i-can-choose-whether-to-reveal-the-common-credential-names-my-command-received). Choose whether to show credential names a command received\
-[4](#check_header_credentials-before-i-share-my-codex-settings-i-can-check-which-server-headers-need-my-attention). Review server headers before sharing Codex settings
+[4](#check_header_credentials-before-i-share-my-codex-settings-i-can-check-which-server-headers-need-my-attention). Review server headers before sharing Codex settings\
+[5](#keep_local_settings_local-i-can-tell-whether-git-can-pick-up-my-local-claude-code-settings). Keep local Claude Code settings out of commits
 
 ### Decide what to do next
 
@@ -414,6 +415,20 @@ Tests: [tests/check_header_credentials/](../tests/check_header_credentials/)
 - When I spell Authorization two ways, I see which entries contain bearer tokens to remove. `test_headers.py::test_case_variant_bearers_identify_every_entry_to_remove`
 - When I check two files with mixed headers, I see each result at its position or setting alongside my other findings and gaps. `test_headers.py::test_mixed_tables_keep_positions_snapshots_and_other_results`
 - When I check headers, I see the usual results for disabled servers and for environment values passed to commands. `test_headers.py::test_opt_in_keeps_disabled_servers_and_stdio_outside_the_header_check`
+
+## [keep_local_settings_local] I can tell whether Git can pick up my local Claude Code settings.
+Issue: https://github.com/chalkbadger/stay-safe/issues/80
+Tests: [tests/keep_local_settings_local/](../tests/keep_local_settings_local/)
+
+- When I stage my local settings and then ignore them, I see how to stop tracking the file and keep my copy. `test_git_status.py::test_ignore_before_staging_and_ignore_after_staging`
+- When I add an effective ignore rule before staging my local settings, I see that no further change is needed. `test_git_status.py::test_ignore_before_staging_and_ignore_after_staging`
+- When I override a global ignore rule in my repository, I see the result of the rule Git applies. `test_git_status.py::test_global_repository_and_nearer_rules_follow_git`
+- When I keep different copies in the starting folder and repository root, I see the Git status of each copy. `test_git_status.py::test_separate_starting_folder_and_repository_root`
+- When I stage my local settings in a linked worktree, I see that only the linked copy is tracked. `test_git_status.py::test_linked_and_main_checkouts_have_separate_indexes`
+- When I scan with an unreadable index or ignore file, I see which local Git check answers the remaining question. `test_git_status.py::test_unknown_index_and_ignore_information_give_read_only_checks`
+- When I follow the suggested ignore edit after a nearer rule allowed the file, I see that Git now ignores my copy. `test_git_status.py::test_recommended_rule_wins_over_an_existing_nearer_negation`
+- When I set Git's ignore file to the local settings themselves, I see a local Git check without exposing or changing my settings. `test_git_status.py::test_ordinary_reports_leave_settings_unopened_and_the_repository_unchanged`
+- When I ignore `**/.claude/settings.local.json`, I see that the rule covers both root and nested copies. `test_git_status.py::test_leading_globstar_covers_root_and_nested_files_until_a_nearer_rule_wins`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
