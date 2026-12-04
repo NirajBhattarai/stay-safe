@@ -36,6 +36,14 @@ jobs:
         env:
           STAY_SAFE_REFERENCE_PYTHON: ${{ steps.reference.outputs.python-path }}
           STAY_SAFE_EVIDENCE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      - name: Require a real Codex home with an invalid UTF-8 name
+        if: runner.os == 'Linux' && matrix.python == '3.11'
+        run: |
+          python - <<'PYTHON'
+          from tests.check_every_installed_agent.test_codex_home_selection import CodexHomeSelectionTests
+
+          CodexHomeSelectionTests('test_existing_non_unicode_folder_reads_and_labels_the_default_codex_files').debug()
+          PYTHON
       - name: Run both source quickstarts with Apple's Python
         if: matrix.os == 'macos-latest' && matrix.python == '3.9'
         run: |
