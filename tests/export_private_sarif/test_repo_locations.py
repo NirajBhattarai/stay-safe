@@ -77,9 +77,9 @@ class RepoLocationTests(ConfigCase):
         (home / "rules" / "default.rules").write_text('prefix_rule(pattern=["PRIVATE_COMMAND"], decision="allow")')
         self.git("add", "--", "home")
         self.commit()
-        discovered = self.export("--agent", "codex", env={"CODEX_HOME": str(home)})
-        self.assertIn(APPROVAL, discovered)
-        self.assertFalse(any(discovered.values()))
+        result, run = self.run_export("--agent", "codex", env={"CODEX_HOME": str(home)})
+        self.assertIn("commands_without_prompts", {item["ruleId"] for item in run["results"]})
+        self.assertNotIn('"physicalLocation"', result.stdout)
         self.assertFalse(any(self.export("--rules", home / "rules" / "default.rules").values()))
 
     def test_symlinks_and_paths_that_leave_the_checkout_keep_locations_private(self):
