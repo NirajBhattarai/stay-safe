@@ -132,9 +132,9 @@ Tests: [tests/see_every_connection_and_setting/](../tests/see_every_connection_a
 ### Codex: Files and defaults
 
 - When I configure a Codex notification command, I see `notify` in the catalog with the command withheld. `test_config.py::test_known_configuration_has_exact_named_catalog_and_risks`
-- When I configure a Codex notification command, I see a finding that the setting can start a program. `test_config.py::test_known_configuration_has_exact_named_catalog_and_risks`
-- When I scan two files with different approval policies, I see each policy under its file’s label. `test_config.py::test_files_remain_independent_and_identity_preserves_dotted_name`
-- When I scan a file with a period in an MCP server’s name, I see the whole name quoted in its JSON entry ID. `test_config.py::test_files_remain_independent_and_identity_preserves_dotted_name`
+- When I configure a Codex notification command, I see a finding that `notify` can start a program. `test_config.py::test_known_configuration_has_exact_named_catalog_and_risks`
+- When I scan two files with different approval policies, I see each policy under its file's label. `test_config.py::test_files_remain_independent_and_identity_preserves_dotted_name`
+- When I scan a file with a period in an MCP server's name, I see the whole name quoted in its JSON entry ID. `test_config.py::test_files_remain_independent_and_identity_preserves_dotted_name`
 - When I run the saved-scan example, I see the tool-description flag for `team.api` beside its `approve` policy from the second file. `test_saved_scan_example.py::test_published_example_pairs_the_flag_with_the_selected_snapshot`
 - When I have no default Codex config file, I see the report open by saying it checked the defaults. `test_defaults.py::test_absent_config_opens_with_the_defaults_even_when_saved_approvals_are_read`
 - When I have no default Codex config file, I see which defaults stay-safe checked for command environments and ChatGPT Apps. `test_defaults.py::test_both_formats_report_cited_defaults_and_retained_gaps`
@@ -146,47 +146,47 @@ Tests: [tests/see_every_connection_and_setting/](../tests/see_every_connection_a
 
 - When I set `features.apps = false`, I see my named apps marked off because of that setting. `test_config.py::test_named_apps_respect_the_apps_switch_in_each_file`
 - When I turn Apps off in only one of two files, I still see the app warnings from the file where Apps are on. `test_config.py::test_named_apps_respect_the_apps_switch_in_each_file`
-- When I turn apps off in `apps._default`, I see that apps my file doesn’t name are off. `test_chatgpt_apps.py::test_chatgpt_apps_connection_says_whether_apps_not_named_can_change_data`
-- When I leave unnamed apps enabled, I see whether their destructive tools are enabled by `apps._default` or by the Codex default. `test_chatgpt_apps.py::test_chatgpt_apps_connection_says_whether_apps_not_named_can_change_data`
+- When I turn apps off in `apps._default`, I see that apps my file doesn't name are off. `test_chatgpt_apps.py::test_chatgpt_apps_connection_says_whether_apps_not_named_can_change_data`
+- When I leave unnamed apps enabled, I see whether their access to destructive tools comes from `apps._default` or the Codex default. `test_chatgpt_apps.py::test_chatgpt_apps_connection_says_whether_apps_not_named_can_change_data`
 - When I disable `mcp_servers.codex_apps`, I see the ChatGPT Apps connection and its apps marked off in that file. `test_reserved_apps_server.py::test_disabled_reserved_name_turns_off_only_its_own_files_apps`
-- When I set tool approval on both `mcp_servers.codex_apps` and an app, I see that the app’s setting governs its tool calls. `test_reserved_apps_server.py::test_reserved_server_approval_comes_from_apps_instead_of_its_tool_settings`
-- When I set tool filters on `mcp_servers.codex_apps`, I see a note that Codex sessions ignore that server’s filters. `test_reserved_apps_server.py::test_sessions_ignore_tool_filters_only_on_the_reserved_server`
+- When I set tool approval on both `mcp_servers.codex_apps` and an app, I see that the app's setting governs its tool calls. `test_reserved_apps_server.py::test_reserved_server_approval_comes_from_apps_instead_of_its_tool_settings`
+- When I set tool filters on `mcp_servers.codex_apps`, I see a note that Codex sessions ignore that server's filters. `test_reserved_apps_server.py::test_sessions_ignore_tool_filters_only_on_the_reserved_server`
 - When I disable `codex_apps` with full access and approval set to `never`, I see a tool approval warning only if another MCP server is enabled. `test_reserved_apps_server.py::test_disabled_reserved_name_does_not_supply_a_full_access_tool_connection`
-- When I set an app or tool’s approval to `auto`, `prompt`, `writes` or `approve`, I see that mode beside the app or tool. `test_named_app_validation.py::test_app_and_tool_accept_each_codex_approval_mode`
+- When I set an app or tool's approval to `auto`, `prompt`, `writes` or `approve`, I see that mode beside the app or tool. `test_named_app_validation.py::test_app_and_tool_accept_each_codex_approval_mode`
 
 ### Codex: Invalid App settings
 
 - I see which named App has an invalid `open_world_enabled` boolean, and I can still review the other App's configured tools. `test_named_app_validation.py::test_invalid_open_world_flag_names_the_app_and_preserves_its_sibling`
-- When I write `open_world_enabled = "false"` for an app, I see both the error and the fix tell me to remove the quotes. `test_named_app_validation.py::test_markdown_explains_how_to_correct_a_quoted_boolean`
+- When I write `open_world_enabled = "false"` for an app, I see instructions to remove the quotes in both the error and the fix. `test_named_app_validation.py::test_markdown_explains_how_to_correct_a_quoted_boolean`
 - When I quote `open_world_enabled` or `destructive_enabled` on an app or in `apps._default`, I see which setting prevents Codex from loading the file. `test_named_app_validation.py::test_both_flags_reject_the_file_and_preserve_independent_app_settings`
 - When I give one app an invalid tool flag, I still see the approval warning for another app with its own policy. `test_named_app_validation.py::test_both_flags_reject_the_file_and_preserve_independent_app_settings`
 - When I give a disabled app an invalid tool flag, I see both the error and the reason the app is off. `test_named_app_validation.py::test_invalid_flag_on_a_disabled_app_keeps_the_off_reason_and_only_the_validation_gap`
 - I give a named App an invalid tool setting, and both reports name the field and drop the affected App's tool risks while preserving a valid sibling App's configured findings. `test_named_app_validation.py::test_app_tool_load_errors_name_the_field_in_both_formats`
-- When I use `0` or `1` to enable an app’s tools or an individual tool, I see that Codex can’t load the file because the setting isn’t a boolean. `test_named_app_validation.py::test_app_and_tool_flags_reject_integer_zero_and_one`
-- When I give a tool whose name is withheld an invalid approval mode, I see the load error on the app’s other tool. `test_named_app_validation.py::test_withheld_invalid_tool_marks_all_public_tools_unloadable_unless_apps_are_off`
+- When I use `0` or `1` to enable an app's tools or an individual tool, I see that Codex can't load the file because the setting isn't a boolean. `test_named_app_validation.py::test_app_and_tool_flags_reject_integer_zero_and_one`
+- When I give a tool whose name is withheld an invalid approval mode, I see the load error on the app's other tool. `test_named_app_validation.py::test_withheld_invalid_tool_marks_all_public_tools_unloadable_unless_apps_are_off`
 - When I turn Apps off and an app has an invalid tool approval mode, I see its other tool marked off by `features.apps = false`. `test_named_app_validation.py::test_withheld_invalid_tool_marks_all_public_tools_unloadable_unless_apps_are_off`
 - When I give `apps._default` an invalid approval mode, I see the error on `apps._default`. `test_named_app_validation.py::test_invalid_default_mode_is_attributed_to_its_declaration_and_an_independent_app_can_override_it`
-- When I set a named app’s approval to `approve` despite an invalid default, I still see the approval warning for that app. `test_named_app_validation.py::test_invalid_default_mode_is_attributed_to_its_declaration_and_an_independent_app_can_override_it`
-- When I give a disabled app’s tool an invalid setting and its name is withheld, I see `*` in place of the tool name in the error. `test_named_app_validation.py::test_disabled_app_reports_a_malformed_setting_when_its_tool_name_is_withheld`
-- When I give `apps._default.destructive_enabled` an invalid value, I see the error and learn that destructive tools are unknown for apps my file doesn’t name. `test_chatgpt_apps.py::test_invalid_template_leaves_apps_not_named_unknown_and_keeps_its_gap`
+- When I set a named app's approval to `approve` despite an invalid default, I still see the approval warning for that app. `test_named_app_validation.py::test_invalid_default_mode_is_attributed_to_its_declaration_and_an_independent_app_can_override_it`
+- When I give a disabled app's tool an email address as its name and an invalid setting, I see `*` in place of the address in the error. `test_named_app_validation.py::test_disabled_app_reports_a_malformed_setting_when_its_tool_name_is_withheld`
+- When I give `apps._default.destructive_enabled` an invalid value, I see the error and a note that access to destructive tools is unknown for unnamed apps. `test_chatgpt_apps.py::test_invalid_template_leaves_apps_not_named_unknown_and_keeps_its_gap`
 
 ### Codex: Saved approvals
 
 - When I scan a rules file with several saved approvals, I see a separate entry for each one, identified by its line number. `test_saved_rules.py::test_saved_lines_keep_line_numbers_part_counts_and_broad_labels`
-- When I put another `.rules` file beside my saved approval, I see the approval and a warning that other rules files weren’t checked. `test_other_rules_files.py::test_rules_named_directory_adds_no_gap_and_the_saved_approval_stays_visible`
-- When I put a folder whose name ends in `.rules` beside my saved approval, I see the approval without an extra-file warning. `test_other_rules_files.py::test_rules_named_directory_adds_no_gap_and_the_saved_approval_stays_visible`
+- When I put a second file ending in `.rules` beside my saved approval, I see the approval and a warning that other rules files weren't checked. `test_other_rules_files.py::test_rules_named_directory_adds_no_gap_and_the_saved_approval_stays_visible`
+- When I put a folder ending in `.rules` beside my saved approval, I see the approval without an extra-file warning. `test_other_rules_files.py::test_rules_named_directory_adds_no_gap_and_the_saved_approval_stays_visible`
 - When I put a file named `.rules` beside my saved approval, I see the approval without an extra-file warning. `test_other_rules_files.py::test_only_a_rules_extension_adds_a_gap`
 - When I put `team.rules` beside my saved approval, I see the approval and an extra-file warning. `test_other_rules_files.py::test_only_a_rules_extension_adds_a_gap`
 - When I put a symbolic link or a named pipe beside my saved approval, I see the same report as before. `test_other_rules_files.py::test_symlinks_and_pipes_add_no_rules_gap_and_preserve_the_approval`
-- When I scan a saved approval and stay-safe can’t tell whether a neighboring entry is a file, I see that warning alongside my approval. `test_other_rules_files.py::test_an_uninspectable_sibling_reports_an_incomplete_check_and_preserves_the_approval`
+- When I scan a saved approval and stay-safe can't tell whether a neighboring entry is a file, I see that warning alongside my approval. `test_other_rules_files.py::test_an_uninspectable_sibling_reports_an_incomplete_check_and_preserves_the_approval`
 
 ### Codex: Writable folders
 
-- When I configure extra writable folders without passing `--workspace`, I see that the project’s `.codex` folder wasn’t checked, with the extra folder paths withheld. `test_unlisted_settings.py::test_active_writable_roots_give_a_gap_and_no_entry_or_risk`
+- When I configure extra writable folders without passing `--workspace`, I see that the project's `.codex` folder wasn't checked, with the extra folder paths withheld. `test_unlisted_settings.py::test_active_writable_roots_give_a_gap_and_no_entry_or_risk`
 
 ### Codex: Skills and environments
 
-- When I keep both skills and `environments.toml` in my Codex folder, I see both listed under “Not checked” with their contents withheld. `test_skills_and_environments.py::test_skills_and_environments_toml_each_give_their_own_gap`
+- When I keep both skills and `environments.toml` in my Codex folder, I see both listed under "Not checked" with their contents withheld. `test_skills_and_environments.py::test_skills_and_environments_toml_each_give_their_own_gap`
 - When I keep a skill under `~/.agents/skills`, I see that folder under "Not checked" even if I move my Codex home or also keep skills in `$CODEX_HOME/skills`. `test_skills_and_environments.py::test_user_skills_name_the_folder_to_review_with_either_codex_home`
 - When I set `CODEX_HOME` to `~/.agents`, I see one review location for my skills. `test_skills_and_environments.py::test_one_review_location_when_codex_home_is_the_agents_folder`
 - When I reach one skills folder both as my Codex skills folder and as `~/.agents/skills`, through `..`, a link or different letter case, I see one review location for my skills. `test_skills_and_environments.py::test_one_review_location_when_both_skills_paths_reach_the_same_folder`
@@ -194,25 +194,25 @@ Tests: [tests/see_every_connection_and_setting/](../tests/see_every_connection_a
 - When I keep a skill in my Codex skills folder and stay-safe can't list a folder under `~/.agents/skills`, I see both the skills gap and the folder it could not check. `test_skills_and_environments.py::test_a_found_skill_and_an_unlistable_user_skills_folder_each_give_their_gap`
 - When I run stay-safe with an empty `HOME` or a home folder it cannot look up, I see that it could not check `~/.agents/skills` and how to fix that. `test_skills_and_environments.py::test_unknown_home_folder_names_the_user_skills_folder_it_could_not_check`
 - When I keep my only user skill in a hidden folder under `~/.agents/skills`, I see no warning about uninspected skills. `test_skills_and_environments.py::test_user_skill_discovery_observes_the_existing_search_boundaries`
-- When I link to a hidden user skill from a folder that stay-safe searches, I see `~/.agents/skills` listed under “Not checked”. `test_skills_and_environments.py::test_user_skill_discovery_observes_the_existing_search_boundaries`
-- When I have a short path and a longer link to the same skill in my Codex skills folder, I see the skills listed under “Not checked”. `test_skills_and_environments.py::test_a_skill_in_the_skills_folder_gives_the_gap_and_exits_2`
-- When I make `environments.toml` a folder in my Codex home, I see that stay-safe couldn’t check it because it isn’t a regular file. `test_skills_and_environments.py::test_environments_toml_that_is_not_a_file_gives_its_own_gap`
-- When I link my Codex skills folder to a folder I can’t open, I see that stay-safe could not check my skills. `test_skills_and_environments.py::test_permission_error_on_a_linked_skills_folder_reports_failure`
+- When I link to a hidden user skill from a folder that stay-safe searches, I see `~/.agents/skills` listed under "Not checked". `test_skills_and_environments.py::test_user_skill_discovery_observes_the_existing_search_boundaries`
+- When I have a short path and a longer link to the same skill in my Codex skills folder, I see the skills listed under "Not checked". `test_skills_and_environments.py::test_a_skill_in_the_skills_folder_gives_the_gap_and_exits_2`
+- When I make `environments.toml` a folder in my Codex home, I see that stay-safe couldn't check it because it isn't a regular file. `test_skills_and_environments.py::test_environments_toml_that_is_not_a_file_gives_its_own_gap`
+- When I link my Codex skills folder to a folder I can't open, I see that stay-safe could not check my skills. `test_skills_and_environments.py::test_permission_error_on_a_linked_skills_folder_reports_failure`
 
 ### Claude Code: Settings files
 
 - When I select a Claude Code settings file with a JSON syntax error, I see the line where the parser stopped. `test_claude_settings.py::test_unreadable_files_give_a_gap_and_no_entries`
-- When I select a symbolic link as my Claude Code settings file, I see that stay-safe couldn’t read the settings. `test_claude_settings.py::test_unreadable_files_give_a_gap_and_no_entries`
-- When I select a Claude Code settings file that doesn’t exist, I see that stay-safe couldn’t find it. `test_claude_settings.py::test_unreadable_files_give_a_gap_and_no_entries`
+- When I select a symbolic link as my Claude Code settings file, I see that stay-safe couldn't read the settings. `test_claude_settings.py::test_unreadable_files_give_a_gap_and_no_entries`
+- When I select a Claude Code settings file that doesn't exist, I see that stay-safe couldn't find it. `test_claude_settings.py::test_unreadable_files_give_a_gap_and_no_entries`
 - When I scan a Claude Code file with valid JSON but invalid settings, I still see its file label in the read summary. `test_claude_settings.py::test_read_summary_counts_parsed_files_even_when_all_fields_are_invalid`
 - When I scan a project with user settings and `.claude/settings.json`, I see each file counted once. `test_claude_programs.py::test_discovery_reads_the_project_file_in_the_current_folder_once`
-- When I scan a project whose `.claude` folder can’t be opened, I see that its settings weren’t checked. `test_claude_programs.py::test_unreadable_project_folder_is_a_named_gap`
+- When I scan a project whose `.claude` folder can't be opened, I see that its settings weren't checked. `test_claude_programs.py::test_unreadable_project_folder_is_a_named_gap`
 
 ### Claude Code: Permission mode
 
 - When I set a supported Claude Code permission mode, I see the mode I set. `test_claude_settings.py::test_each_permission_mode_is_listed_and_only_bypass_runs_without_asking`
-- When I set the permission mode to `auto`, I see that stay-safe didn’t assess the classifier’s decisions. `test_claude_settings.py::test_each_permission_mode_is_listed_and_only_bypass_runs_without_asking`
-- When I omit the Claude Code permission mode, I see why stay-safe can’t tell which mode Claude Code will start in. `test_claude_settings.py::test_absent_and_invalid_modes_are_gaps_not_guesses`
+- When I set the permission mode to `auto`, I see that stay-safe didn't assess the classifier's decisions. `test_claude_settings.py::test_each_permission_mode_is_listed_and_only_bypass_runs_without_asking`
+- When I omit the Claude Code permission mode, I see why stay-safe can't tell which mode Claude Code will start in. `test_claude_settings.py::test_absent_and_invalid_modes_are_gaps_not_guesses`
 - When I set an invalid Claude Code permission mode, I see that the value was withheld. `test_claude_settings.py::test_absent_and_invalid_modes_are_gaps_not_guesses`
 - When I set plan mode only in my shared project settings, I see that mode in discovery without a missing-mode warning. `test_claude_settings.py::test_project_mode_resolves_the_missing_mode_only_during_discovery`
 - When I leave the permission mode unset in my Claude settings, I see how to set it. `test_claude_settings.py::test_missing_mode_advice_offers_an_edit_when_no_mode_is_set`
@@ -224,11 +224,11 @@ Tests: [tests/see_every_connection_and_setting/](../tests/see_every_connection_a
 - When I allow Bash commands or web fetches in Claude Code, I see each supported rule by number with its tool name and without the full rule text. `test_claude_settings.py::test_allow_rules_for_shell_commands_and_web_fetches`
 - When I turn off the sandbox in my Claude Code settings, I see `sandbox.enabled` listed as `false`. `test_claude_settings.py::test_allow_rules_for_shell_commands_and_web_fetches`
 - I add Claude Code ask or deny rules and settings stay-safe doesn't read, and see them under "Not checked" without their values. `test_claude_settings.py::test_ask_and_deny_rules_and_uncovered_settings_are_gaps`
-- When I give a Claude Code permission list or sandbox setting the wrong type of value, I see which field couldn’t be checked. `test_claude_settings.py::test_malformed_permission_lists_and_sandbox_fields_name_the_field`
+- When I give a Claude Code permission list or sandbox setting the wrong type of value, I see which field couldn't be checked. `test_claude_settings.py::test_malformed_permission_lists_and_sandbox_fields_name_the_field`
 - When I put a non-text value in a Claude allow list, I see its rule number and the findings for valid rules. `test_claude_settings.py::test_allow_list_reports_non_text_positions_and_keeps_valid_rules`
 - When I have several malformed rules in a Claude allow list, I see their positions in order and one repair step per affected file. `test_claude_settings.py::test_malformed_allow_rules_have_ordered_positions_and_one_repair_per_file`
 - When I turn on sandboxing, I see whether the file sets automatic Bash approval or leaves it to a version-dependent default. `test_claude_settings.py::test_sandbox_approval_is_version_dependent_only_when_enabled_and_unset`
-- When I configure only a Claude Code ask rule, I see that its matches weren’t checked. `test_claude_settings.py::test_ask_only_rules_name_the_unchecked_list_without_a_finding`
+- When I configure only a Claude Code ask rule, I see that its matches weren't checked. `test_claude_settings.py::test_ask_only_rules_name_the_unchecked_list_without_a_finding`
 
 ### Claude Code: Hooks
 
