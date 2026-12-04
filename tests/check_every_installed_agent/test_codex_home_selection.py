@@ -25,8 +25,8 @@ class CodexHomeSelectionTests(CodexHomeCase):
             report = json.loads(output.getvalue())
             self.assertEqual((status, report['inspection_gaps']), (0, []))
             self.assertIn('commands_without_prompts', [risk['rule'] for risk in report['risks']])
-            rules = [entry['observations'] for entry in report['catalog'] if entry['id'].startswith('rules-')]
-            self.assertEqual(rules, [['program: git', 'tokens: 2']])
+            approvals = [risk['configured_evidence'] for risk in report['risks'] if risk['rule'] == 'saved_approval']
+            self.assertEqual(approvals, [['program: git', 'tokens: 2']])
             with redirect_stdout(io.StringIO()) as output:
                 self.assertEqual(main(['--agent', 'codex', '--format', 'markdown']), 0)
             self.assertIn('**Config file `~/.codex/config.toml`**', output.getvalue())
@@ -50,6 +50,13 @@ class CodexHomeSelectionTests(CodexHomeCase):
             raise
         shutil.copytree(self.work, existing, dirs_exist_ok=True)
         self.assert_default_codex_report({'CODEX_HOME': str(existing)})
+
+    @unittest.skipUnless(os.supports_bytes_environ, 'Unix byte-valued environment')
+    def test_non_unicode_override_selects_default_home_even_if_directory_lookup_succeeds(self):
+        override = os.fsdecode(os.fsencode(self.root) + b'/present-\xff')
+        with patch.dict(os.environ, {'HOME': str(self.home), 'CODEX_HOME': override}, clear=True), \
+                patch.object(Path, 'is_dir', return_value=True):
+            self.assertEqual(codex_home(), (self.home / '.codex', None))
 
     @unittest.skipUnless(os.supports_bytes_environ, 'Unix byte-valued environment')
     def test_non_unicode_override_does_not_select_codex_in_a_claude_only_home(self):

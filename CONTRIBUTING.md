@@ -55,10 +55,14 @@ the product-claim folders.
 Record the failing setup call and its exact error in the PR. Skip only when that
 operation returns the error that makes the setup impossible. Keep the scan and
 its assertions outside the skip handler. A wrong report must fail the test.
+For a known bug, link its issue and keep the assertion running. If you mark
+the failure as expected, an unexpected pass must fail CI.
 
 Check whether a user could reach the same state on another volume or through a
-different path. Run the common behavior on every supported platform and require
-a CI job that can exercise the real case to fail if it skips. [#411](https://github.com/chalkbadger/stay-safe/issues/411)
+different path. Where setup is impossible, test the decision with a simulated
+filesystem. Run the common case on every supported platform. Require a CI job
+that can exercise the real case to fail if it skips. Recheck remaining skips
+when CI images change. [#411](https://github.com/chalkbadger/stay-safe/issues/411)
 shows why this matters for a folder with an invalid UTF-8 name.
 
 ### Writing report messages and claims
