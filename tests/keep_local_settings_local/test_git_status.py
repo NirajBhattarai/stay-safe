@@ -172,3 +172,31 @@ raise SystemExit(main(sys.argv[1:]))
                 self.compare(sub, next(g for g in self.gaps(sub) if "starting folder" in g), ELIGIBLE)
                 nearer.unlink()
                 ignore.unlink()
+
+    def test_absent_skip_worktree_ignore_file_leaves_the_ignore_result_unknown(self):
+        rule = self.repo / ".gitignore"
+        rule.write_text(LOCAL + "\n")
+        self.git(self.repo, "add", "--", ".gitignore")
+        self.git(self.repo, "update-index", "--skip-worktree", ".gitignore")
+        rule.unlink()
+        self.assertEqual(self.git(self.repo, "check-ignore", "-q", "--", LOCAL), 0)
+        gap, = self.gaps(self.repo)
+        self.assertIn("Git does not track this file", gap)
+        self.assertIn("git check-ignore", gap)
+        self.git(self.repo, "update-index", "--no-skip-worktree", ".gitignore")
+        self.compare(self.repo, self.gaps(self.repo)[0], ELIGIBLE)
+
+    def test_malformed_unrelated_git_setting_withholds_both_assurances_until_repaired(self):
+        config = self.repo / ".git/config"
+        original = config.read_text()
+        for rule, status in (("", ELIGIBLE), (LOCAL + "\n", IGNORED)):
+            (self.repo / ".gitignore").write_text(rule)
+            config.write_text(original + '[user]\n name = "missing closing quote\n')
+            self.assertEqual(self.git(self.repo, "check-ignore", "-q", "--", LOCAL, check=False), 128)
+            gap, = self.gaps(self.repo)
+            self.assertIn("Git configuration", gap)
+            self.assertIn("git ls-files", gap)
+            self.assertNotIn("Git ignores", gap)
+            self.assertNotIn(ELIGIBLE, gap)
+            config.write_text(original)
+            self.compare(self.repo, self.gaps(self.repo)[0], status)
