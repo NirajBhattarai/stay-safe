@@ -111,10 +111,16 @@ class CatalogTests(ConfigCase):
     def test_files_remain_independent_and_identity_preserves_dotted_name(self):
         one = self.config('approval_policy="never"\nsandbox_mode="read-only"\n[mcp_servers."a.b"]\nurl="https://example.com"', "user.toml")
         two = self.config('approval_policy="on-request"\nsandbox_mode="workspace-write"', "project.toml")
-        report = inspect([one, two])
-        self.assertEqual([(e["id"], e["observations"]) for e in report["catalog"] if e["name"] == "approval_policy"],
-                         [("config-1:approval_policy", ["never"]), ("config-2:approval_policy", ["on-request"])])
-        self.assertIn('config-1:mcp_servers."a.b"', [e["id"] for e in report["catalog"]])
+        for paths, policies, server_source in (
+            ([one, two], ("never", "on-request"), "config-1"),
+            ([two, one], ("on-request", "never"), "config-2"),
+        ):
+            with self.subTest(first=paths[0].name):
+                catalog = inspect(paths)["catalog"]
+                self.assertEqual([(e["id"], e["observations"]) for e in catalog if e["name"] == "approval_policy"],
+                                 [("config-1:approval_policy", [policies[0]]), ("config-2:approval_policy", [policies[1]])])
+                self.assertEqual([e["id"] for e in catalog if e["name"].startswith("mcp_servers.")],
+                                 [f'{server_source}:mcp_servers."a.b"'])
 
     def test_profiles_keep_other_settings_visible_and_their_values_private(self):
         named = '[profiles.private-profile.shell_environment_policy]\ninherit="none"'
