@@ -8,6 +8,29 @@ SETTINGS = ('{"permissions": {"defaultMode": "bypassPermissions", "allow": ["Bas
 
 
 class ClaudeAdviceTests(ConfigCase):
+    def test_command_edits_name_the_user_file_or_selected_snapshot(self):
+        commands = {"apiKeyHelper": "private-key",
+                    "fileSuggestion": {"type": "command", "command": "private-files"},
+                    "statusLine": {"type": "command", "command": "private-status"}}
+        settings = json.dumps({"permissions": {"defaultMode": "default"}, **commands})
+        home = agent_home(self.root, claude=settings)
+        second = self.config(settings, "private-settings.json")
+        for args, command, paths in (
+            ((), "the command from your user settings", ["~/.claude/settings.json"]),
+            (("--config", str(home / ".claude/settings.json"), "--config", str(second)),
+             "the selected file’s command", ["<settings-1>", "<settings-2>"]),
+        ):
+            with self.subTest(paths=paths):
+                run = run_home(home, "--agent", "claude", *args)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                blocks = items(section(run.stdout, "Claude Code findings"))
+                self.assertEqual(len(blocks), len(paths) * len(commands))
+                for number, path in enumerate(paths, 1):
+                    for name in commands:
+                        block, = [b for b in blocks if f"· setting `settings-{number}:{name}`" in b]
+                        self.assertIn(f"To stop using {command}, remove `{name}` from `{path}`.", block)
+                self.assertNotIn("private-", run.stdout)
+
     def test_auto_mode_edit_is_conditional_on_user_settings(self):
         settings = '{"permissions":{"defaultMode":"auto"}}'
         home = agent_home(self.root, claude=settings)
@@ -39,17 +62,19 @@ class ClaudeAdviceTests(ConfigCase):
              "`~/.claude/settings.json` to set `permissions.defaultMode` to `default`; show only what you change.\"",
              "*Check:* Look for `defaultMode` under `permissions` in `~/.claude/settings.json`. A `--permission-mode` "
              "flag or managed settings can still choose another mode."],
-            ["*What to do:* Remove this rule and allow only the commands you run often, for example "
-             "`Bash(npm run test *)`.",
+            ["*What to do:* Keep this rule only if you want every Bash command eligible to run without asking. Remove "
+             "this rule and allow only the commands you run often, for example `Bash(npm run test *)`. Check your "
+             "other rules for overlapping allowances.",
              "*Change it:* rule 1 of `permissions.allow` in `~/.claude/settings.json`, or ask Claude Code: \"Show me "
              "rule 1 of `permissions.allow` in `~/.claude/settings.json` and remove it; show only what you change.\"",
              "*Check:* Look at `permissions.allow` in `~/.claude/settings.json`."],
-            ["*What to do:* Check that this rule covers only the commands you meant, and remove it if you no longer "
-             "need it.",
+            ["*What to do:* Keep this shortcut for commands you want Claude Code to run without asking. Remove it to "
+             "withdraw this allowance. Your other rules can still allow matching commands.",
              "*Change it:* rule 2 of `permissions.allow` in `~/.claude/settings.json`, or ask Claude Code: \"Show me "
              "rule 2 of `permissions.allow` in `~/.claude/settings.json` and remove it; show only what you change.\"",
              "*Check:* Look at `permissions.allow` in `~/.claude/settings.json`."],
-            ["*What to do:* Check that you trust the domains this rule covers, and remove the rule if you no longer need it.",
+            ["*What to do:* Keep this rule if Claude Code needs to fetch from these domains without asking and you trust "
+             "them. Remove it to withdraw this allowance. Your other rules can still allow matching fetches.",
              "*Change it:* rule 3 of `permissions.allow` in `~/.claude/settings.json`, or ask Claude Code: \"Show me "
              "rule 3 of `permissions.allow` in `~/.claude/settings.json` and remove it; show only what you change.\"",
              "*Check:* Look at `permissions.allow` in `~/.claude/settings.json`."],
@@ -109,7 +134,8 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertIn("invalid", findings[4])
         self.assertNotIn("v2.1.324", findings[4])
         encoded = json.loads(run_home(home, *args, "--format", "json").stdout)
-        for i, (finding, risk) in enumerate(zip(findings, encoded["risks"], strict=True)):
+        self.assertEqual(len(findings), len(encoded["risks"]))
+        for i, (finding, risk) in enumerate(zip(findings, encoded["risks"])):
             self.assertIn(f"<settings-{i + 1}>", finding)
             self.assertIn(risk["explanation"], finding)
         selected = json.loads(paths[0].read_text())
@@ -404,8 +430,8 @@ class ClaudeAdviceTests(ConfigCase):
         found = items(section(run.stdout, "Claude Code findings").split("\n\n", 1)[1])
         steps = [[p for p in item.split("\n\n") if p.startswith(("*What to do:*", "*Change it:*", "*Check:*"))]
                  for item in found]
-        keep = ("*What to do:* Keep it if you trust the command it runs. Stricter: remove the setting if you don't "
-                "use it.")
+        keep = ("*What to do:* Keep a hook if you rely on the automation it provides when this event occurs. Remove the "
+                "hook to stop this entry from calling the program. Other hooks can still run the same command.")
         script = ("If it runs a script file, check that file too: changes to the script don't show in {}. Find out who "
                   "wrote them before you trust them.")
         user = "hook 1 of matcher group 1 under `hooks.PostToolUse`"

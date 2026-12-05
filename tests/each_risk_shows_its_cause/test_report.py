@@ -115,9 +115,9 @@ class RiskOutputTests(ConfigCase):
                     self.assertEqual(report["incident_status"], "reported, not verified")
                     self.assertEqual(set(report["incident_links"]), {"I2", "I3", "I13", "I14", "I15", "I19", "I21", "I23", "I24", "I33"})
                     explanation = next(r["explanation"] for r in report["risks"] if r["rule"] == "self_described_tools")
-                    self.assertIn("Documented in source, not yet observed", explanation)
-                    self.assertIn("server-declared hints", explanation)
-                    self.assertIn("auto and writes use server-declared hints for tool approval", explanation)
+                    self.assertIn("Based on Codex's source code, not yet seen in a live run.", explanation)
+                    self.assertIn("server labels them read-only", explanation)
+                    self.assertIn("read-only", explanation)
                     for identifier, url in report["incident_links"].items():
                         self.assertTrue(url.startswith("https://github.com/chalkbadger/stay-safe/blob/" + identify()["source_revision"] + "/incidents.md#" + identifier.lower() + "-"))
                 else:

@@ -7,6 +7,7 @@ import sys
 from . import claude_report
 from .codex import codex_home_override
 from .git_objects import metadata
+from .git_local_status import status as local_git_status
 from .report import inspect, render_all
 from .repo_locations import selected_files
 from .save import NAME, save
@@ -89,7 +90,8 @@ def skills(root, found_gap, failure_gap):
 
     def mode(path, follow=True):
         try:
-            return stat.S_IFMT(path.stat(follow_symlinks=follow).st_mode)
+            info = path.stat() if follow else path.lstat()
+            return stat.S_IFMT(info.st_mode)
         except (FileNotFoundError, NotADirectoryError):
             return None
 
@@ -211,7 +213,7 @@ def claude_home(chosen):
     return home, label, status
 
 
-def repository_local_gap():
+def repository_local_gap(local_gaps):
     if sys.platform == "win32":
         return None
     try:
@@ -219,21 +221,24 @@ def repository_local_gap():
         for root in (start, *start.parents):
             marker = root / ".git"
             try:
-                mode = marker.stat(follow_symlinks=False).st_mode
+                mode = marker.lstat().st_mode
             except FileNotFoundError:
                 continue
             break
         else:
             return None
 
+        worktree = root
+        gitdir = common = marker
         label = "repository root"
         if stat.S_ISREG(mode):
-            pointer = os.fsdecode(metadata(marker, 8192)).rstrip("\r\n")
+            pointer = os.fsdecode(metadata(marker, 8192, single_link=True)).rstrip("\r\n")
             if not pointer.startswith("gitdir: ") or not pointer[8:]:
                 return claude_report.LOCAL_LOCATION_GAP
             gitdir = (root / pointer[8:]).resolve(strict=True)
+            common = gitdir
             try:
-                common_path = os.fsdecode(metadata(gitdir / "commondir", 8192)).rstrip("\r\n")
+                common_path = os.fsdecode(metadata(gitdir / "commondir", 8192, single_link=True)).rstrip("\r\n")
             except FileNotFoundError:
                 if gitdir.parent.name == "worktrees":
                     return claude_report.LOCAL_LOCATION_GAP
@@ -248,14 +253,16 @@ def repository_local_gap():
             return claude_report.LOCAL_LOCATION_GAP
         else:
             (marker / "HEAD").stat()
+        if local_gaps:
+            local_gaps[0] = claude_report.LOCAL_GIT["starting folder", local_git_status(worktree, gitdir, common, start)][0]
         home = user_home()
         if root == start or (home is not None and folder_identity(root) == folder_identity(home)):
             return None
         try:
-            (root / ".claude" / "settings.local.json").stat(follow_symlinks=False)
+            (root / ".claude" / "settings.local.json").lstat()
         except (FileNotFoundError, NotADirectoryError):
             return None
-        return claude_report.ROOT_LOCAL_GAPS[label]
+        return claude_report.LOCAL_GIT[label, local_git_status(root, common, common, root)][0]
     except (OSError, ValueError, RuntimeError):
         return claude_report.LOCAL_LOCATION_GAP
 
@@ -316,14 +323,14 @@ def discover_runs(args, agents):
     home, label, status = claude_home(chosen=bool(agents))
     path, has_local, project_gap = claude_project(home if status == "directory" else None)
     local_gaps = [claude_report.PROJECT_LOCAL_GAP] if has_local else []
-    root_gap = repository_local_gap()
+    root_gap = repository_local_gap(local_gaps)
     if root_gap:
         local_gaps.append(root_gap)
     configured = bool(os.environ.get("CLAUDE_CONFIG_DIR"))
     if agents:
         include_claude, include_codex = "claude" in agents, "codex" in agents
     else:
-        found_project = path is not None or has_local or root_gap in claude_report.ROOT_LOCAL_GAPS.values()
+        found_project = path is not None or has_local or root_gap in claude_report.GIT_LOCAL_GAPS
         include_claude = status != "missing" or configured or found_project or project_gap is not None
         include_codex = True
         if (status == "directory" or found_project) and not codex_home_override():
@@ -336,9 +343,52 @@ def discover_runs(args, agents):
     return runs
 
 
+CREDENTIAL_SERVICES = {
+    "ANTHROPIC_API_KEY": "Anthropic",
+    "GH_TOKEN": "GitHub",
+    "GITHUB_TOKEN": "GitHub",
+    "OPENAI_API_KEY": "OpenAI",
+}
+
+
+def check_environment_names():
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        sys.stderr.write("Run --check-env in an interactive terminal so you can choose who sees the names.\n")
+        return 2
+    matches = sorted(name for name in os.environ if name in CREDENTIAL_SERVICES)
+    print("We checked this command’s environment for variable names commonly used to store API keys and tokens.")
+    if not matches:
+        print("No matching names found. Credentials stored under other names would go undetected.")
+        return 0
+    print("Anyone who can read this terminal can see the names you reveal.")
+    print("Using Codex? These names will be visible to Codex in this conversation.")
+    print("Type Show matching names to reveal them, or press Enter to stop: ", end="", flush=True)
+    if sys.stdin.readline().rstrip("\r\n") != "Show matching names":
+        print("Names withheld.")
+        return 0
+    if len(matches) == 1:
+        name = matches[0]
+        print(f"This command received {name}. Stay-safe checked only the name. "
+              f"If your Codex commands don’t need {CREDENTIAL_SERVICES[name]} access, "
+              "start Codex without that variable and run the check again.")
+    else:
+        print("This command received these variables:")
+        for name in matches:
+            print(f"  {name} — {CREDENTIAL_SERVICES[name]}")
+        print("Stay-safe checked only the names. For each service your Codex commands don’t need, "
+              "start Codex without its listed variables and run the check again.")
+    return 0
+
+
 def main(argv=None):
     parser = Parser(prog=PROG, description="Read Codex and Claude Code settings and print a shareable report.")
-    parser.add_argument("--config", action="append", metavar="FILE", help="Inspect this file independently; repeat for more files.")
+    parser.add_argument("--check-env", action="store_true",
+                        help="Privately check this command’s environment for common API key and token names.")
+    parser.add_argument("--config", action="append", metavar="FILE",
+                        help="--config reads Codex settings by default. For Claude Code settings, add --agent claude. "
+                             "Inspect this file independently; repeat for more files.")
+    parser.add_argument("--check-header-credentials", action="store_true",
+                        help="Check inline headers of enabled Codex HTTP servers for bearer tokens.")
     parser.add_argument("--workspace", action="append", metavar="DIR",
                         help="Compare Codex extra writable folders with this project's .codex directory.")
     parser.add_argument("--rules", action="append", metavar="FILE", help="Inspect one saved-rules file independently.")
@@ -351,7 +401,12 @@ def main(argv=None):
     parser.add_argument("--save", action="store_true",
                         help=f"Also save the report as a formatted page, {NAME}, in {SAVE_FOLDER}, and end with a command "
                              "that opens it. Use --save with Markdown output only.")
+    argv = sys.argv[1:] if argv is None else list(argv)
     args, extra = parser.parse_known_args(argv)
+    if args.check_env:
+        if argv != ["--check-env"]:
+            parser.exit(2, "Use --check-env on its own for a private check.\n")
+        return check_environment_names()
     if args.save and len(extra) == 1 and not extra[0].startswith("-"):
         parser.exit(2, f"--save takes no path. It saves {NAME} in {SAVE_FOLDER}.\n")
     if extra:
@@ -430,4 +485,5 @@ def codex_run(args, repo_files=None):
                 gaps.append(environment_gap)
             if system_config():
                 gaps.append("System config folder: /etc/codex holds Codex configuration that was not inspected.")
-    return inspect(paths, rules_path=rules, discovered=defaults, gaps=gaps, workspace=args.workspace, repo_files=repo_files), files
+    return inspect(paths, rules_path=rules, discovered=defaults, gaps=gaps, workspace=args.workspace,
+                   repo_files=repo_files, check_header_credentials=args.check_header_credentials), files

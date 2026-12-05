@@ -24,7 +24,7 @@ class RevisionTests(GitCase):
         config = self.config('approval_policy="on-request"\nsandbox_mode="read-only"\n[mcp_servers.docs]\nurl="https://example.invalid/mcp"')
         with patch("stay_safe.report.identify", return_value=identify(checkout)):
             report = inspect([config])
-        modules = sorted(p.relative_to(checkout).as_posix() for p in (checkout / "stay_safe").glob("*.py"))
+        modules = sorted(p.relative_to(checkout).as_posix() for p in (checkout / "stay_safe").rglob("*.py"))
         self.assertIn("stay_safe/save.py", modules)
         paths = (*modules, "harnesses/codex.md", "harnesses/claude-code.md", "incidents.md")
         hashes = {p: hashlib.sha256((checkout / p).read_bytes()).hexdigest() for p in paths}
@@ -61,7 +61,7 @@ class RevisionTests(GitCase):
         original = identify(checkout)
         self.assertEqual(self.git(checkout, "status", "--porcelain"), "")
         for name in ("stay_safe/rules.py", "stay_safe/codex.py", "stay_safe/codex_rules.py", "incidents.md",
-                     "harnesses/claude-code.md"):
+                     "harnesses/claude-code.md", "stay_safe/_tomli/_parser.py"):
             path = checkout / name
             before = path.read_bytes()
             path.write_bytes(before + b"\n# local edit\n")
