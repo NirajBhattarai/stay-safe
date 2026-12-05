@@ -52,6 +52,22 @@ class TerminalTests(ConfigCase):
                 os.close(slave)
             os.close(master)
 
+    def test_command_hook_overviews_count_only_hooks_that_can_decide(self):
+        checkout = copy_checkout(self.root / "checkout")
+        settings = checkout / ".claude/settings.json"
+        settings.parent.mkdir()
+        command = {"type": "command", "command": "private-command", "args": ["private-argument"]}
+        group = {"matcher": "private-matcher", "hooks": [command, command]}
+        settings.write_text(json.dumps({"permissions": {"defaultMode": "default"},
+                                        "hooks": {"SessionStart": [group], "PreToolUse": [group]}}))
+        status, terminal, errors = self.terminal("--save", cwd=checkout)
+        self.assertEqual((status, errors), (0, ""))
+        title = "Two hooks can change a matching tool call or approve it without asking you."
+        self.assertIn("1. " + title, terminal.splitlines())
+        page = (checkout / "stay-safe-report.html").read_text()
+        self.assertIn(f'<a href="#claude-code-finding-1">{title}</a>', page)
+        self.assertNotIn("private-", terminal + page)
+
     def test_terminal_default_is_plain_with_links_and_private_values_withheld(self):
         path = self.config(SEEDED)
         checkout = copy_checkout(self.root / 'checkout')
@@ -59,7 +75,7 @@ class TerminalTests(ConfigCase):
         self.assertEqual(status, 2)
         self.assertEqual(errors, HINT + INCOMPLETE)
         self.assertTrue(output.startswith('Codex configuration diagnostic\n\n'))
-        headings = ['Findings', 'Not checked', 'Your setup', 'Sources', "What this report can't see"]
+        headings = ['Findings (6)', 'Not checked (2)', 'Your setup', 'Sources', "What this report can't see"]
         positions = [output.index('\n' + heading + '\n') for heading in headings]
         self.assertEqual(positions, sorted(positions))
         self.assertIn('What to do:', output)

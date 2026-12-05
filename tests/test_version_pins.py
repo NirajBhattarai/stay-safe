@@ -24,6 +24,8 @@ class VersionPinTests(unittest.TestCase):
             for name in set_version.FILES:
                 (copy / name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / name, copy / name)
+            with (copy / "docs/usage.md").open("a", encoding="utf-8") as usage:
+                usage.write("\nhttps://github.com/example/upstream/blob/v1.0.0/guide.md\n")
             before = {name: (copy / name).read_text(encoding="utf-8") for name in set_version.FILES}
             set_version.write("9.8.7", copy)
             self.assertEqual(set_version.problems("9.8.7", copy), [])
@@ -41,8 +43,8 @@ class VersionPinTests(unittest.TestCase):
                 shutil.copyfile(ROOT / name, copy / name)
             readme = copy / "README.md"
             current = self.project_version()
-            prompt_package = f"stay-safe@{current} --agent claude"
-            text = readme.read_text(encoding="utf-8").replace(prompt_package, "stay-safe@0.0.1 --agent claude")
+            zip_pin = f"refs/tags/v{current}.zip"
+            text = readme.read_text(encoding="utf-8").replace(zip_pin, "refs/tags/v0.0.1.zip", 1)
             readme.write_text(text, encoding="utf-8")
             wrong = set_version.problems(current, copy)
             self.assertEqual(len(wrong), 1)

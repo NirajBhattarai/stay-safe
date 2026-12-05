@@ -1,6 +1,6 @@
 import json
 import subprocess
-from contextlib import chdir
+from tests.support import chdir
 
 from stay_safe import report
 from stay_safe.repo_locations import selected_files
@@ -76,7 +76,10 @@ class RepoLocationTests(ConfigCase):
         (home / "config.toml").write_bytes(self.sample.read_bytes())
         (home / "rules" / "default.rules").write_text('prefix_rule(pattern=["PRIVATE_COMMAND"], decision="allow")')
         self.git("add", "--", "home")
-        self.assertFalse(any(self.export("--agent", "codex", env={"CODEX_HOME": str(home)}).values()))
+        self.commit()
+        result, run = self.run_export("--agent", "codex", env={"CODEX_HOME": str(home)})
+        self.assertIn("commands_without_prompts", {item["ruleId"] for item in run["results"]})
+        self.assertNotIn('"physicalLocation"', result.stdout)
         self.assertFalse(any(self.export("--rules", home / "rules" / "default.rules").values()))
 
     def test_symlinks_and_paths_that_leave_the_checkout_keep_locations_private(self):
