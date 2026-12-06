@@ -226,6 +226,7 @@ MCP_INVALID_GAP = "hooks contains MCP tool hooks. The configured MCP server was 
 UNKNOWN_EVENT = ("hooks contains an event Claude Code doesn't document; its name was withheld and its hooks were not "
                  "evaluated.")
 RULE = re.compile(r"([^\s()]+)(?:\((.*)\))?", re.DOTALL)
+WHOLE_TOOL_DENIES = {"Bash", "Bash(*)", "WebFetch"}
 UNREADABLE = "Settings file is missing, unreadable, a symlink, or not a JSON object; raw errors were withheld."
 SELECTED_MISSING = "stay-safe couldn't find the file you selected."
 SELECTED_LIST = "This file contains a list. Claude Code settings need a JSON object."
@@ -297,12 +298,13 @@ class SettingsReader(Reader):
             if mode == "auto":
                 self.gap(AUTO_MODE_GAP)
         self.competing_kinds = []
+        self.whole_denies, self.scoped_denies = {}, {}
         for key in ("deny", "ask"):
             value = table.get(key, [])
             if not isinstance(value, list):
                 self.gap(f"permissions.{key} must be a list of rule strings. Its rules were not evaluated.")
                 continue
-            has_rule = False
+            has_rule = unchecked = False
             for position, item in enumerate(value, 1):
                 if not isinstance(item, str):
                     self.gap(f"Rule {position} in permissions.{key} must be written as text.")
@@ -312,19 +314,41 @@ class SettingsReader(Reader):
                     self.gap(f"Rule {position} in permissions.{key} must use Tool or Tool(specifier).")
                 else:
                     has_rule = True
+                    tool = RULE.fullmatch(item)[1]
+                    if key == "deny" and item in WHOLE_TOOL_DENIES:
+                        self.whole_denies.setdefault(tool, (position, item))
+                        self.add(["permissions", "deny", str(position)], "deny rule",
+                                 [f"tool: {tool}", f"blocks Claude Code from using {tool}"], {})
+                        continue
+                    unchecked = True
+                    if key == "deny" and tool in ("Bash", "WebFetch"):
+                        self.scoped_denies.setdefault(tool, []).append(position)
             if has_rule:
                 self.competing_kinds.append(key)
+            if unchecked:
                 self.gap(f"permissions.{key} contains rules that can take precedence over allow. "
                          "Their matches were not checked.")
         rules = table.get("allow", [])
         if not isinstance(rules, list):
             self.gap("permissions.allow is not a list; its rules were not evaluated.")
             rules = []
-        overrides = [f"{key} rules present" for key in self.competing_kinds]
         for number, rule in enumerate(rules, 1):
-            self.allow(number, rule, overrides)
+            self.allow(number, rule)
 
-    def allow(self, number, rule, overrides):
+    def overrides(self, tool):
+        notes = []
+        if tool in self.whole_denies:
+            position, text = self.whole_denies[tool]
+            notes.append(f"blocked by deny rule {position} (`{text}`)")
+        elif tool in self.scoped_denies:
+            positions = self.scoped_denies[tool]
+            label = "rule" if len(positions) == 1 else "rules"
+            notes.append(f"deny {label} {', '.join(map(str, positions))} present")
+        if "ask" in self.competing_kinds:
+            notes.append("ask rules present")
+        return notes
+
+    def allow(self, number, rule):
         if not isinstance(rule, str):
             self.gap(f"Rule {number} in permissions.allow must be written as text.")
             return
@@ -339,7 +363,7 @@ class SettingsReader(Reader):
         if found[1] == "Bash":
             spec = (found[2] or "").strip()
             if spec in ("", "*"):
-                self.add(keys, "allow rule", ["tool: Bash", "broad: every command", *overrides], {"saved_approval": True})
+                self.add(keys, "allow rule", ["tool: Bash", "broad: every command", *self.overrides("Bash")], {"saved_approval": True})
                 return
             first = re.split(r"[\s:]", spec, maxsplit=1)[0]
             observations = ["tool: Bash"]
@@ -347,7 +371,7 @@ class SettingsReader(Reader):
                 observations.append(f"program: {first}")
             if approval_credential(spec):
                 observations.append(CREDENTIAL_NOTE)
-            self.add(keys, "allow rule", [*observations, *overrides], {"saved_approval": True})
+            self.add(keys, "allow rule", [*observations, *self.overrides("Bash")], {"saved_approval": True})
         elif found[1] == "WebFetch":
             spec = found[2]
             if spec is None:
@@ -359,7 +383,7 @@ class SettingsReader(Reader):
             else:
                 self.gap("permissions.allow contains an unsupported WebFetch specifier. Its value was withheld.")
                 return
-            self.add(keys, "allow rule", ["tool: WebFetch", scope, *overrides], {"network_access": True})
+            self.add(keys, "allow rule", ["tool: WebFetch", scope, *self.overrides("WebFetch")], {"network_access": True})
         else:
             self.gap("permissions.allow contains rules for tools outside reader coverage; they were not evaluated.")
 

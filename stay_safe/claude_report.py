@@ -52,7 +52,7 @@ SCOPE = [
     "command-line flags. You can also select settings files with --agent claude --config.",
     "Discovery checks user and project settings together. Files selected with --config are independent snapshots.",
     "Claude Code combines permission rules across its settings files. Stay-safe reports where ask and deny rules "
-    "are configured. Their matches were not checked.",
+    "are configured, and which deny rules block a whole tool. It did not check what other rules match.",
     "Commands, addresses, paths and other values in rules and settings are withheld, except a first word on "
     "stay-safe's program list.",
 ]
@@ -319,6 +319,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         else:
             risk["explanation"] = headline(risk, entry["facts"])
         if entry["kind"] == "allow rule":
+            risk["explanation"] = deny_headline(risk)
             risk["explanation"] += competing_rule_note(entry["source"], competing_rules, discovered)
         if risk["rule"] == "commands_without_prompts":
             source = entry["source"]
@@ -595,11 +596,38 @@ def headline(risk, facts):
     return lead
 
 
+BLOCKED = re.compile(r"blocked by deny rule (\d+) \(`(.+)`\)")
+SCOPED_DENY = re.compile(r"deny rules? ([\d, ]+) present")
+DENIED_USE = {"Bash": "matching Bash commands", "WebFetch": "matching web fetches"}
+
+
+def deny_headline(risk):
+    observations = risk["configured_evidence"]
+    lead = risk["explanation"]
+    tool = observations[0].removeprefix("tool: ")
+    for note in observations:
+        if BLOCKED.fullmatch(note):
+            return lead.replace(HEADLINES[risk["rule"], scope(risk)], f"This file blocks Claude Code from using {tool}.")
+        found = SCOPED_DENY.fullmatch(note)
+        if found:
+            positions = found[1].split(", ")
+            if len(positions) == 1:
+                subject, matches = f"Rule {positions[0]} in permissions.deny blocks", "Its matches were"
+            else:
+                subject, matches = f"Rules {series(positions, ' and ')} in permissions.deny block", "Their matches were"
+            return (f"{lead} {subject} {DENIED_USE[tool]}, and this allow rule still covers the others. "
+                    f"{matches} not checked.")
+    return lead
+
+
 def competing_rule_note(source, competing_rules, discovered):
     effects = {"deny": "block this action", "ask": "require approval"}
     notes = []
     for other, (file_scope, kinds) in competing_rules.items():
         if other == source:
+            kinds = [key for key in kinds if key != "deny"]
+            if not kinds:
+                continue
             subject = "This file also has"
         elif discovered:
             subject = f"Your {file_scope} settings ({other}) have" if file_scope else f"{other} has"
@@ -783,6 +811,12 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
         change = (f"*Change it:* rule {number} of `permissions.allow` in {path}, or ask Claude Code: \"Show me rule "
                   f"{number} of `permissions.allow` in {path} and remove it; show only what you change.\"")
         check = f"*Check:* Look at `permissions.allow` in {path}."
+        blocked = next((BLOCKED.fullmatch(note) for note in risk["configured_evidence"] if BLOCKED.fullmatch(note)), None)
+        if blocked:
+            what = (f"Leave `{blocked[2]}` in `permissions.deny` to keep it blocked. You can remove rule {number} "
+                    "from `permissions.allow` without lifting the block.")
+            why = ("Claude Code checks deny rules before allow rules, so this allow rule has no effect while "
+                   f"rule {blocked[1]} of `permissions.deny` stays.")
     return (title, f"{lead} {why}", FINDINGS[rule]["how"],
             "\n\n".join([f"*What to do:* {what}", change, check]))
 
@@ -887,6 +921,8 @@ def setup_line(entry, files, cloud=False):
     keys = entry["name"].split(".")
     words = [WORDS.get(o, f"starts with `{o[9:]}`" if o.startswith("program: ") else o.removeprefix("tool: "))
              for o in entry["observations"]]
+    if keys[:2] == ["permissions", "deny"]:
+        return f"- Deny rule {keys[2]}: `{words[0]}`, {words[1]}"
     if keys[:2] == ["permissions", "allow"]:
         tool, rest = words[0], words[1:]
         return f"- Allow rule {keys[2]}: `{tool}`" + (f", {', '.join(rest)}" if rest else " (details left out)")
