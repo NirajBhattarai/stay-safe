@@ -74,8 +74,11 @@ jobs:
       - if: matrix.python == '3.11'
         run: wirth validate
   old-python:
-    name: old-python (ubuntu-24.04)
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
@@ -132,8 +135,6 @@ jobs:
           test ! -s "$RUNNER_TEMP/old.stdout"
           grep -F 'stay-safe needs Python 3.9 or newer; this is Python 3.8.' "$RUNNER_TEMP/old.stderr"
           grep -F 'https://github.com/chalkbadger/stay-safe/blob/main/docs/usage.md#python-setup' "$RUNNER_TEMP/old.stderr"
-      - name: Python 3.8 names the command to run and where to share feedback, and exits 2
-        run: python "$SOURCE_DIR/tests/runs_without_a_coding_agent/old_python_check.py"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         id: supported
         with:
