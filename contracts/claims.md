@@ -218,6 +218,7 @@ Tests: [tests/see_every_connection_and_setting/](../tests/see_every_connection_a
 - I add Claude Code ask or deny rules and settings stay-safe doesn't read, and see them under "Not checked" without their values. `test_claude_settings.py::test_ask_and_deny_rules_and_uncovered_settings_are_gaps`
 - When I give a Claude Code permission list or sandbox setting the wrong type of value, I see which field couldn't be checked. `test_claude_settings.py::test_malformed_permission_lists_and_sandbox_fields_name_the_field`
 - When I put a non-text value in a Claude allow list, I see its rule number and the findings for valid rules. `test_claude_settings.py::test_allow_list_reports_non_text_positions_and_keeps_valid_rules`
+- When I allow `Read`, `Write` or `Edit` in Claude Code, I see those tools named as examples under "Not checked". `test_claude_settings.py::test_file_tool_allowances_are_named_under_not_checked`
 - When I have several malformed rules in a Claude allow list, I see their positions in order and one repair step per affected file. `test_claude_settings.py::test_malformed_allow_rules_have_ordered_positions_and_one_repair_per_file`
 - When I turn on sandboxing, I see whether the file sets automatic Bash approval or leaves it to a version-dependent default. `test_claude_settings.py::test_sandbox_approval_is_version_dependent_only_when_enabled_and_unset`
 - When I configure only a Claude Code ask rule, I see that its matches weren't checked. `test_claude_settings.py::test_ask_only_rules_name_the_unchecked_list_without_a_finding`

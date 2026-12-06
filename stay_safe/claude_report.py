@@ -173,8 +173,8 @@ GAPS = {
         "**Not checked: `permissions.defaultMode`.** Its value isn't one stay-safe recognizes.",
         "Set it to one of the modes in Claude Code's permission docs."),
     "permissions.allow contains rules for tools outside reader coverage; they were not evaluated.": (
-        "**Not checked: some allow rules.** Rules for tools other than `Bash` and `WebFetch`, such as MCP tools, "
-        "weren't evaluated.",
+        "**Not checked: some allow rules.** stay-safe didn't evaluate allow rules for tools other than `Bash` and "
+        "`WebFetch`, such as `Read`, `Write`, `Edit` and MCP tools.",
         "Review `permissions.allow` yourself."),
     "permissions.allow is not a list; its rules were not evaluated.": (
         "**Not checked: `permissions.allow`.** It isn't a list.",
