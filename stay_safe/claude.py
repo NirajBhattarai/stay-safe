@@ -341,7 +341,7 @@ class SettingsReader(Reader):
             if spec in ("", "*"):
                 self.add(keys, "allow rule", ["tool: Bash", "broad: every command", *overrides], {"saved_approval": True})
                 return
-            first = re.split(r"[\s:]", spec, maxsplit=1)[0]
+            first = next(iter(spec.removesuffix(":*").split()), "")
             observations = ["tool: Bash"]
             if first in PROGRAMS:
                 observations.append(f"program: {first}")

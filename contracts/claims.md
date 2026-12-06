@@ -214,6 +214,8 @@ Tests: [tests/see_every_connection_and_setting/](../tests/see_every_connection_a
 ### Claude Code: Permission rules and sandbox
 
 - When I allow Bash commands or web fetches in Claude Code, I see each supported rule by number with its tool name and without the full rule text. `test_claude_settings.py::test_allow_rules_for_shell_commands_and_web_fetches`
+- When I write a Bash allow rule with `:*` before the end, such as `Bash(git:* push)`, I see the rule listed without a program name, because Claude Code reads that colon as text. `test_claude_settings.py::test_a_bash_rule_names_its_program_only_when_the_rule_can_match_that_program`
+- When I write a Bash allow rule that starts with a program name followed by a space or a final `:*`, such as `Bash(git push *)` or `Bash(git:*)`, I see that the rule starts with that program. `test_claude_settings.py::test_a_bash_rule_names_its_program_only_when_the_rule_can_match_that_program`
 - When I turn off the sandbox in my Claude Code settings, I see `sandbox.enabled` listed as `false`. `test_claude_settings.py::test_allow_rules_for_shell_commands_and_web_fetches`
 - I add Claude Code ask or deny rules and settings stay-safe doesn't read, and see them under "Not checked" without their values. `test_claude_settings.py::test_ask_and_deny_rules_and_uncovered_settings_are_gaps`
 - When I give a Claude Code permission list or sandbox setting the wrong type of value, I see which field couldn't be checked. `test_claude_settings.py::test_malformed_permission_lists_and_sandbox_fields_name_the_field`
