@@ -206,14 +206,87 @@ class ClaudeAdviceTests(ConfigCase):
             data, _ = report()
             self.assertNotIn("without a prompt", data["risks"][0]["explanation"])
 
-        for override, problem in (({"enabled": "invalid"}, "sandbox.enabled"),
-                                  ({"autoAllowBashIfSandboxed": "invalid"}, "sandbox.autoAllowBashIfSandboxed"),
-                                  ("invalid", "sandbox must be a table")):
+        for override, problem, unread in (({"enabled": "invalid"}, "sandbox.enabled", True),
+                                          ({"autoAllowBashIfSandboxed": "invalid"},
+                                           "sandbox.autoAllowBashIfSandboxed", False),
+                                          ("invalid", "sandbox must be a table", True)):
             settings.write_text(json.dumps({"sandbox": override}))
             data, run = report()
             self.assertEqual(run.returncode, 2)
             self.assertTrue(any(problem in gap for gap in data["inspection_gaps"]))
-            self.assertNotIn("without a prompt", data["risks"][0]["explanation"])
+            explanation = data["risks"][0]["explanation"]
+            self.assertNotIn("can still run without a prompt", explanation)
+            self.assertEqual("so it can't tell whether eligible sandboxed Bash commands" in explanation, unread)
+
+    def test_an_unreadable_project_sandbox_leaves_the_bash_approval_question_open(self):
+        mode = {"permissions": {"defaultMode": "bypassPermissions"}}
+        home = agent_home(self.root, claude=json.dumps({**mode, "sandbox": {"enabled": True}}))
+        user = home / ".claude/settings.json"
+        project = self.root / "project"
+        shared = project / ".claude/settings.json"
+        shared.parent.mkdir(parents=True)
+
+        def unread(field, place):
+            return (f" stay-safe can't read {field} in {place}, so it can't tell whether eligible sandboxed Bash "
+                    "commands could still run without a prompt after you switch to default. Correct "
+                    f"{field} in {place} using a text editor and run stay-safe again.")
+
+        overrides = " Check .claude/settings.local.json, --settings and managed settings for overrides."
+        for content, gap, advice in (
+            ({"sandbox": "wrong"}, "settings-2: sandbox must be a table.",
+             unread("sandbox", ".claude/settings.json") + overrides),
+            ({"sandbox": {"enabled": "wrong", "autoAllowBashIfSandboxed": True}},
+             "settings-2: sandbox.enabled has an invalid boolean; its behavior is unknown.",
+             unread("sandbox.enabled", ".claude/settings.json") + overrides),
+            ({"sandbox": {"enabled": None}},
+             "settings-2: sandbox.enabled has an invalid boolean; its behavior is unknown.",
+             unread("sandbox.enabled", ".claude/settings.json") + overrides),
+            ({"sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True}}, None,
+             " If the settings checked apply, changing only the permission mode leaves "
+             "sandbox.autoAllowBashIfSandboxed set to true, so eligible sandboxed Bash commands can still run without "
+             "a prompt. To request regular permission checks, set that sandbox option in .claude/settings.json to "
+             "false." + overrides),
+            (None, "settings-1: sandbox.autoAllowBashIfSandboxed is unset. Its default changed from true to false "
+                   "in v2.1.324. Check your Claude Code version to determine how sandboxed Bash approvals work.",
+             " This file omits sandbox.autoAllowBashIfSandboxed. If the settings checked apply, switching "
+             "to default can still leave eligible sandboxed Bash commands running without a prompt before v2.1.324. "
+             "From v2.1.324, the default uses regular permission checks." + overrides),
+        ):
+            with self.subTest(project=content):
+                if content is None:
+                    shared.unlink()
+                else:
+                    shared.write_text(json.dumps(content))
+                run = run_home(home, "--agent", "claude", "--format", "json", cwd=project)
+                data = json.loads(run.stdout)
+                self.assertEqual(data["inspection_gaps"], [gap] if gap else [])
+                self.assertEqual(run.returncode, 2 if gap else 0, run.stderr)
+                risk, = data["risks"]
+                self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
+                self.assertEqual(risk["explanation"],
+                                 "This file selects bypassPermissions, which can skip permission prompts. From "
+                                 "v2.1.257, project and project-local settings cannot enable this mode." + advice)
+                markdown = run_home(home, "--agent", "claude", cwd=project)
+                self.assertEqual(markdown.returncode, run.returncode, markdown.stderr)
+                self.assertIn(risk["explanation"], section(markdown.stdout, "Claude Code findings"))
+
+        shared.write_text(json.dumps({"sandbox": "wrong"}))
+        selected = run_home(home, "--agent", "claude", "--format", "json", "--config", str(user),
+                            "--config", str(shared), cwd=project)
+        data = json.loads(selected.stdout)
+        self.assertEqual(selected.returncode, 2, selected.stderr)
+        self.assertIn("settings-2: sandbox must be a table.", data["inspection_gaps"])
+        risk, = data["risks"]
+        self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
+        self.assertNotIn("can't read", risk["explanation"])
+        self.assertIn("This file omits sandbox.autoAllowBashIfSandboxed.", risk["explanation"])
+
+        user.write_text(json.dumps({**mode, "sandbox": {"enabled": "wrong"}}))
+        alone = run_home(home, "--agent", "claude", "--format", "json", "--config", str(user), cwd=project)
+        self.assertEqual(alone.returncode, 2, alone.stderr)
+        risk, = json.loads(alone.stdout)["risks"]
+        self.assertTrue(risk["explanation"].endswith(
+            unread("sandbox.enabled", "this file") + " Check where this snapshot applies in settings precedence."))
 
     def test_auto_mode_advice_identifies_bash_auto_approval_that_survives_the_edit(self):
         home = agent_home(self.root)
