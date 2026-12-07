@@ -270,7 +270,14 @@ class ClaudeAdviceTests(ConfigCase):
                 self.assertEqual(markdown.returncode, run.returncode, markdown.stderr)
                 self.assertIn(risk["explanation"], section(markdown.stdout, "Claude Code findings"))
 
+        user.write_text(json.dumps({"permissions": {"defaultMode": "auto"}, "sandbox": {"enabled": True}}))
         shared.write_text(json.dumps({"sandbox": "wrong"}))
+        auto = run_home(home, "--agent", "claude", "--format", "json", cwd=project)
+        self.assertEqual(auto.returncode, 2, auto.stderr)
+        note, = [g for g in json.loads(auto.stdout)["inspection_gaps"] if "permissions.defaultMode is auto" in g]
+        self.assertTrue(note.endswith(unread("sandbox", ".claude/settings.json") + overrides), note)
+        user.write_text(json.dumps({**mode, "sandbox": {"enabled": True}}))
+
         selected = run_home(home, "--agent", "claude", "--format", "json", "--config", str(user),
                             "--config", str(shared), cwd=project)
         data = json.loads(selected.stdout)
