@@ -44,7 +44,7 @@ On macOS or Linux with Python 3.9+, extract the ZIP in Downloads. In the project
 python3 -I -B "$HOME/Downloads/stay-safe-0.3.2/stay_safe"
 ```
 
-[Other ways to run, including Git and uv](docs/usage.md#other-ways-to-run)
+[Other ways to run, including PyPI, Git and uv](docs/usage.md#other-ways-to-run)
 
 </details>
 

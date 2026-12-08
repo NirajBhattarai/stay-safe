@@ -1,6 +1,8 @@
 import json
 import os
 from pathlib import Path
+import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -17,6 +19,38 @@ def run(*args, cwd, **kwargs):
 
 
 class PackageTests(unittest.TestCase):
+    def test_usage_guide_virtual_environment_commands_run_the_installed_scanner(self):
+        usage = (ROOT / "docs/usage.md").read_text(encoding="utf-8")
+        section = usage.split("### From PyPI\n", 1)[1].split("\n### ", 1)[0]
+        blocks = [block for block in re.findall(r"```sh\n(.*?)```", section, re.S) if "-m venv" in block]
+        self.assertEqual(len(blocks), 1, "The usage guide needs one virtual-environment block under From PyPI")
+        version = re.search(r'^version = "(.+)"$', (ROOT / "pyproject.toml").read_text(), re.M).group(1)
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            source = base / "source"
+            shutil.copytree(ROOT, source, ignore=shutil.ignore_patterns('.git', '__pycache__', 'build', 'dist', '*.egg-info'))
+            for args in [('init',), ('add', '.'), ('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'source')]:
+                self.assertEqual(run('git', *args, cwd=source).returncode, 0)
+            built = run(sys.executable, '-m', 'build', '--wheel', '--no-isolation', '--outdir', str(base / 'dist'), cwd=source)
+            self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+            wheel = next((base / 'dist').glob('*.whl'))
+            script = blocks[0].replace(f"stay-safe=={version}", shlex.quote(str(wheel)))
+            self.assertNotEqual(script, blocks[0], f"The block should install stay-safe=={version}")
+            home, project, binaries = base / "home", base / "a project", base / "bin"
+            home.mkdir()
+            (project / ".claude").mkdir(parents=True)
+            hook = {"type": "command", "command": "fixture-hook"}
+            (project / ".claude/settings.json").write_text(json.dumps({"hooks": {"SessionStart": [{"hooks": [hook]}]}}))
+            binaries.mkdir()
+            (binaries / "python3").symlink_to(sys.executable)
+            env = {"HOME": str(home), "PATH": f"{binaries}:/usr/bin:/bin", "TMPDIR": tmp,
+                   "PIP_NO_INDEX": "1", "PIP_DISABLE_PIP_VERSION_CHECK": "1"}
+            result = subprocess.run(["/bin/sh", "-c", script], cwd=project, env=env,
+                                    capture_output=True, text=True, timeout=300)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("hook 1 of matcher group 1 under `hooks.SessionStart`", result.stdout)
+            self.assertTrue((home / ".stay-safe/bin/stay-safe").is_file())
+
     def test_wheel_and_sdist_keep_report_resources_revision_and_safe_current_directory_save(self):
         self.assertTrue((ROOT / 'pyproject.toml').is_file(), 'The published package needs build metadata')
         with tempfile.TemporaryDirectory() as tmp:

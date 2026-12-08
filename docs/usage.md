@@ -105,11 +105,35 @@ you actually installed instead.
 
 ## Other ways to run
 
-Keep your terminal in the project you want to scan. Append `--agent codex` or `--agent claude` to select one agent. If you have uv installed, you can run the published release from any project:
+Keep your terminal in the project you want to scan. Append `--agent codex` or `--agent claude` to select one agent.
+
+### From PyPI
+
+The published package needs Python 3.9 or newer. Use the first of these routes that you have.
+
+With uv, run the release without installing it:
 
 ```sh
 uvx --python 3.11 stay-safe@0.3.2
 ```
+
+With pipx, install it once, then run `stay-safe` from your project:
+
+```sh
+pipx install stay-safe==0.3.2
+```
+
+Otherwise, install it into its own virtual environment, then run it from your project:
+
+```sh
+python3 -m venv "$HOME/.stay-safe" &&
+  "$HOME/.stay-safe/bin/python" -m pip install stay-safe==0.3.2
+"$HOME/.stay-safe/bin/stay-safe"
+```
+
+On Debian and Ubuntu, if `python3 -m venv` says `ensurepip is not available`, install the package it names, then run the commands again.
+
+Plain `pip install stay-safe` stops with `error: externally-managed-environment` on Ubuntu 24.04, Debian 12 and later, Alpine, Arch, and Homebrew's Python on macOS. The error protects the Python your system uses, and nothing is installed. Use one of the routes above instead of `--break-system-packages` or `sudo pip`. macOS has no `pip` command until you install one, so these instructions use `python3 -m pip`.
 
 ### Tagged release
 
