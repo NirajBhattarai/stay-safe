@@ -135,6 +135,14 @@ On Debian and Ubuntu, if `python3 -m venv` says `ensurepip is not available`, in
 
 Plain `pip install stay-safe` stops with `error: externally-managed-environment` on Ubuntu 24.04, Debian 12 and later, Alpine, Arch, and Homebrew's Python on macOS. The error protects the Python your system uses, and nothing is installed. Use one of the routes above instead of `--break-system-packages` or `sudo pip`. macOS has no `pip` command until you install one, so these instructions use `python3 -m pip`.
 
+If your shell says `stay-safe: command not found` or `stay-safe: not found` after an install, the folder holding the command isn't on your `PATH`, the list of folders your shell searches. After pipx, run `pipx ensurepath`, then open a new terminal. After a pip install outside a virtual environment, run the command by its full path:
+
+```sh
+"$(python3 -m site --user-base)/bin/stay-safe"
+```
+
+You can instead add the folder pip names in its `not on PATH` warning to your `PATH`. Don't run `python3 -m stay_safe` from your project: Python looks in that folder first, so a `stay_safe` folder there would run in place of the scanner.
+
 ### Tagged release
 
 #### With Git

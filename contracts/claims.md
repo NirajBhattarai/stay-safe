@@ -59,6 +59,7 @@ Tests: [tests/runs_without_a_coding_agent/](../tests/runs_without_a_coding_agent
 - When I run the installed package and the checkout on the same Codex settings file, I see the same terminal report. `test_package.py::test_wheel_and_sdist_keep_report_resources_revision_and_safe_current_directory_save`
 - When I use `--save` with the installed package, I find `stay-safe-report.html` in the directory where I ran the command. `test_package.py::test_wheel_and_sdist_keep_report_resources_revision_and_safe_current_directory_save`
 - When I install the package with the virtual-environment commands in the usage guide, I see my project's `SessionStart` hook in the report. `test_package.py::test_usage_guide_virtual_environment_commands_run_the_installed_scanner`
+- When I run the usage guide's full-path command after a pip `--user` install, in a project with its own `stay_safe` folder, I see the installed scanner's report. `test_package.py::test_usage_guide_full_path_command_runs_the_user_install_not_project_code`
 
 ## [check_every_installed_agent] I can check my Codex and Claude Code settings in one run or choose one agent with `--agent`.
 Issue: https://github.com/chalkbadger/stay-safe/issues/163
