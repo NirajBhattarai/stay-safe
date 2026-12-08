@@ -17,6 +17,7 @@ jobs:
         shell: bash
         run: |
           set +e +o pipefail
+          unset PIPX_HOME PIPX_BIN_DIR PIPX_MAN_DIR
           set -u
           project="$RUNNER_TEMP/project"
           mkdir -p "$project/.claude"
