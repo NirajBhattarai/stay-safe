@@ -1,0 +1,68 @@
+name: macOS install test (stay-safe 0.3.2 from PyPI)
+on:
+  push:
+    branches: [test/macos-install]
+permissions: {}
+jobs:
+  install:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26, macos-15-intel, macos-26-intel]
+    steps:
+      - name: Install each documented way and scan a test project
+        shell: bash
+        run: |
+          set -u
+          project="$RUNNER_TEMP/project"
+          mkdir -p "$project/.claude"
+          echo '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"x"}]}]}}' > "$project/.claude/settings.json"
+          cd "$project"
+          brew install uv pipx >/dev/null 2>&1
+          real_home="$HOME"
+          failed=0
+          rows=""
+          fresh() { export HOME="$(mktemp -d "$RUNNER_TEMP/home.XXXXXX")"; }
+          record() {
+            if grep -q SessionStart "$RUNNER_TEMP/out"; then result=PASS; else result=FAIL; failed=1; tail -5 "$RUNNER_TEMP/out"; fi
+            echo "$result  $1"
+            rows="$rows| $1 | $result |"$'\n'
+          }
+
+          fresh
+          uvx --python 3.11 stay-safe@0.3.2 --agent claude > "$RUNNER_TEMP/out" 2>&1
+          record "uvx"
+
+          fresh
+          { pipx install stay-safe==0.3.2 && "$HOME/.local/bin/stay-safe" --agent claude; } > "$RUNNER_TEMP/out" 2>&1
+          record "pipx"
+
+          venv_route() {
+            fresh
+            { "$1" -m venv "$HOME/.stay-safe" && "$HOME/.stay-safe/bin/python" -m pip install stay-safe==0.3.2 && "$HOME/.stay-safe/bin/stay-safe" --agent claude; } > "$RUNNER_TEMP/out" 2>&1
+            record "venv, $2 $("$1" --version 2>&1)"
+          }
+          venv_route /usr/bin/python3 "macOS system"
+          venv_route "$(brew --prefix)/bin/python3" "Homebrew"
+          for version in 3.9 3.10 3.11 3.12 3.13 3.14; do
+            export HOME="$real_home"
+            uv python install "$version" >/dev/null 2>&1
+            venv_route "$(uv python find --managed-python "$version")" "uv-managed"
+          done
+
+          fresh
+          /usr/bin/python3 -m pip install --user stay-safe==0.3.2 > "$RUNNER_TEMP/out" 2>&1
+          "$(/usr/bin/python3 -m site --user-base)/bin/stay-safe" --agent claude > "$RUNNER_TEMP/out" 2>&1
+          record "pip --user with system Python, run by full path"
+
+          export HOME="$real_home"
+          {
+            echo "### $(sw_vers -productName) $(sw_vers -productVersion), $(uname -m)"
+            echo "| Route | Result |"
+            echo "| :- | :- |"
+            printf '%s' "$rows"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$failed"
