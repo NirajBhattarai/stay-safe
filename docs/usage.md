@@ -111,6 +111,15 @@ Keep your terminal in the project you want to scan. Append `--agent codex` or `-
 
 The published package needs Python 3.9 or newer. Use the first of these routes that you have.
 
+On an older Python, pip, pipx and a virtual environment don't say that your Python is too old. They end with:
+
+```text
+ERROR: Could not find a version that satisfies the requirement stay-safe==0.3.2 (from versions: none)
+ERROR: No matching distribution found for stay-safe==0.3.2
+```
+
+If `python3 --version` reports a version before 3.9, [select or install a newer Python](#python-setup), or use the `uvx` command below, which downloads its own Python.
+
 With uv, run the release without installing it:
 
 ```sh
