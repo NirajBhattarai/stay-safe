@@ -1,3 +1,4 @@
+import html
 import json
 import os
 from pathlib import Path
@@ -174,3 +175,27 @@ class PackageTests(unittest.TestCase):
                 self.assertTrue(any(n.endswith('/incidents.md') for n in names))
                 stamp = archive.extractfile(next(n for n in names if n.endswith('/stay_safe/release.txt'))).read().decode().strip()
                 self.assertEqual(stamp, revision)
+
+    def test_pip_prints_the_quoted_error_for_a_python_older_than_the_package_supports(self):
+        usage = (ROOT / "docs/usage.md").read_text(encoding="utf-8")
+        section = usage.split("### From PyPI\n", 1)[1].split("\n### ", 1)[0]
+        blocks = re.findall(r"```text\n(.*?)```", section, re.S)
+        self.assertEqual(len(blocks), 1, "The usage guide needs pip's error under From PyPI")
+        project = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+        version = re.search(r'^version = "(.+)"$', project, re.M).group(1)
+        required = re.search(r'^requires-python = "(.+)"$', project, re.M).group(1)
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            index = base / "index/stay-safe"
+            index.mkdir(parents=True)
+            wheel = f"stay_safe-{version}-py3-none-any.whl"
+            (index / "index.html").write_text(f'<a href="{wheel}" data-requires-python="{html.escape(required)}">{wheel}</a>')
+            environment = base / "environment"
+            created = run(sys.executable, '-m', 'venv', str(environment), cwd=base)
+            self.assertEqual(created.returncode, 0, created.stdout + created.stderr)
+            result = run(str(environment / 'bin/python'), '-m', 'pip', '--isolated', 'install', '--index-url', (base / 'index').as_uri(),
+                         '--only-binary=:all:', '--python-version', '3.8', '--target', str(base / 'target'),
+                         f'stay-safe=={version}', cwd=base)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            for line in blocks[0].splitlines():
+                self.assertIn(line, result.stderr.splitlines())
