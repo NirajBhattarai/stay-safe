@@ -21,6 +21,7 @@ def run(*args, cwd, **kwargs):
 class PackageTests(unittest.TestCase):
     def test_usage_guide_virtual_environment_commands_run_the_installed_scanner(self):
         usage = (ROOT / "docs/usage.md").read_text(encoding="utf-8")
+        self.assertIn("### From PyPI\n", usage, "The usage guide needs a From PyPI section")
         section = usage.split("### From PyPI\n", 1)[1].split("\n### ", 1)[0]
         blocks = [block for block in re.findall(r"```sh\n(.*?)```", section, re.S) if "-m venv" in block]
         self.assertEqual(len(blocks), 1, "The usage guide needs one virtual-environment block under From PyPI")
