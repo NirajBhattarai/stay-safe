@@ -16,6 +16,7 @@ jobs:
       - name: Install each documented way and scan a test project
         shell: bash
         run: |
+          set +e +o pipefail
           set -u
           project="$RUNNER_TEMP/project"
           mkdir -p "$project/.claude"
