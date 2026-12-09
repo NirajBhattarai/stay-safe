@@ -26,7 +26,8 @@
 [6](#check_saved_credentials-i-can-find-a-saved-codex-approval-that-may-contain-a-credential-without-revealing-its-value). Find saved Codex approvals that may contain credentials\
 [7](#deny_rules_say_what_they_block-when-a-claude-code-deny-rule-covers-an-allowed-tool-i-see-what-it-blocks-and-which-rule-to-keep). See what a Claude Code deny rule blocks\
 [8](#see_which_plugins_my_settings_turn_on-when-i-turn-on-a-plugin-in-my-user-or-project-settings-i-see-which-plugins-are-on-and-which-file-decides). See which Claude Code plugins your settings turn on\
-[9](#name_a_plugin_only_when_its_id_is_safe-when-my-settings-turn-on-a-plugin-i-see-its-id-if-it-is-safe-to-show-and-see-that-stay-safe-withheld-it-if-not). Check which plugin names stay-safe shows
+[9](#name_a_plugin_only_when_its_id_is_safe-when-my-settings-turn-on-a-plugin-i-see-its-id-if-it-is-safe-to-show-and-see-that-stay-safe-withheld-it-if-not). Check which plugin names stay-safe shows\
+[10](#find_where_my_plugins_are_installed-when-my-settings-turn-on-a-plugin-i-see-whether-stay-safe-found-where-claude-code-installed-it). Check whether stay-safe found where Claude Code installed a plugin
 
 ### Decide what to do next
 
@@ -541,6 +542,26 @@ Tests: [tests/name_a_plugin_only_when_its_id_is_safe/](../tests/name_a_plugin_on
 - When I turn on a safe plugin beside an unsafe one, I see only the safe ID in every format. `test_plugin_names.py::test_the_marker_in_a_plugin_id_stays_out_even_beside_a_valid_one`
 - When I set a plugin to a value that isn't `true` or `false`, I see its position and no part of its ID. `test_plugin_names.py::test_an_invalid_value_still_names_only_the_position`
 - When I read the Claude Code report, I see a reminder to review plugin and marketplace names before I share it. `test_plugin_names.py::test_the_sharing_reminder_covers_plugin_and_marketplace_names_in_markdown_and_json`
+
+## [find_where_my_plugins_are_installed] When my settings turn on a plugin, I see whether stay-safe found where Claude Code installed it.
+Issue: https://github.com/chalkbadger/stay-safe/issues/542
+Tests: [tests/find_where_my_plugins_are_installed/](../tests/find_where_my_plugins_are_installed/)
+
+### Claude Code: plugin install record
+
+- When I turn on a plugin and `plugins/installed_plugins.json` is a valid install record, I see no new gap and none of its install paths. `test_install_record.py::test_a_valid_record_adds_no_gap_and_keeps_every_private_path_out`
+- When I turn on a plugin and the install record is missing, not valid JSON, or doesn't have the expected shape, I see one gap that names the file, says the plugins' hooks stay unchecked and says how to repair it. `test_install_record.py::test_each_way_the_record_can_fail_gives_exactly_one_gap`
+- When I turn on a plugin and the install record is larger than 1 MiB, I see one gap and stay-safe doesn't read the file. `test_install_record.py::test_a_record_larger_than_one_mebibyte_is_not_read`
+- When I turn on a plugin and the install record is a folder or a file my user can't read, I see one gap that says stay-safe couldn't read it. `test_install_record.py::test_an_unreadable_record_and_a_folder_in_its_place_give_one_gap`
+- When I turn on a plugin and the install record is a symbolic link, I see one gap and stay-safe never opens the link or reads its target. `test_install_record.py::test_a_symlinked_record_is_never_opened_and_its_target_is_never_read`
+- When I turn on plugins and some entries in the install record have the wrong shape, I see one gap that counts them, and stay-safe keeps the plugins with valid records. `test_install_record.py::test_a_plugin_with_a_bad_record_is_one_gap_and_the_other_plugins_still_count`
+- When I turn on a plugin and a record in its list is missing `scope` or `installPath`, or a project record is missing `projectPath`, I see one gap for that entry. `test_install_record.py::test_a_record_with_a_wrong_shape_inside_a_list_is_one_bad_entry`
+- When I turn on a plugin whose records include project and local scopes with the paths they need, I see no gap. `test_install_record.py::test_a_project_record_with_a_project_path_is_valid`
+- When I turn on no plugin, or a project file turns every plugin off, I see no install record gap and stay-safe never opens the file. `test_install_record.py::test_no_plugin_turned_on_means_the_record_is_never_opened_and_adds_no_gap`
+- When I turn on a plugin in a project file, I see the install record checked. `test_install_record.py::test_a_project_file_that_turns_a_plugin_on_triggers_the_read`
+- When I set `CLAUDE_CONFIG_DIR`, I see stay-safe read the install record in that folder and name it as `$CLAUDE_CONFIG_DIR`. `test_install_record.py::test_claude_config_dir_chooses_the_folder_and_the_label`
+- When I set `CLAUDE_CODE_PLUGIN_CACHE_DIR`, I see one gap, and stay-safe opens nothing under that folder. `test_install_record.py::test_a_plugin_cache_folder_gives_one_gap_and_nothing_under_it_is_opened`
+- When I select a settings file with `--config`, I see stay-safe read only that file and no install record. `test_install_record.py::test_explicit_config_files_never_read_an_install_record`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12

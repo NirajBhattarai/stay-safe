@@ -1,3 +1,4 @@
+import errno
 import json
 import os
 import re
@@ -123,6 +124,44 @@ def plugin_label(plugin):
     return PLUGIN_WITHHELD
 
 
+def install_record_valid(record):
+    return (isinstance(record, dict) and isinstance(record.get("scope"), str)
+            and isinstance(record.get("installPath"), str) and bool(record["installPath"])
+            and (record["scope"] != "project" or (isinstance(record.get("projectPath"), str)
+                                                  and bool(record["projectPath"]))))
+
+
+def install_records(home, label):
+    where = f"{label}/{RECORD_FILE}"
+    try:
+        if home is None:
+            raise FileNotFoundError
+        descriptor = open_input(home / RECORD_FILE)
+        with os.fdopen(descriptor, "rb") as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                return {}, [RECORD_UNREADABLE.format(where)]
+            content = stream.read(MAX_BYTES + 1)
+    except (FileNotFoundError, NotADirectoryError):
+        return {}, [RECORD_MISSING.format(where)]
+    except OSError as error:
+        return {}, [(RECORD_SYMLINK if error.errno == errno.ELOOP else RECORD_UNREADABLE).format(where)]
+    if len(content) > MAX_BYTES:
+        return {}, [RECORD_LARGE.format(where)]
+    try:
+        data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
+    except (ValueError, RecursionError):
+        return {}, [RECORD_NOT_JSON.format(where)]
+    if not isinstance(data, dict) or not isinstance(data.get("plugins"), dict):
+        return {}, [RECORD_SHAPE.format(where)]
+    records = {plugin: found for plugin, found in data["plugins"].items()
+               if isinstance(found, list) and all(install_record_valid(record) for record in found)}
+    bad = len(data["plugins"]) - len(records)
+    if bad:
+        return records, [RECORD_BAD_ENTRIES.format(where, "1 plugin entry" if bad == 1 else f"{bad} plugin entries",
+                                                   "it" if bad == 1 else "them")]
+    return records, []
+
+
 def boolean(value):
     return isinstance(value, bool)
 
@@ -209,6 +248,28 @@ UNREAD_PLUGINS = ("Plugins your settings turn on can add hooks, MCP servers and 
                   "can also turn plugins on or off, and stay-safe doesn't read them.")
 PLUGIN_ID = re.compile(r"[A-Za-z0-9._-]+@[A-Za-z0-9._-]+")
 PLUGIN_WITHHELD = "a plugin whose name stay-safe withholds"
+RECORD_FILE = "plugins/installed_plugins.json"
+RECORD_TAIL = "and those plugins' hooks stay unchecked."
+RECORD_LEAD = "Claude Code plugins: "
+RECORD_MISSING = (RECORD_LEAD + "stay-safe couldn't find {0}, so it can't tell where the plugins your settings turn on "
+                  "are installed, " + RECORD_TAIL + " If you installed plugins, check that this file exists in that folder.")
+RECORD_UNREADABLE = (RECORD_LEAD + "stay-safe couldn't read {0}, so it can't tell where the plugins your settings "
+                     "turn on are installed, " + RECORD_TAIL + " Check that your user can read the file.")
+RECORD_SYMLINK = (RECORD_LEAD + "{0} is a symbolic link, and stay-safe doesn't follow symbolic links, so it can't tell "
+                  "where the plugins your settings turn on are installed, " + RECORD_TAIL +
+                  " Replace the link with the regular file.")
+RECORD_LARGE = (RECORD_LEAD + "{0} is larger than 1 MiB, so stay-safe didn't read it and can't tell where the plugins "
+                "your settings turn on are installed, " + RECORD_TAIL + " Check what made the file this large.")
+RECORD_NOT_JSON = (RECORD_LEAD + "{0} isn't valid JSON, so stay-safe can't tell where the plugins your settings turn "
+                   "on are installed, " + RECORD_TAIL + " Fix the file's JSON syntax.")
+RECORD_SHAPE = (RECORD_LEAD + "{0} doesn't have the shape stay-safe expects: an object whose `plugins` field maps each "
+                "plugin ID to a list of records with `scope` and `installPath`, and `projectPath` for project scope. "
+                "stay-safe didn't evaluate it, " + RECORD_TAIL)
+RECORD_BAD_ENTRIES = (RECORD_LEAD + "{0} has {1} that don't match the expected shape, so stay-safe ignored {2}. Each "
+                      "plugin ID must map to a list of records with `scope` and `installPath`, and `projectPath` for "
+                      "project scope.")
+PLUGIN_CACHE_SET = (RECORD_LEAD + "CLAUDE_CODE_PLUGIN_CACHE_DIR is set, so Claude Code keeps plugins in a folder "
+                    "stay-safe doesn't read, " + RECORD_TAIL)
 PLUGINS_NOT_AN_OBJECT = ("enabledPlugins is not an object of plugin IDs, so stay-safe did not evaluate it. Make it an "
                          "object that maps each plugin ID to true or false, or remove it.")
 PLUGIN_NOT_A_BOOLEAN = ("enabledPlugins entry {} is not true or false; stay-safe did not evaluate it. Set it to "

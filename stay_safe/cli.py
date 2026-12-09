@@ -316,7 +316,8 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required):
     gaps.extend(local_gaps)
     if project_gap:
         gaps.append(project_gap)
-    return claude_report.inspect(paths, discovered=True, scopes=scopes, gaps=gaps, discovered_files=files), files
+    return claude_report.inspect(paths, discovered=True, scopes=scopes, gaps=gaps, discovered_files=files,
+                                 plugin_home=(home if status == "directory" else None, label)), files
 
 
 def discover_runs(args, agents):
