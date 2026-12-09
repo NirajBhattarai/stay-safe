@@ -23,7 +23,8 @@
 [3](#check_credential_names-i-can-choose-whether-to-reveal-the-common-credential-names-my-command-received). Choose whether to show credential names a command received\
 [4](#check_header_credentials-before-i-share-my-codex-settings-i-can-check-which-server-headers-need-my-attention). Review server headers before sharing Codex settings\
 [5](#keep_local_settings_local-i-can-tell-whether-git-can-pick-up-my-local-claude-code-settings). Keep local Claude Code settings out of commits\
-[6](#check_saved_credentials-i-can-find-a-saved-codex-approval-that-may-contain-a-credential-without-revealing-its-value). Find saved Codex approvals that may contain credentials
+[6](#check_saved_credentials-i-can-find-a-saved-codex-approval-that-may-contain-a-credential-without-revealing-its-value). Find saved Codex approvals that may contain credentials\
+[7](#deny_rules_say_what_they_block-when-a-claude-code-deny-rule-covers-an-allowed-tool-i-see-what-it-blocks-and-which-rule-to-keep). See what a Claude Code deny rule blocks
 
 ### Decide what to do next
 
@@ -304,7 +305,7 @@ Tests: [tests/each_risk_shows_its_cause/](../tests/each_risk_shows_its_cause/)
 
 - I set Claude Code's `bypassPermissions`, or allow every shell command or web fetch, and see each warning tied to its setting and incidents. `test_claude_risks.py::test_each_claude_code_warning_names_its_rule_setting_and_incidents`
 - I see which Claude Code versions and file scopes limit the bypass setting in both JSON and Markdown. `test_claude_risks.py::test_bypass_finding_explains_file_scope_and_version_in_json_and_markdown`
-- I see competing ask or deny rules beside the allowance in the overview, details and JSON. `test_claude_risks.py::test_competing_permission_rules_are_visible_on_each_affected_finding`
+- When I add ask rules to a file that has an allowance, I see them beside the allowance in the overview, details and JSON. `test_claude_risks.py::test_competing_permission_rules_are_visible_on_each_affected_finding`
 - When I use discovery and another Claude settings file has a competing rule, I see that file named beside the allowance it could affect. `test_claude_risks.py::test_discovered_allowance_names_competing_rules_in_the_other_file`
 - When I mix valid and malformed entries in an ask or deny list, I still see that a valid rule could override an allowance. `test_claude_risks.py::test_malformed_ask_and_deny_entries_keep_valid_competitors_visible`
 
@@ -479,6 +480,31 @@ Tests: [tests/check_saved_credentials/](../tests/check_saved_credentials/)
 - When I scan similarly named options, assignments and headers, I see the saved approvals without a credential warning. `test_saved_credentials.py::test_nearby_words_are_not_treated_as_literal_credentials`
 - When I select a rules file or let stay-safe find it, I see the flagged line in each report without its private command or value. `test_saved_credentials.py::test_reports_identify_the_matching_line_without_disclosing_its_command_or_value`
 - When I change the saved password to a variable reference, I still see the ordinary approval with no credential warning or assurance that the file is secret-free. `test_saved_credentials.py::test_unrecognized_values_leave_the_ordinary_saved_approval_visible`
+
+## [deny_rules_say_what_they_block] When a Claude Code deny rule covers an allowed tool, I see what it blocks and which rule to keep.
+Issue: https://github.com/chalkbadger/stay-safe/issues/387
+Tests: [tests/deny_rules_say_what_they_block/](../tests/deny_rules_say_what_they_block/)
+
+### Claude Code: Deny rules
+
+- When I deny `Bash` or `Bash(*)` in a file that allows Bash commands, I see that the file blocks Claude Code from using Bash. `test_claude_deny.py::test_a_whole_tool_bash_deny_leads_the_allowance_finding_with_the_block`
+- When I deny `Bash` or `Bash(*)` in a file that allows Bash commands, I see that I can remove the allow rule without lifting the block. `test_claude_deny.py::test_a_whole_tool_bash_deny_leads_the_allowance_finding_with_the_block`
+- When I also have an ask rule for Bash, I see that a whole-tool deny blocks Bash before it can ask for approval. `test_claude_deny.py::test_a_same_file_ask_does_not_offer_approval_for_blocked_bash`
+- When I block Bash and my allowance has a non-final `:*`, I still see how to correct the literal pattern. `test_claude_deny.py::test_a_whole_bash_deny_keeps_the_literal_colon_explanation_and_pattern_edit`
+- When I deny WebFetch with an unsupported specifier, I see that stay-safe could not check that rule. `test_claude_deny.py::test_only_recognized_webfetch_deny_specifiers_are_called_blocks`
+- When I remove the allow rule and keep the `Bash` deny rule, I still see that the file blocks Claude Code from using Bash. `test_claude_deny.py::test_removing_the_allowance_keeps_the_block_without_a_gap`
+- When I remove the allow rule and keep the `Bash` deny rule, I see nothing under "Not checked". `test_claude_deny.py::test_removing_the_allowance_keeps_the_block_without_a_gap`
+- When I deny some commands beside a broad Bash allowance, I see which deny rule limits that allowance. `test_claude_deny.py::test_a_scoped_bash_deny_names_its_position_and_what_the_allowance_still_covers`
+- When I deny Bash with empty or space-padded wildcard parentheses, I see that the deny rule's scope could not be determined. `test_claude_deny.py::test_empty_or_padded_bash_denies_leave_command_coverage_unchecked`
+- When I put the same narrow Bash or WebFetch rule in both lists, I see which deny rule to check before relying on the allowance. `test_claude_deny.py::test_scoped_deny_advice_leaves_narrow_allowance_overlap_unchecked`
+- When I put the same scoped rule in both lists, I see that its matches were not checked. `test_claude_deny.py::test_scoped_rules_do_not_promise_that_other_calls_are_allowed`
+- When I block WebFetch and allow its domain wildcard, I still see which hosts the wildcard adds to the sandbox network allowlist. `test_claude_deny.py::test_a_tool_wide_webfetch_deny_preserves_the_wildcard_sandbox_warning`
+- When I change permission mode in a file that denies Bash, I see that the whole-tool deny still blocks sandboxed commands. `test_claude_deny.py::test_changing_permission_mode_leaves_the_same_file_whole_bash_deny_in_place`
+- When I select two files separately, I see that a Bash deny in one file leaves the other's mode-change advice unchanged. `test_claude_deny.py::test_a_whole_bash_deny_in_one_selected_snapshot_does_not_change_another_mode_finding`
+- When I block Bash in a file that requests sandbox auto-approval, I see the same edit to keep the block in Markdown and JSON. `test_claude_deny.py::test_a_whole_bash_deny_takes_precedence_over_sandbox_approval_advice`
+- When I deny `WebFetch` or another tool in a file that allows every Bash command, I see the Bash finding without a deny note. `test_claude_deny.py::test_a_deny_rule_for_another_tool_leaves_the_bash_allowance_unchanged`
+- When I deny `WebFetch` in a file that allows WebFetch, I see that the file blocks Claude Code from using WebFetch. `test_claude_deny.py::test_a_deny_rule_for_another_tool_leaves_the_bash_allowance_unchanged`
+- When I deny `Bash` in a file whose Bash allow rule may contain a credential, I still see the credential warning on that rule. `test_claude_deny.py::test_a_possible_credential_stays_named_when_bash_is_blocked`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
