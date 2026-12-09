@@ -327,6 +327,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                 risk["explanation"] = PROJECT_BYPASS
             else:
                 risk["explanation"] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
+        elif entry["kind"] == "allow rule" and CREDENTIAL_NOTE not in risk["configured_evidence"]:
+            blocked = blocked_allowance(risk)
+            if blocked:
+                number = entry["name"].rsplit(".", 1)[1]
+                risk["advice"] = (f"Leave `{blocked[2]}` in `permissions.deny` to keep it blocked. You can "
+                                  f"remove rule {number} from `permissions.allow` without lifting the block.")
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
     from .report import INCIDENT_STATUS, incident_links
@@ -601,13 +607,20 @@ SCOPED_DENY = re.compile(r"deny rules? ([\d, ]+) present")
 DENIED_USE = {"Bash": "matching Bash commands", "WebFetch": "matching web fetches"}
 
 
+def blocked_allowance(risk):
+    return next((match for note in risk["configured_evidence"] if (match := BLOCKED.fullmatch(note))), None)
+
+
 def deny_headline(risk):
     observations = risk["configured_evidence"]
     lead = risk["explanation"]
     tool = observations[0].removeprefix("tool: ")
     for note in observations:
         if BLOCKED.fullmatch(note):
-            return lead.replace(HEADLINES[risk["rule"], scope(risk)], f"This file blocks Claude Code from using {tool}.")
+            block = f"This file blocks Claude Code from using {tool}."
+            if scope(risk) == "every domain":
+                return f"{block} {lead}"
+            return lead.replace(HEADLINES[risk["rule"], scope(risk)], block)
         found = SCOPED_DENY.fullmatch(note)
         if found:
             positions = found[1].split(", ")
@@ -615,8 +628,8 @@ def deny_headline(risk):
                 subject, matches = f"Rule {positions[0]} in permissions.deny blocks", "Its matches were"
             else:
                 subject, matches = f"Rules {series(positions, ' and ')} in permissions.deny block", "Their matches were"
-            return (f"{lead} {subject} {DENIED_USE[tool]}, and this allow rule still covers the others. "
-                    f"{matches} not checked.")
+            rest = ", and this allow rule still covers the others" if scope(risk) == "broad: every command" else ""
+            return f"{lead} {subject} {DENIED_USE[tool]}{rest}. {matches} not checked."
     return lead
 
 
@@ -811,11 +824,11 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
         change = (f"*Change it:* rule {number} of `permissions.allow` in {path}, or ask Claude Code: \"Show me rule "
                   f"{number} of `permissions.allow` in {path} and remove it; show only what you change.\"")
         check = f"*Check:* Look at `permissions.allow` in {path}."
-        blocked = next((BLOCKED.fullmatch(note) for note in risk["configured_evidence"] if BLOCKED.fullmatch(note)), None)
+        blocked = blocked_allowance(risk)
         if blocked:
-            what = (f"Leave `{blocked[2]}` in `permissions.deny` to keep it blocked. You can remove rule {number} "
-                    "from `permissions.allow` without lifting the block.")
-            why = ("Claude Code checks deny rules before allow rules, so this allow rule has no effect while "
+            what = risk["advice"]
+            effect = "cannot permit WebFetch calls" if rule == "network_access" else "has no effect"
+            why = (f"Claude Code checks deny rules before allow rules, so this allow rule {effect} while "
                    f"rule {blocked[1]} of `permissions.deny` stays.")
     return (title, f"{lead} {why}", FINDINGS[rule]["how"],
             "\n\n".join([f"*What to do:* {what}", change, check]))

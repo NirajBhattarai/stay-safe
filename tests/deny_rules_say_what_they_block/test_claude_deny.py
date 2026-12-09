@@ -3,16 +3,15 @@ import json
 from tests.support import INCOMPLETE, ConfigCase, ReportRuns, section
 
 BROAD = "This file has an allow rule for every Bash command."
-NARROW = "This file has an allow rule for matching Bash commands."
 DENY_GAP = ("settings-1: permissions.deny contains rules that can take precedence over allow. "
             "Their matches were not checked.")
 PRIVATE = "private-synthetic-tool"
 
 
 class ClaudeDenyTests(ConfigCase, ReportRuns):
-    def scan(self, permissions, code=0):
+    def scan(self, permissions, code=0, sandbox=None):
         path = self.config(json.dumps({"permissions": {"defaultMode": "default", **permissions},
-                                       "sandbox": {"enabled": False}}), "settings.json")
+                                       "sandbox": sandbox or {"enabled": False}}), "settings.json")
         args = ("--agent", "claude", "--config", str(path))
         stderr = INCOMPLETE if code else ""
         data = self.run_cli(*args, "--format", "json")
@@ -48,6 +47,14 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                         "- Sandbox: off",
                     ])
 
+    def test_a_whole_bash_deny_takes_precedence_over_sandbox_approval_advice(self):
+        report, _, md = self.scan({"allow": ["Bash"], "deny": ["Bash"]},
+                                  sandbox={"enabled": True, "autoAllowBashIfSandboxed": True})
+        advice = report["risks"][0].get("advice", "")
+        self.assertIn("Leave `Bash` in `permissions.deny`", advice)
+        self.assertIn("without lifting the block", advice)
+        self.assertIn(f"*What to do:* {advice}", section(md, "Claude Code findings"))
+
     def test_removing_the_allowance_keeps_the_block_without_a_gap(self):
         report, leads, md = self.scan({"deny": ["Bash"]})
         self.assertEqual((report["inspection_gaps"], leads), ([], []))
@@ -62,12 +69,31 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                 (["WebFetch", f"Bash({PRIVATE} status)", f"Bash({PRIVATE} push)"],
                  "Rules 2 and 3 in permissions.deny block matching Bash commands, and this allow rule still covers "
                  "the others. Their matches were not checked.")):
-            for allow, lead in (("Bash(*)", BROAD), (f"Bash({PRIVATE} *)", NARROW)):
-                with self.subTest(deny=deny, allow=allow):
-                    report, leads, md = self.scan({"allow": [allow], "deny": deny}, code=2)
-                    self.assertEqual(report["inspection_gaps"], [DENY_GAP])
-                    self.assertEqual(leads, [f"{lead} {note}"])
-                    self.assertIn(f"1. [{lead} {note}]", md)
+            with self.subTest(deny=deny):
+                report, leads, md = self.scan({"allow": ["Bash(*)"], "deny": deny}, code=2)
+                self.assertEqual(report["inspection_gaps"], [DENY_GAP])
+                self.assertEqual(leads, [f"{BROAD} {note}"])
+                self.assertIn(f"1. [{BROAD} {note}]", md)
+
+    def test_scoped_rules_do_not_promise_that_other_calls_are_allowed(self):
+        for rule in ("Bash(git status)", "WebFetch(domain:example.test)"):
+            with self.subTest(rule=rule):
+                report, (lead,), md = self.scan({"allow": [rule], "deny": [rule]}, code=2)
+                self.assertEqual(report["inspection_gaps"], [DENY_GAP])
+                self.assertIn("Rule 1 in permissions.deny", lead)
+                self.assertIn("matches were not checked", lead)
+                self.assertNotIn("still covers the others", lead)
+                self.assertIn(lead, section(md, "Claude Code findings"))
+
+    def test_a_tool_wide_webfetch_deny_preserves_the_wildcard_sandbox_warning(self):
+        _, (lead,), md = self.scan({"allow": ["WebFetch(domain:*)"], "deny": ["WebFetch"]})
+        self.assertTrue(lead.startswith("This file blocks Claude Code from using WebFetch."))
+        self.assertIn("v2.1.186", lead)
+        self.assertIn("host to the sandbox network allowlist", lead)
+        details = section(md, "Claude Code findings")
+        self.assertIn(lead, details)
+        self.assertNotIn("has no effect", details)
+        self.assertIn("without lifting the block", details)
 
     def test_a_deny_rule_for_another_tool_leaves_the_bash_allowance_unchanged(self):
         report, leads, md = self.scan({"allow": ["Bash(*)"], "deny": ["WebFetch"]})
