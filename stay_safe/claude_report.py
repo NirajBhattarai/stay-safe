@@ -723,7 +723,13 @@ def sandbox_mode_change(source, entries, gaps, discovered_files, project_unread)
                 "sandbox settings. Review the project file before deciding where to change "
                 f"sandbox.autoAllowBashIfSandboxed.{override_check}")
     sources = discovered_files or (source,)
-    enabled, _ = sandbox_setting("enabled", sources, entries, gaps)
+    enabled, broken = sandbox_setting("enabled", sources, entries, gaps)
+    if enabled == "invalid":
+        field = "sandbox" if f"{broken}: sandbox must be a table." in gaps else "sandbox.enabled"
+        place = discovered_files[broken] if discovered_files else "this file"
+        return (f" stay-safe can't read {field} in {place}, so it can't tell whether eligible sandboxed Bash commands "
+                f"could still run without a prompt after you switch to default. Correct {field} in {place} using a "
+                f"text editor and run stay-safe again.{override_check}")
     if enabled != "true":
         return ""
     auto, origin = sandbox_setting("autoAllowBashIfSandboxed", sources, entries, gaps)
