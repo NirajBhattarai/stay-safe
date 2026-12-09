@@ -196,7 +196,14 @@ SSH_FIELDS = {"id": "the connection identifier", "name": "the display name",
               "command": "the program and arguments that print the SSH host"}
 LOCAL_COMMAND_SCOPE = {"sshHostCommands": "Claude Desktop reads `sshHostCommands` from your user settings or from a managed file or policy on your computer.",
                        "processWrapper": "Claude Code uses `processWrapper` only in user or managed settings."}
-PROGRAM_SETTINGS = {"hooks", "disableAllHooks", "allowedHttpHookUrls", *HELPER_USE, *WORKSPACE_COMMANDS, *LOCAL_COMMAND_SCOPE}
+PROGRAM_SETTINGS = {"hooks", "disableAllHooks", "allowedHttpHookUrls", "enabledPlugins", *HELPER_USE, *WORKSPACE_COMMANDS,
+                    *LOCAL_COMMAND_SCOPE}
+UNREAD_PLUGINS = ("Plugins your settings turn on can add hooks, MCP servers and other components, and stay-safe "
+                  "doesn't read plugin files yet. `.claude/settings.local.json`, managed settings and `--settings` "
+                  "can also turn plugins on or off, and stay-safe doesn't read them.")
+PLUGINS_NOT_AN_OBJECT = "enabledPlugins is not an object of plugin IDs; it was not evaluated."
+PLUGIN_NOT_A_BOOLEAN = ("enabledPlugins entry {} is not true or false; stay-safe did not evaluate it. Set it to "
+                        "true or false, or remove it.")
 COMMAND = "command withheld"
 DISABLED = "turned off by disableAllHooks in this file"
 UNREAD_ENABLE = ("disableAllHooks turns off the hooks found, but .claude/settings.local.json, managed settings and "
@@ -264,6 +271,7 @@ class SettingsReader(Reader):
         self.permissions(data.get("permissions", {}))
         self.sandbox(data.get("sandbox", {}))
         self.programs(data)
+        self.plugins(data)
         resolve(self.entries, False)
         others = set(data) - {"permissions", "sandbox"} - PREFERENCES - PROGRAM_SETTINGS
         if ("sshConfigs" in others and self.scope != "project" and isinstance(data.get("sshHostCommands"), list)
@@ -366,6 +374,20 @@ class SettingsReader(Reader):
             self.add(keys, "allow rule", ["tool: WebFetch", scope, *overrides], {"network_access": True})
         else:
             self.gap("permissions.allow contains rules for tools outside reader coverage; they were not evaluated.")
+
+    def plugins(self, data):
+        if "enabledPlugins" not in data:
+            return
+        value = data["enabledPlugins"]
+        if not isinstance(value, dict):
+            self.gap(PLUGINS_NOT_AN_OBJECT)
+            return
+        for position, (plugin, enabled) in enumerate(value.items(), 1):
+            if not boolean(enabled):
+                self.gap(PLUGIN_NOT_A_BOOLEAN.format(position))
+                continue
+            self.add(["enabledPlugins", str(position)], "setting", ["on" if enabled else "off"],
+                     {"plugin": plugin, "plugin_on": enabled})
 
     def programs(self, data):
         if "disableAllHooks" in data:
@@ -711,7 +733,16 @@ def resolve(entries, discovered):
         flag["observations"] = [INVALID_FLAG if value == "invalid" else str(value).lower()]
         if discovered and flag is not flags[-1] and value != flags[-1]["facts"]["disable_all_hooks"]:
             flag["observations"].append(f"overridden by {flags[-1]['source']}")
+    plugins = [entry for entry in entries if "plugin" in entry["facts"]]
+    deciding = {entry["facts"]["plugin"]: entry["source"] for entry in plugins} if discovered else {}
+    for entry in plugins:
+        decider = deciding.get(entry["facts"]["plugin"], entry["source"])
+        if decider != entry["source"]:
+            entry["observations"].append(f"overridden by {decider}")
+            entry["facts"]["plugin_on"] = False
     gaps, disabled_any = [], False
+    gaps.extend(f"{source}: {UNREAD_PLUGINS}" for source in
+                dict.fromkeys(entry["source"] for entry in plugins if entry["facts"]["plugin_on"]))
     for entry in entries:
         facts = entry["facts"]
         name, source = entry["name"], entry["source"]
