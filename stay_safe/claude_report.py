@@ -316,7 +316,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         gaps = [gap for gap in gaps if gap.partition(": ")[2] not in (MISSING_MODE, MISSING_FILE_MODE)]
     gaps.extend(resolve(entries, discovered))
     turned_on = [entry for entry in entries if entry["facts"].get("plugin_on")]
-    if discovered and plugin_home is not None and turned_on:
+    if plugin_home is not None and turned_on:
         if os.environ.get("CLAUDE_CODE_PLUGIN_CACHE_DIR"):
             gaps.append(PLUGIN_CACHE_SET)
         else:
