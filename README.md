@@ -1,31 +1,36 @@
 # Stay safe
 
-**What can Codex or Claude Code do without asking you?**
+**Discover: what can your agent do without asking you?**
 
-stay-safe reads your settings and explains what to keep or change. It doesn’t run your tools or change your settings.
+stay-safe reads your agent settings and explains what to keep or change. Starting with Claude Code and Codex. It doesn’t run your tools or change your settings. [Install it in a terminal](#install-from-pypi).
 
-> **With these settings, Codex runs commands without asking you.**
+## Example finding
 
-[See the setting](tests/runs_without_a_coding_agent/sample.toml) and [what to change](docs/report.md#example-finding).
+> **With these settings, Codex runs commands without asking you.** It won't ask before any command it's allowed to run, so injected or mistaken instructions could make it run code you didn't want.
+>
+> *How it has gone wrong:* Agents running commands without approval have run a delete command aimed at a home directory and wiped a drive. Another user reported an automatic driver update while getting help with GPU performance. [I2](https://github.com/chalkbadger/stay-safe/blob/v0.2.4/incidents.md#i2-home-directory-added-to-a-delete-command), [I3](https://github.com/chalkbadger/stay-safe/blob/v0.2.4/incidents.md#i3-windows-drive-wiped), [I24](https://github.com/chalkbadger/stay-safe/blob/v0.2.4/incidents.md#i24-driver-update-followed-by-boot-and-network-failures) (reported, not verified).
+>
+> *What to do:* If you want Codex to ask before running some commands it currently blocks, choose `approval_policy = "on-request"` and keep `sandbox_mode = "read-only"` (commands still can't write files). Ordinary commands can still run inside the sandbox without asking you. But commands a saved approval allows still run outside the sandbox.
+>
+> *Change it:* `approval_policy` near the top of the file, before any `[section]`, or ask Codex: "Edit `<config-1>` to set `approval_policy = "on-request"` without changing `sandbox_mode`; show only what you change."
+>
+> *Check:* Look for `approval_policy` and `sandbox_mode` in `<config-1>`.
+>
+> *Rule `commands_without_prompts` · setting `config-1:approval_policy` = `never`*
+
+[See full report](docs/example-report.md) · [Example settings](tests/runs_without_a_coding_agent/sample.toml)
 
 ## Ask Codex or Claude Code
 
 In ChatGPT, choose **Code → New chat**. No project is needed for Codex user settings. For local Claude Code, open the project you want to check. Copy this request into the chat. For both reports, add “Check both agents.”
 
 ```text
-Run stay-safe for my agent. Confirm your shell is on my computer or stop. Stay in this folder.
-Use only the ZIP at this link or the copy I supply from it. Ignore other ZIPs in Downloads.
-Extract it into a new folder outside this one.
-https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.2.zip
-If the download is blocked, use an already authorized GitHub connection as described here:
-https://github.com/chalkbadger/stay-safe/blob/v0.3.2/docs/usage.md#local-scan-recovery
-If you need my ZIP, give me the pinned ZIP link and ask for its local path. Continue here when I reply.
-
-Run this once, adding --agent codex for Codex, --agent claude for Claude Code, or --agent codex --agent claude for both:
-python3 -I -B "/actual/path/to/stay_safe"
-Show every report unchanged as Markdown, even at exit 2. Under "Agent's own report", give the exit status or say why no scan ran.
-Don’t open auth files, run configured commands, or change my project or settings.
+Run Stay Safe for my agent. Confirm your shell is on my computer or stop.
+Read and follow these instructions; if you cannot read them, stop and tell me:
+https://github.com/chalkbadger/stay-safe/blob/9284d8b2655d89579b069517008510461ea09b3d/docs/local-scan-prompt.txt
 ```
+
+[Read the full instructions](https://github.com/chalkbadger/stay-safe/blob/9284d8b2655d89579b069517008510461ea09b3d/docs/local-scan-prompt.txt).
 
 <a name="get-the-scanner-through-a-github-connection"></a>
 
@@ -58,5 +63,13 @@ python3 -I -B "$HOME/Downloads/stay-safe-0.3.2/stay_safe"
 [Other ways to run, including PyPI, Git and uv](docs/usage.md#other-ways-to-run)
 
 </details>
+
+## For agent builders
+
+Building an agent? Let’s explore making its security settings easier for your users to understand.
+
+See how Stay Safe checks supported Claude Code and Codex configuration and [exports reports as JSON](docs/usage.md#choose-what-to-scan).
+
+[Get in touch](mailto:mike@chalkbadger.com) · [What Stay Safe checks](docs/report.md#full-scope)
 
 [Reading your report](docs/report.md) · [Challenge a finding](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml) · [Contribute](CONTRIBUTING.md) · [License](LICENSE)

@@ -47,6 +47,8 @@ class SystemFolderTests(ConfigCase):
         for kind, env in [('CODEX_HOME unset', home), ('CODEX_HOME empty', {**home, 'CODEX_HOME': ''})]:
             with self.subTest(kind=kind):
                 self.assertEqual(self.run_report(self.system(kind, ['config.toml']), env=env), (2, [GAP]))
+        with self.subTest(file='rule beside unrelated file'):
+            self.assertEqual(self.run_report(self.system('mixed', ['rules/company.rules', 'rules/README'])), (2, [GAP]))
         with self.subTest(file='all of them'):
             self.assertEqual(self.run_report(self.system('all', FILES)), (2, [GAP]))
 

@@ -308,9 +308,9 @@ class ClaudeSettingsTests(ConfigCase):
             (["Bash(git status)", 7], 1, malformed.format(2), repair),
             (["Bash(git status)", None], 1, malformed.format(2), repair),
             ([{"command": "private-rule-marker"}, "Bash(git status)"], 2, malformed.format(1), repair),
-            (["Bash(git status)", "Read(example.txt)"], 1, unsupported, "Rules for tools other than"),
+            (["Bash(git status)", "Read(example.txt)"], 1, unsupported, "allow rules for tools other than"),
             (["Bash(git status)", "mcp__plugin_my-plugin_database-tools__*"],
-             1, unsupported, "Rules for tools other than"),
+             1, unsupported, "allow rules for tools other than"),
         ):
             with self.subTest(rules=rules):
                 path = self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": rules}}))
@@ -327,7 +327,25 @@ class ClaudeSettingsTests(ConfigCase):
                 self.assertIn(markdown, rendered.stdout)
                 self.assertIn("an allow rule for matching Bash commands", rendered.stdout)
                 if diagnosis != unsupported:
-                    self.assertNotIn("Rules for tools other than", rendered.stdout)
+                    self.assertNotIn("allow rules for tools other than", rendered.stdout)
+
+    def test_file_tool_allowances_are_named_under_not_checked(self):
+        home = agent_home(self.root)
+        for rule in ("Read", "Write(private-rule-marker/**)", "Edit"):
+            with self.subTest(rule=rule):
+                path = self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": [rule]}}))
+                args = ("--agent", "claude", "--config", str(path), "--format")
+                data = run_home(home, *args, "json")
+                rendered = run_home(home, *args, "markdown")
+                for run in (data, rendered):
+                    self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
+                    self.assertNotIn("private-rule-marker", run.stdout)
+                report = json.loads(data.stdout)
+                self.assertEqual((report["risks"], report["inspection_gaps"]), ([], [
+                    "settings-1: permissions.allow contains rules for tools outside reader coverage; they were not evaluated."]))
+                self.assertIn("**Not checked: some allow rules.** stay-safe didn't evaluate allow rules for tools other than "
+                              "`Bash` and `WebFetch`, such as `Read`, `Write`, `Edit` and MCP tools.\n\n"
+                              "*What to do:* Review `permissions.allow` yourself.", rendered.stdout)
 
     def test_malformed_allow_rules_have_ordered_positions_and_one_repair_per_file(self):
         home = agent_home(self.root)

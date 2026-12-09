@@ -6,7 +6,12 @@ A release is one pull request and one tag. The `Release` workflow does the rest.
 
 1. Choose the next version. Published versions cannot be uploaded again.
 2. Run `python3 scripts/set_version.py X.Y.Z`. It rewrites the version in
-   `pyproject.toml` and in the README, the usage guide and the hosted scanner instructions.
+   `pyproject.toml` and in the README, the usage guide and both scanner instruction files.
+   Commit the updated `docs/local-scan-prompt.txt` and push that commit to GitHub.
+   Open the published file at its full commit ID and compare it with the local
+   instructions. Once they match exactly, update both README links to that ID,
+   push the README change, and check that both published links open the file.
+   The README tests read the local copy without fetching the pinned URL.
    PyPI shows the README from the uploaded package, and it cannot be changed after
    upload, so these change before the build.
    For the first release with the [cloud quickstart](usage.md#claude-code-cloud), run the published message through
