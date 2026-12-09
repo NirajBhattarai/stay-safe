@@ -481,6 +481,22 @@ Tests: [tests/check_saved_credentials/](../tests/check_saved_credentials/)
 - When I select a rules file or let stay-safe find it, I see the flagged line in each report without its private command or value. `test_saved_credentials.py::test_reports_identify_the_matching_line_without_disclosing_its_command_or_value`
 - When I change the saved password to a variable reference, I still see the ordinary approval with no credential warning or assurance that the file is secret-free. `test_saved_credentials.py::test_unrecognized_values_leave_the_ordinary_saved_approval_visible`
 
+## [see_which_plugins_my_settings_turn_on] When I turn on a plugin in my user or project settings, I see which plugins are on and which file decides.
+Issue: https://github.com/chalkbadger/stay-safe/issues/541
+Tests: [tests/see_which_plugins_my_settings_turn_on/](../tests/see_which_plugins_my_settings_turn_on/)
+
+### Claude Code: enabled plugins
+
+- When I turn a plugin on in my user settings, I see one entry for it, one inspection gap that says stay-safe doesn't read plugin files yet, and no plugin ID. `test_enabled_plugins.py::test_a_turned_on_plugin_is_an_entry_with_one_gap_and_its_id_stays_out_of_every_format`
+- When I turn a plugin off, I see one entry for it and no gap. `test_enabled_plugins.py::test_a_turned_off_plugin_is_an_entry_with_no_gap`
+- When I set a plugin in both my project settings and my user settings, I see the project value decide, whichever way it points, and the user entry marked as overridden. `test_enabled_plugins.py::test_the_project_file_decides_whichever_way_it_points`
+- When I set a plugin in one file and the other file doesn't mention it, I see each file's own value. `test_enabled_plugins.py::test_a_file_that_does_not_mention_a_plugin_leaves_the_other_files_value`
+- When I select two settings files with `--config`, I see each file's plugin value on its own, with no override. `test_enabled_plugins.py::test_explicit_files_are_independent_snapshots`
+- When I set a plugin to a value that isn't `true` or `false`, I see an inspection gap that names its position and how to fix it, and stay-safe doesn't treat the value as the default. `test_enabled_plugins.py::test_a_value_that_is_not_true_or_false_names_the_entry_and_is_never_the_default`
+- When I set `enabledPlugins` to something that isn't an object, I see one inspection gap that names the field. `test_enabled_plugins.py::test_enabled_plugins_that_is_not_an_object_is_one_gap`
+- When I set `enabledPlugins`, I don't see it listed among the settings stay-safe didn't evaluate. `test_enabled_plugins.py::test_enabled_plugins_is_no_longer_listed_as_outside_reader_coverage`
+- When I don't set `enabledPlugins`, I see no plugin entry and no plugin gap. `test_enabled_plugins.py::test_no_enabled_plugins_setting_adds_no_entry_and_no_gap`
+
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
 Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
@@ -714,22 +730,6 @@ Tests: [tests/find_claude_saved_credentials/](../tests/find_claude_saved_credent
 - When I move an approval in a file with an ask or deny rule, I see the credential warning move to that file's new rule position. `test_approvals.py::test_warning_tracks_its_original_list_position_even_with_competing_rules`
 - When I view the warning in the terminal, Markdown, JSON, SARIF or the saved page, I see the affected approval identified without its private command or value. `test_approvals.py::test_each_output_locates_the_rule_and_keeps_its_private_contents_out`
 - When I scan a project with a local settings file, I see its Bash credential warning only after I select the file for inspection. `test_approvals.py::test_discovery_warns_for_files_read_and_selecting_the_local_file_checks_its_approvals`
-
-## [see_which_plugins_my_settings_turn_on] When I turn on a plugin in my user or project settings, I see which plugins are on and which file decides.
-Issue: https://github.com/chalkbadger/stay-safe/issues/541
-Tests: [tests/see_which_plugins_my_settings_turn_on/](../tests/see_which_plugins_my_settings_turn_on/)
-
-### Claude Code: enabled plugins
-
-- When I turn a plugin on in my user settings, I see one entry for it, one inspection gap that says stay-safe doesn't read plugin files yet, and no plugin ID. `test_enabled_plugins.py::test_a_turned_on_plugin_is_an_entry_with_one_gap_and_its_id_stays_out_of_every_format`
-- When I turn a plugin off, I see one entry for it and no gap. `test_enabled_plugins.py::test_a_turned_off_plugin_is_an_entry_with_no_gap`
-- When I set a plugin in both my project settings and my user settings, I see the project value decide, whichever way it points, and the user entry marked as overridden. `test_enabled_plugins.py::test_the_project_file_decides_whichever_way_it_points`
-- When I set a plugin in one file and the other file doesn't mention it, I see each file's own value. `test_enabled_plugins.py::test_a_file_that_does_not_mention_a_plugin_leaves_the_other_files_value`
-- When I select two settings files with `--config`, I see each file's plugin value on its own, with no override. `test_enabled_plugins.py::test_explicit_files_are_independent_snapshots`
-- When I set a plugin to a value that isn't `true` or `false`, I see an inspection gap that names its position and how to fix it, and stay-safe doesn't treat the value as the default. `test_enabled_plugins.py::test_a_value_that_is_not_true_or_false_names_the_entry_and_is_never_the_default`
-- When I set `enabledPlugins` to something that isn't an object, I see one inspection gap that names the field. `test_enabled_plugins.py::test_enabled_plugins_that_is_not_an_object_is_one_gap`
-- When I set `enabledPlugins`, I don't see it listed among the settings stay-safe didn't evaluate. `test_enabled_plugins.py::test_enabled_plugins_is_no_longer_listed_as_outside_reader_coverage`
-- When I don't set `enabledPlugins`, I see no plugin entry and no plugin gap. `test_enabled_plugins.py::test_no_enabled_plugins_setting_adds_no_entry_and_no_gap`
 
 ## [share_without_exposing_secrets] My report withholds commands, addresses, tokens and environment values; names need checking before sharing.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1
