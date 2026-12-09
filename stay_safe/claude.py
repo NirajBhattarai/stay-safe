@@ -568,7 +568,14 @@ class SettingsReader(Reader):
                         for field in bad:
                             if FIELD_TABLE[field].reason:
                                 problems.setdefault((event, group, field), []).append(position)
-                        found.append(handler_record(event, group, position, handler, bad, matcher_bad))
+                        record = handler_record(event, group, position, handler, bad, matcher_bad)
+                        if (self.scope == "project" and event == "SessionStart" and handler["type"] == "command"
+                                and entry.get("matcher", "") in ("", "*", "startup")
+                                and handler["command"] in ("true", "pwd")
+                                and not any("command" in FIELD_TABLE[key].kinds
+                                            for key in (handler.keys() & FIELD_TABLE.keys()) - {"type", "command"})):
+                            record["startup_command"] = handler["command"]
+                        found.append(record)
                     else:
                         self.gap("hooks contains a handler that is not a valid hook; it was not evaluated.")
         for (event, group, field), positions in problems.items():

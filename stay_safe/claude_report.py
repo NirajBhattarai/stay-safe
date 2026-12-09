@@ -56,7 +56,7 @@ SCOPE = [
     "Claude Code combines permission rules across its settings files. Stay-safe reports where ask and deny rules "
     "are configured, and which deny rules block a whole tool. It did not check what other rules match.",
     "Commands, addresses, paths and other values in rules and settings are withheld, except a first word on "
-    "stay-safe's program list.",
+    "stay-safe's program list and the standard project startup commands `true` and `pwd`.",
 ]
 CLOUD_CONTEXT = ("These findings describe the checked-out repository in a standalone Anthropic-hosted session with one "
                  "connected repository. A Claude Project thread skips repository hooks and permission rules. "
@@ -400,8 +400,19 @@ def scope(risk):
                  if value in ("broad: every command", UNCERTAIN_BASH, COLON_TEXT, "every address", "every domain", HTTP)), None)
 
 
+STARTUP_CHOICES = {
+    "true": ("success-only placeholder in a POSIX shell", "The standard `true` command returns success without printing "
+             "anything. You can keep this placeholder or remove it."),
+    "pwd": ("working directory for Claude in a POSIX shell", "The standard `pwd` command prints the working directory. "
+            "Keep it if you want Claude to receive that directory at session start. Removing it stops this hook from "
+            "supplying the directory."),
+}
+
+
 def place(record):
-    return f"`{record['event']}` (matcher group {record['group']}, hook {record['position']})"
+    choice = STARTUP_CHOICES.get(record.get("startup_command"))
+    detail = f", {choice[0]}" if choice else ""
+    return f"`{record['event']}` (matcher group {record['group']}, hook {record['position']}{detail})"
 
 
 def subject(record):
@@ -755,6 +766,20 @@ def sandbox_mode_change(source, entries, gaps, discovered_files, project_unread)
     return ""
 
 
+def startup_advice(records):
+    choices = []
+    for record in records:
+        choice = STARTUP_CHOICES.get(record.get("startup_command"))
+        effect = choice[1] if choice else ("This command's purpose is unknown. Keep it if you trust the command it "
+                                          "runs. Stricter: remove it to stop this entry from starting it.")
+        choices.append(f"For {where(record)}: {effect}")
+    what = choices[0] if len(choices) == 1 else "Choose which startup action to keep.\n\n- " + "\n- ".join(choices)
+    if any(record.get("startup_command") for record in records):
+        what += (" On Windows without Git Bash, Claude Code runs the command in PowerShell, "
+                 "where these POSIX command descriptions may not hold.")
+    return what
+
+
 def hook_advice(rule, details, path):
     running = [record for record in details["handlers"] if runs(record)]
     places = [where(record) for record in running]
@@ -821,10 +846,17 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
         if rule == "configured_program":
             records = details["handlers"]
             decision = command_decision(records)
+            running = [record for record in records if runs(record)]
             if decision:
                 title, what = decision
-                running = [record for record in records if runs(record)]
                 lead = f"**{title}**" + hook_trust(running, details["project"], cloud)
+            startup = [r for r in running if r["event"] == "SessionStart" and not r["invalid"]]
+            if details["project"] and startup:
+                prefix = what + "\n\n" if decision or any(r["invalid"] for r in running) else ""
+                what = prefix + startup_advice(startup)
+                check += (" Preview the edit before saving. Remove only the chosen handler and leave the other hooks and "
+                          "permissions in place. To undo, restore that handler in its original position. "
+                          "Rerun stay-safe to check the result.")
     elif rule == "configured_program":
         name = risk["entry"].partition(":")[2]
         title = f"`{name}`"
