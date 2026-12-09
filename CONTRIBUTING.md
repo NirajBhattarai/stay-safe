@@ -62,11 +62,24 @@ on every platform's report. To run it locally on the report that command writes,
 use `wirth check report.xml` from the repository root. One platform's report can
 fail it for a test that runs only on another platform.
 
+### Checking open Codex cases
+
+Run `python3 check_tests.py --open-cases` to check the [open probes, controls and pinned sources](scripts/open_cases/README.md). The [push check](.github/workflows/open-codex-cases.yml) runs the same command. A green result means each listed bug still gives its recorded wrong answer and its control gives the expected report. Read the issue, input, format and observed result on any failing line.
+
+When fixing a listed issue, move its probe into the relevant scanner claim’s regression tests in the fix PR. Remove the retired pair from the open corpus and its run inventory in the same change. Keep the control as regression evidence when it distinguishes the fix from over-reporting.
+
 ### Testing the first run
 
 Run `python3 -m unittest tests.runs_without_a_coding_agent.test_readme` for the
 README commands. The hosted checks also run the optional uv command from the
 usage guide against the wheel under review.
+
+The [automated agent-prompt checks](docs/agent-prompt-tests.md) send the exact
+README request to real Codex and Claude Code CLI processes on your computer.
+They record the actual scan and compare its output with the agent's answer.
+Run them when the request or linked instructions change. Their verifier's
+offline tests run in ordinary CI; live trials require the documented CLIs,
+models and API credentials. A setup failure is not a passing trial.
 
 When the local request or its download changes, paste it unchanged into fresh
 local Codex and Claude Code chats. Use a disposable project with a recognizable
@@ -87,44 +100,23 @@ Run the [development tests](#development-tests) and
 [`wirth validate`](https://github.com/chalkbadger/wirth/blob/main/docs/usage.md#local-contract-validation)
 from the repository root.
 
-Contributor test-runner checks live in `tests/test_development_check.py`, outside
-the product-claim folders.
+Checks for test discovery and the development runner live in `tests/test_development_check.py`.
+The [open Codex cases claim](contracts/claims.md#check_open_cases-i-can-check-which-open-codex-reporting-bugs-still-reproduce) links to its own test folder.
 
 ### When a test cannot run on a platform
 
-Record the failing setup call and its exact error in the PR. Skip only when that
-operation returns the error that makes the setup impossible. Keep the scan and
-its assertions outside the skip handler. A wrong report must fail the test.
-For a known bug, link its issue and keep the assertion running. If you mark
-the failure as expected, an unexpected pass must fail CI.
+Skip only when the setup call returns the error that makes the setup impossible,
+and record that error in the PR. Keep the scan and its assertions outside the
+skip handler, so a wrong report still fails the test.
 
-Check whether a user could reach the same state on another volume or through a
-different path. Where setup is impossible, test the decision with a simulated
-filesystem. Run the common case on every supported platform. Require a CI job
-that can exercise the real case to fail if it skips. Periodically rerun skipped cases with skips treated
-as failures, including after CI images change. [#411](https://github.com/chalkbadger/stay-safe/issues/411)
-shows why this matters for a folder with an invalid UTF-8 name.
+Run the common case on every supported platform. For a platform-specific case,
+require a CI job that fails if the case skips, as in [#411](https://github.com/chalkbadger/stay-safe/issues/411).
 
-### Writing report messages and claims
+### Writing report messages
 
-- **Lead with what matters.** Tell the reader what their settings allow, what could happen, or what stay-safe couldn't determine. Name the setting where it helps them act.
-- **Explain what the edit buys them.** For each distinct kind of finding, tell the reader when to keep the setting, what the edit protects, what capability they give up and what access remains. Use only the detail their decision needs. Answer what the selected file can tell you before asking them to check anything.
-- **Give each evidence bullet one situation and one observable result.** A reader should be able to predict what the report will say for that input.
+Tell the reader what their settings allow and what they can do about it.
 
-**Before:** “When I put a tool-call condition on a `SessionStart` or `PreToolUse` hook, I see that the hook cannot run or that it needs a matching tool call.”
-
-**After:**
-
-- When I put a tool-call condition on a `SessionStart` hook, I see why it cannot run: there is no tool call at session start.
-- When I put a tool-call condition on a `PreToolUse` hook, I see that it can run only for a matching tool call.
-
-Write each new or reworded contract evidence bullet as “When I [act or encounter
-a condition], I [observe a result].” For example, “When I select an unreadable
-file, I see which file the report skipped.” The development tests print each
-offending file and line. Local runs compare your working tree with its branch
-point from `origin/main`. To choose a different base, run
-`STAY_SAFE_EVIDENCE_BASE=<commit> python3 check_tests.py` with the commit ID.
-Editing only a test reference preserves the existing wording.
+### Comments
 
 stay-safe's Python code has no comments or docstrings, and the development tests
 fail on any. The bundled [Tomli 2.3.0](https://github.com/hukkin/tomli/tree/3fccd16450d0f1d87c042473d95a07f60955206e/src/tomli) sources retain upstream comments and their MIT license. Development checks verify the pinned sources and apply the read-only source checks to them. Put what a comment would say here instead:

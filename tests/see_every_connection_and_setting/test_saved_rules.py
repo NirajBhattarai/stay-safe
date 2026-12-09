@@ -110,6 +110,7 @@ prefix_rule(pattern=["curl"], decision="allow")
             'prefix_rule(pattern=[["git", "hg"]], decision="allow")',
             'prefix_rule(pattern=[], decision="allow")',
             'prefix_rule(pattern=[1], decision="allow")',
+            'prefix_rule(pattern=["git", 7], decision="allow")',
             'prefix_rule(pattern=["curl"])',
             'prefix_rule(pattern=["curl"], decision="unknown")',
             'prefix_rule(pattern=["curl"], decision="allow", decision="forbidden")',

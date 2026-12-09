@@ -61,7 +61,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
         self.assertNotIn(BYPASS_SCOPE, self.run_cli(*args, "--format", "markdown").stdout)
 
     def test_competing_permission_rules_are_visible_on_each_affected_finding(self):
-        for key in ("ask", "deny"):
+        for key in ("ask",):
             with self.subTest(key=key):
                 rules = ["Bash(git status)", "WebFetch"]
                 path = self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": rules, key: rules},

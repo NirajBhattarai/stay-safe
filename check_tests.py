@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+import argparse
 from pathlib import Path
 import os
 import re
@@ -8,6 +9,10 @@ import sys
 
 def main():
     root = Path(__file__).resolve().parent
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    parser.add_argument('--open-cases', action='store_true', help='check the open Codex probes and controls')
+    if parser.parse_args().open_cases:
+        return subprocess.run([sys.executable, '-m', 'scripts.open_cases.check'], cwd=root).returncode
     tests = root / 'tests'
     missing = set()
     for test in tests.rglob('test*.py'):

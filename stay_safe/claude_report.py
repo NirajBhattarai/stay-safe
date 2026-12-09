@@ -1,7 +1,7 @@
 import os
 import re
 
-from .claude import (PLUGIN_CACHE_SET, install_records, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
+from .claude import (PLUGIN_CACHE_SET, install_records, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link
@@ -55,9 +55,9 @@ SCOPE = [
     "command-line flags. You can also select settings files with --agent claude --config.",
     "Discovery checks user and project settings together. Files selected with --config are independent snapshots.",
     "Claude Code combines permission rules across its settings files. Stay-safe reports where ask and deny rules "
-    "are configured. Their matches were not checked.",
+    "are configured, and which deny rules block a whole tool. It did not check what other rules match.",
     "Commands, addresses, paths and other values in rules and settings are withheld, except a first word on "
-    "stay-safe's program list.",
+    "stay-safe's program list and the standard project startup commands `true` and `pwd`.",
 ]
 CLOUD_CONTEXT = ("These findings describe the checked-out repository in a standalone Anthropic-hosted session with one "
                  "connected repository. A Claude Project thread skips repository hooks and permission rules. "
@@ -67,10 +67,14 @@ CLOUD_CONTEXT = ("These findings describe the checked-out repository in a standa
 CLOUD_SCOPE = [CLOUD_CONTEXT,
                "Discovery reads only `.claude/settings.json` in the current cloud checkout. Laptop settings, "
                "environment network policy, setup scripts and organization policy are outside this scan.", *SCOPE[2:]]
+COLON_EDIT = "If you meant a wildcard, replace that `:*` with a space and `*`, for example `Bash(git push *)`."
 WHAT = {
     ("commands_without_prompts", None):
         "Set `permissions.defaultMode` to `default` to stop requesting bypass in this file. "
         "Review any separate allow rules for actions you want to approve yourself.",
+    ("saved_approval", UNCERTAIN_BASH):
+        "Check the pattern in this allow rule before relying on it. If only certain commands should run "
+        "without a prompt, name those commands in the rule.",
     ("saved_approval", "broad: every command"):
         "Keep this rule only if you want every Bash command eligible to run without asking. Remove this rule "
         "and allow only the commands you run often, for example `Bash(npm run test *)`. Check your other rules "
@@ -79,8 +83,7 @@ WHAT = {
         "Keep this shortcut for commands you want Claude Code to run without asking. Remove it to withdraw "
         "this allowance. Your other rules can still allow matching commands.",
     ("saved_approval", COLON_TEXT):
-        "If you meant a wildcard, replace that `:*` with a space and `*`, for example `Bash(git push *)`. "
-        "Remove the rule if you don't need it. Your other rules can still allow matching commands.",
+        COLON_EDIT + " Remove the rule if you don't need it. Your other rules can still allow matching commands.",
     ("network_access", "every address"):
         "Keep this rule only if you want Claude Code to fetch from any address without asking. Remove this "
         "rule to withdraw that allowance. Your other rules can still allow some fetches.",
@@ -111,6 +114,7 @@ HEADLINES = {
     ("commands_without_prompts", None):
         "This file selects bypassPermissions, which can skip permission prompts. "
         "From v2.1.257, project and project-local settings cannot enable this mode.",
+    ("saved_approval", UNCERTAIN_BASH): "This file has a Bash allow rule whose scope stay-safe could not determine.",
     ("saved_approval", "broad: every command"): "This file has an allow rule for every Bash command.",
     ("saved_approval", None): "This file has an allow rule for matching Bash commands.",
     ("saved_approval", COLON_TEXT):
@@ -187,8 +191,8 @@ GAPS = {
         "**Not checked: `permissions.defaultMode`.** Its value isn't one stay-safe recognizes.",
         "Set it to one of the modes in Claude Code's permission docs."),
     "permissions.allow contains rules for tools outside reader coverage; they were not evaluated.": (
-        "**Not checked: some allow rules.** Rules for tools other than `Bash` and `WebFetch`, such as MCP tools, "
-        "weren't evaluated.",
+        "**Not checked: some allow rules.** stay-safe didn't evaluate allow rules for tools other than `Bash` and "
+        "`WebFetch`, such as `Read`, `Write`, `Edit` and MCP tools.",
         "Review `permissions.allow` yourself."),
     "permissions.allow is not a list; its rules were not evaluated.": (
         "**Not checked: `permissions.allow`.** It isn't a list.",
@@ -344,15 +348,35 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         else:
             risk["explanation"] = headline(risk, entry["facts"])
         if entry["kind"] == "allow rule":
-            risk["explanation"] += competing_rule_note(entry["source"], competing_rules, discovered)
-            if scope(risk) == "broad: every command":
-                risk["advice"] = bash_allowance_advice(entry["source"], by_id, gaps, discovered_files, project_unread)
+            risk["explanation"] = deny_headline(risk)
+            risk["explanation"] += competing_rule_note(entry["source"], competing_rules, discovered, blocked_allowance(risk))
         if risk["rule"] == "commands_without_prompts":
             source = entry["source"]
             if source_scopes.get(source) == "project":
                 risk["explanation"] = PROJECT_BYPASS
             else:
                 risk["explanation"] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
+        elif entry["kind"] == "allow rule" and CREDENTIAL_NOTE not in risk["configured_evidence"]:
+            blocked = blocked_allowance(risk)
+            if blocked:
+                number = entry["name"].rsplit(".", 1)[1]
+                risk["advice"] = (f"Leave `{blocked[2]}` in `permissions.deny` to keep it blocked. You can "
+                                  f"remove rule {number} from `permissions.allow` without lifting the block.")
+                if COLON_TEXT in risk["configured_evidence"]:
+                    risk["advice"] += " " + COLON_EDIT
+            elif scope(risk) == "broad: every command":
+                risk["advice"] = bash_allowance_advice(entry["source"], by_id, gaps, discovered_files, project_unread)
+            elif scope(risk) in (None, COLON_TEXT):
+                for note in risk["configured_evidence"]:
+                    if matches := SCOPED_DENY.fullmatch(note):
+                        positions = matches[1].split(", ")
+                        rules = "rule" if len(positions) == 1 else "rules"
+                        risk["advice"] = (f"Before relying on this allowance, check whether its pattern overlaps "
+                                          f"{rules} {series(positions, ' and ')} in `permissions.deny`. A matching "
+                                          "deny takes precedence. Remove this allowance if you don't need it.")
+                        if scope(risk) == COLON_TEXT:
+                            risk["advice"] += " " + COLON_EDIT
+                        break
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
     from .report import INCIDENT_STATUS, incident_links
@@ -384,11 +408,22 @@ def heading_id(heading):
 
 def scope(risk):
     return next((value for value in risk["configured_evidence"]
-                 if value in ("broad: every command", COLON_TEXT, "every address", "every domain", HTTP)), None)
+                 if value in ("broad: every command", UNCERTAIN_BASH, COLON_TEXT, "every address", "every domain", HTTP)), None)
+
+
+STARTUP_CHOICES = {
+    "true": ("success-only placeholder in a POSIX shell", "The standard `true` command returns success without printing "
+             "anything. You can keep this placeholder or remove it."),
+    "pwd": ("working directory for Claude in a POSIX shell", "The standard `pwd` command prints the working directory. "
+            "Keep it if you want Claude to receive that directory at session start. Removing it stops this hook from "
+            "supplying the directory."),
+}
 
 
 def place(record):
-    return f"`{record['event']}` (matcher group {record['group']}, hook {record['position']})"
+    choice = STARTUP_CHOICES.get(record.get("startup_command"))
+    detail = f", {choice[0]}" if choice else ""
+    return f"`{record['event']}` (matcher group {record['group']}, hook {record['position']}{detail})"
 
 
 def subject(record):
@@ -622,11 +657,51 @@ def headline(risk, facts):
     return lead
 
 
-def competing_rule_note(source, competing_rules, discovered):
+BLOCKED = re.compile(r"blocked by deny rule (\d+) \(`(.+)`\)")
+SCOPED_DENY = re.compile(r"deny rules? ([\d, ]+) present")
+DENIED_USE = {"Bash": "matching Bash commands", "WebFetch": "matching web fetches"}
+
+
+def blocked_allowance(risk):
+    return next((match for note in risk["configured_evidence"] if (match := BLOCKED.fullmatch(note))), None)
+
+
+def deny_headline(risk):
+    observations = risk["configured_evidence"]
+    lead = risk["explanation"]
+    tool = observations[0].removeprefix("tool: ")
+    if UNCERTAIN_BASH_DENY in observations:
+        lead += " The scope of a Bash deny rule in this file was not checked."
+    for note in observations:
+        if BLOCKED.fullmatch(note):
+            block = f"This file blocks Claude Code from using {tool}."
+            if scope(risk) == "every domain":
+                return f"{block} {lead}"
+            prefix_scope = None if scope(risk) == COLON_TEXT else scope(risk)
+            return lead.replace(HEADLINES[risk["rule"], prefix_scope], block)
+        found = SCOPED_DENY.fullmatch(note)
+        if found:
+            positions = found[1].split(", ")
+            if len(positions) == 1:
+                subject, matches = f"Rule {positions[0]} in permissions.deny blocks", "Its matches were"
+            else:
+                subject, matches = f"Rules {series(positions, ' and ')} in permissions.deny block", "Their matches were"
+            rest = (", and this allow rule still covers the others"
+                    if scope(risk) == "broad: every command" and UNCERTAIN_BASH_DENY not in observations else "")
+            return f"{lead} {subject} {DENIED_USE[tool]}{rest}. {matches} not checked."
+    return lead
+
+
+def competing_rule_note(source, competing_rules, discovered, blocked):
     effects = {"deny": "block this action", "ask": "require approval"}
     notes = []
     for other, (file_scope, kinds) in competing_rules.items():
         if other == source:
+            if blocked:
+                continue
+            kinds = [key for key in kinds if key != "deny"]
+            if not kinds:
+                continue
             subject = "This file also has"
         elif discovered:
             subject = f"Your {file_scope} settings ({other}) have" if file_scope else f"{other} has"
@@ -680,6 +755,12 @@ def sandbox_mode_change(source, entries, gaps, discovered_files, project_unread)
     if enabled != "true":
         return ""
     auto, origin = sandbox_setting("autoAllowBashIfSandboxed", sources, entries, gaps)
+    if auto in ("true", "unset"):
+        for entry in entries.values():
+            if entry["source"] == source and entry["kind"] == "deny rule" and "tool: Bash" in entry["observations"]:
+                number = entry["name"].rsplit(".", 1)[1]
+                return (f" If the settings checked apply after the mode change, rule {number} in permissions.deny "
+                        f"keeps Bash blocked, including sandboxed commands.{override_check}")
     if auto == "unset":
         subject = "The settings checked omit" if len(sources) > 1 else "This file omits"
         return (f" {subject} sandbox.autoAllowBashIfSandboxed. If the settings checked apply, switching to default "
@@ -694,6 +775,20 @@ def sandbox_mode_change(source, entries, gaps, discovered_files, project_unread)
                 "set to true, so eligible sandboxed Bash commands can still run without a prompt. "
                 f"To request regular permission checks, set that sandbox option{location} to false.{override_check}")
     return ""
+
+
+def startup_advice(records):
+    choices = []
+    for record in records:
+        choice = STARTUP_CHOICES.get(record.get("startup_command"))
+        effect = choice[1] if choice else ("This command's purpose is unknown. Keep it if you trust the command it "
+                                          "runs. Stricter: remove it to stop this entry from starting it.")
+        choices.append(f"For {where(record)}: {effect}")
+    what = choices[0] if len(choices) == 1 else "Choose which startup action to keep.\n\n- " + "\n- ".join(choices)
+    if any(record.get("startup_command") for record in records):
+        what += (" On Windows without Git Bash, Claude Code runs the command in PowerShell, "
+                 "where these POSIX command descriptions may not hold.")
+    return what
 
 
 def hook_advice(rule, details, path):
@@ -762,10 +857,17 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
         if rule == "configured_program":
             records = details["handlers"]
             decision = command_decision(records)
+            running = [record for record in records if runs(record)]
             if decision:
                 title, what = decision
-                running = [record for record in records if runs(record)]
                 lead = f"**{title}**" + hook_trust(running, details["project"], cloud)
+            startup = [r for r in running if r["event"] == "SessionStart" and not r["invalid"]]
+            if details["project"] and startup:
+                prefix = what + "\n\n" if decision or any(r["invalid"] for r in running) else ""
+                what = prefix + startup_advice(startup)
+                check += (" Preview the edit before saving. Remove only the chosen handler and leave the other hooks and "
+                          "permissions in place. To undo, restore that handler in its original position. "
+                          "Rerun stay-safe to check the result.")
     elif rule == "configured_program":
         name = risk["entry"].partition(":")[2]
         title = f"`{name}`"
@@ -829,6 +931,14 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
         change = (f"*Change it:* rule {number} of `permissions.allow` in {path}, or ask Claude Code: \"Show me rule "
                   f"{number} of `permissions.allow` in {path} and remove it; show only what you change.\"")
         check = f"*Check:* Look at `permissions.allow` in {path}."
+        blocked = blocked_allowance(risk)
+        if blocked:
+            what = risk["advice"]
+            effect = "cannot permit WebFetch calls" if rule == "network_access" else "has no effect"
+            why = (f"Claude Code checks deny rules before allow rules, so this allow rule {effect} while "
+                   f"rule {blocked[1]} of `permissions.deny` stays.")
+        elif "advice" in risk:
+            what = risk["advice"]
     return (title, f"{lead} {why}", FINDINGS[rule]["how"],
             "\n\n".join([f"*What to do:* {what}", change, check]))
 
@@ -933,6 +1043,8 @@ def setup_line(entry, files, cloud=False):
     keys = entry["name"].split(".")
     words = [WORDS.get(o, f"starts with `{o[9:]}`" if o.startswith("program: ") else o.removeprefix("tool: "))
              for o in entry["observations"]]
+    if keys[:2] == ["permissions", "deny"]:
+        return f"- Deny rule {keys[2]}: `{words[0]}`, {words[1]}"
     if keys[:2] == ["permissions", "allow"]:
         tool, rest = words[0], words[1:]
         return f"- Allow rule {keys[2]}: `{tool}`" + (f", {', '.join(rest)}" if rest else " (details left out)")
