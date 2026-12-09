@@ -114,3 +114,45 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
         report, leads, md = self.scan({"allow": [f"Bash(mysql -p{PRIVATE})"], "deny": ["Bash"]})
         self.assertEqual((report["inspection_gaps"], leads), ([], [
             "Rule 1 in permissions.allow may contain a credential. This file blocks Claude Code from using Bash."]))
+
+    def test_a_same_file_ask_does_not_offer_approval_for_blocked_bash(self):
+        rules = {"allow": ["Bash"], "ask": ["Bash"]}
+        for deny in (["Bash"], []):
+            with self.subTest(deny=deny):
+                report, (lead,), md = self.scan({**rules, "deny": deny}, code=2)
+                self.assertTrue(any("permissions.ask" in gap for gap in report["inspection_gaps"]))
+                self.assertIn(lead, section(md, "Claude Code findings"))
+                if deny:
+                    self.assertEqual(lead, "This file blocks Claude Code from using Bash.")
+                else:
+                    self.assertIn("ask rules that could require approval", lead)
+
+    def test_a_whole_bash_deny_keeps_the_literal_colon_explanation_and_pattern_edit(self):
+        report, (lead,), md = self.scan({"allow": ["Bash(git:* fetch)"], "deny": ["Bash"]})
+        self.assertTrue(lead.startswith("This file blocks Claude Code from using Bash."))
+        self.assertIn("reads a `:*`", lead)
+        self.assertIn("as text", lead)
+        self.assertIn(lead, section(md, "Claude Code findings"))
+        advice = report["risks"][0]["advice"]
+        self.assertIn("replace that `:*` with a space and `*`", advice)
+        self.assertIn("without lifting the block", advice)
+        self.assertNotIn("can still allow matching commands", advice)
+        self.assertIn(f"*What to do:* {advice}", md)
+
+    def test_only_recognized_webfetch_deny_specifiers_are_called_blocks(self):
+        unknown = f"WebFetch(unknown:{PRIVATE})"
+        known = "WebFetch(domain:example.test)"
+        for deny in ([unknown], [known], [unknown, known]):
+            with self.subTest(deny=deny):
+                report, (lead,), md = self.scan({"allow": ["WebFetch"], "deny": deny}, code=2)
+                self.assertIn(lead, section(md, "Claude Code findings"))
+                if unknown in deny:
+                    self.assertTrue(any("rule 1 in permissions.deny" in gap.lower() and "unsupported WebFetch" in gap
+                                        for gap in report["inspection_gaps"]))
+                    self.assertNotIn("Rule 1 in permissions.deny blocks", lead)
+                    self.assertNotIn("Rules 1 and 2 in permissions.deny block", lead)
+                if known in deny:
+                    self.assertIn(f"Rule {deny.index(known) + 1} in permissions.deny blocks matching web fetches", lead)
+                    self.assertIn("matches were not checked", lead)
+                else:
+                    self.assertNotIn("blocks matching web fetches", lead)

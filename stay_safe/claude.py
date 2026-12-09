@@ -246,6 +246,16 @@ AUTO_APPROVAL_UNSET = ("sandbox.autoAllowBashIfSandboxed is unset. Its default c
 RULE_GAP = re.compile(r"([^:]+): Rule ([0-9]+) in (permissions\.(?:allow|ask|deny)) (.+)")
 
 
+def webfetch_scope(spec):
+    if spec is None:
+        return "every address"
+    if spec == "domain:*":
+        return "every domain"
+    if spec.startswith("domain:") and spec[7:]:
+        return "addresses withheld"
+    return None
+
+
 def gap_order(message):
     match = RULE_GAP.fullmatch(message)
     if match:
@@ -311,15 +321,19 @@ class SettingsReader(Reader):
                     self.gap(f"Rule {position} in permissions.{key} must be written as text.")
                 elif not item.strip():
                     self.gap(f"Rule {position} in permissions.{key} cannot be blank.")
-                elif not RULE.fullmatch(item):
+                elif not (found := RULE.fullmatch(item)):
                     self.gap(f"Rule {position} in permissions.{key} must use Tool or Tool(specifier).")
                 else:
                     has_rule = True
-                    tool = RULE.fullmatch(item)[1]
+                    tool = found[1]
                     if key == "deny" and item in WHOLE_TOOL_DENIES:
                         self.whole_denies.setdefault(tool, (position, item))
                         self.add(["permissions", "deny", str(position)], "deny rule",
                                  [f"tool: {tool}", f"blocks Claude Code from using {tool}"], {})
+                        continue
+                    if key == "deny" and tool == "WebFetch" and webfetch_scope(found[2]) is None:
+                        self.gap(f"Could not check rule {position} in permissions.deny. It uses an unsupported "
+                                 "WebFetch specifier. Its value was withheld.")
                         continue
                     unchecked = True
                     if key == "deny" and tool in ("Bash", "WebFetch"):
@@ -377,14 +391,8 @@ class SettingsReader(Reader):
                 observations.append(CREDENTIAL_NOTE)
             self.add(keys, "allow rule", [*observations, *self.overrides("Bash")], {"saved_approval": True})
         elif found[1] == "WebFetch":
-            spec = found[2]
-            if spec is None:
-                scope = "every address"
-            elif spec == "domain:*":
-                scope = "every domain"
-            elif spec.startswith("domain:") and spec[7:]:
-                scope = "addresses withheld"
-            else:
+            scope = webfetch_scope(found[2])
+            if scope is None:
                 self.gap("permissions.allow contains an unsupported WebFetch specifier. Its value was withheld.")
                 return
             self.add(keys, "allow rule", ["tool: WebFetch", scope, *self.overrides("WebFetch")], {"network_access": True})

@@ -477,6 +477,9 @@ Tests: [tests/deny_rules_say_what_they_block/](../tests/deny_rules_say_what_they
 
 - When I deny `Bash` or `Bash(*)` in a file that allows Bash commands, I see that the file blocks Claude Code from using Bash. `test_claude_deny.py::test_a_whole_tool_bash_deny_leads_the_allowance_finding_with_the_block`
 - When I deny `Bash` or `Bash(*)` in a file that allows Bash commands, I see that I can remove the allow rule without lifting the block. `test_claude_deny.py::test_a_whole_tool_bash_deny_leads_the_allowance_finding_with_the_block`
+- When I also have an ask rule for Bash, I see that a whole-tool deny blocks Bash before it can ask for approval. `test_claude_deny.py::test_a_same_file_ask_does_not_offer_approval_for_blocked_bash`
+- When I block Bash and my allowance has a non-final `:*`, I still see how to correct the literal pattern. `test_claude_deny.py::test_a_whole_bash_deny_keeps_the_literal_colon_explanation_and_pattern_edit`
+- When I deny WebFetch with an unsupported specifier, I see that stay-safe could not check that rule. `test_claude_deny.py::test_only_recognized_webfetch_deny_specifiers_are_called_blocks`
 - When I remove the allow rule and keep the `Bash` deny rule, I still see that the file blocks Claude Code from using Bash. `test_claude_deny.py::test_removing_the_allowance_keeps_the_block_without_a_gap`
 - When I remove the allow rule and keep the `Bash` deny rule, I see nothing under "Not checked". `test_claude_deny.py::test_removing_the_allowance_keeps_the_block_without_a_gap`
 - When I deny some commands beside a broad Bash allowance, I see which deny rule limits that allowance. `test_claude_deny.py::test_a_scoped_bash_deny_names_its_position_and_what_the_allowance_still_covers`

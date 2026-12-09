@@ -66,6 +66,7 @@ CLOUD_CONTEXT = ("These findings describe the checked-out repository in a standa
 CLOUD_SCOPE = [CLOUD_CONTEXT,
                "Discovery reads only `.claude/settings.json` in the current cloud checkout. Laptop settings, "
                "environment network policy, setup scripts and organization policy are outside this scan.", *SCOPE[2:]]
+COLON_EDIT = "If you meant a wildcard, replace that `:*` with a space and `*`, for example `Bash(git push *)`."
 WHAT = {
     ("commands_without_prompts", None):
         "Set `permissions.defaultMode` to `default` to stop requesting bypass in this file. "
@@ -78,8 +79,7 @@ WHAT = {
         "Keep this shortcut for commands you want Claude Code to run without asking. Remove it to withdraw "
         "this allowance. Your other rules can still allow matching commands.",
     ("saved_approval", COLON_TEXT):
-        "If you meant a wildcard, replace that `:*` with a space and `*`, for example `Bash(git push *)`. "
-        "Remove the rule if you don't need it. Your other rules can still allow matching commands.",
+        COLON_EDIT + " Remove the rule if you don't need it. Your other rules can still allow matching commands.",
     ("network_access", "every address"):
         "Keep this rule only if you want Claude Code to fetch from any address without asking. Remove this "
         "rule to withdraw that allowance. Your other rules can still allow some fetches.",
@@ -334,7 +334,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             risk["explanation"] = headline(risk, entry["facts"])
         if entry["kind"] == "allow rule":
             risk["explanation"] = deny_headline(risk)
-            risk["explanation"] += competing_rule_note(entry["source"], competing_rules, discovered)
+            risk["explanation"] += competing_rule_note(entry["source"], competing_rules, discovered, blocked_allowance(risk))
         if risk["rule"] == "commands_without_prompts":
             source = entry["source"]
             if source_scopes.get(source) == "project":
@@ -347,6 +347,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                 number = entry["name"].rsplit(".", 1)[1]
                 risk["advice"] = (f"Leave `{blocked[2]}` in `permissions.deny` to keep it blocked. You can "
                                   f"remove rule {number} from `permissions.allow` without lifting the block.")
+                if COLON_TEXT in risk["configured_evidence"]:
+                    risk["advice"] += " " + COLON_EDIT
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
     from .report import INCIDENT_STATUS, incident_links
@@ -634,7 +636,8 @@ def deny_headline(risk):
             block = f"This file blocks Claude Code from using {tool}."
             if scope(risk) == "every domain":
                 return f"{block} {lead}"
-            return lead.replace(HEADLINES[risk["rule"], scope(risk)], block)
+            prefix_scope = None if scope(risk) == COLON_TEXT else scope(risk)
+            return lead.replace(HEADLINES[risk["rule"], prefix_scope], block)
         found = SCOPED_DENY.fullmatch(note)
         if found:
             positions = found[1].split(", ")
@@ -647,11 +650,13 @@ def deny_headline(risk):
     return lead
 
 
-def competing_rule_note(source, competing_rules, discovered):
+def competing_rule_note(source, competing_rules, discovered, blocked):
     effects = {"deny": "block this action", "ask": "require approval"}
     notes = []
     for other, (file_scope, kinds) in competing_rules.items():
         if other == source:
+            if blocked:
+                continue
             kinds = [key for key in kinds if key != "deny"]
             if not kinds:
                 continue
