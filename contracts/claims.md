@@ -22,7 +22,8 @@
 [2](#check_workspace_settings-i-name-my-codex-workspace-and-see-when-my-settings-grant-commands-write-access-to-its-project-settings-directory). Check whether Codex settings let commands write to the project settings directory\
 [3](#check_credential_names-i-can-choose-whether-to-reveal-the-common-credential-names-my-command-received). Choose whether to show credential names a command received\
 [4](#check_header_credentials-before-i-share-my-codex-settings-i-can-check-which-server-headers-need-my-attention). Review server headers before sharing Codex settings\
-[5](#keep_local_settings_local-i-can-tell-whether-git-can-pick-up-my-local-claude-code-settings). Keep local Claude Code settings out of commits
+[5](#keep_local_settings_local-i-can-tell-whether-git-can-pick-up-my-local-claude-code-settings). Keep local Claude Code settings out of commits\
+[6](#check_saved_credentials-i-can-find-a-saved-codex-approval-that-may-contain-a-credential-without-revealing-its-value). Find saved Codex approvals that may contain credentials
 
 ### Decide what to do next
 
@@ -469,6 +470,17 @@ Tests: [tests/keep_local_settings_local/](../tests/keep_local_settings_local/)
 - When I use a Git setting value that stay-safe cannot interpret, I see that my Git configuration needs checking. `test_git_status.py::test_worktree_config_and_invalid_core_options_do_not_promise_the_wrong_git_status`
 - When I follow the suggested Git checks, I can check this copy without starting my configured filesystem monitor. `test_git_status.py::test_printed_status_checks_run_with_the_configured_filesystem_monitor_disabled`
 
+## [check_saved_credentials] I can find a saved Codex approval that may contain a credential without revealing its value.
+Issue: https://github.com/chalkbadger/stay-safe/issues/79
+Tests: [tests/check_saved_credentials/](../tests/check_saved_credentials/)
+
+- When I read a flagged approval in a complete or incomplete rules file, I see its line and possible credential first, followed by what can override the approval. `test_saved_credentials.py::test_credential_headline_comes_first_and_keeps_qualifications_in_each_report`
+- When I scan saved approvals containing literal credentials beside variable references and an unchecked line, I see the credential warning on the literal value's line. `test_saved_credentials.py::test_only_rules_with_a_literal_credential_are_flagged_on_their_own_lines`
+- When I save a MySQL or curl password option, I see the warning on the line that carries the password value. `test_saved_credentials.py::test_mysql_and_curl_password_options_require_a_literal_in_the_right_command`
+- When I scan similarly named options, assignments and headers, I see the saved approvals without a credential warning. `test_saved_credentials.py::test_nearby_words_are_not_treated_as_literal_credentials`
+- When I select a rules file or let stay-safe find it, I see the flagged line in each report without its private command or value. `test_saved_credentials.py::test_reports_identify_the_matching_line_without_disclosing_its_command_or_value`
+- When I change the saved password to a variable reference, I still see the ordinary approval with no credential warning or assurance that the file is secret-free. `test_saved_credentials.py::test_unrecognized_values_leave_the_ordinary_saved_approval_visible`
+
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
 Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
@@ -515,6 +527,10 @@ Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 
 ### Claude Code: Permissions
 
+- When I review a broad Bash allowance, I see where to turn off the sandbox approval that could still let eligible commands run without asking after I remove the rule. `test_claude_advice.py::test_bash_allowance_edit_names_the_remaining_sandbox_approval`
+- When I have both sandbox auto-approval and a narrower Bash rule, I see a reminder to check for overlapping rules in the broad allowance advice. `test_claude_advice.py::test_broad_bash_advice_keeps_the_overlap_reminder_with_sandbox_auto_approval`
+- When I set sandboxed Bash commands to use regular permission checks, I see how to remove my broad Bash allowance without an unnecessary sandbox edit. `test_claude_advice.py::test_sandbox_edit_applies_only_to_a_broad_bash_allowance_with_both_options_on`
+- When I select my Bash allowance and sandbox settings as separate files, I see advice for the allowance based only on its own file. `test_claude_advice.py::test_separately_selected_sandbox_does_not_change_bash_allowance_advice`
 - When I remove a Bash or WebFetch allow rule, I see that other rules can still allow the action. `test_keep_or_change.py::test_claude_allow_edits_withdraw_only_the_chosen_bash_or_fetch_allowance`
 - I get advice for each Claude Code finding, naming the setting to change and how to check it. `test_claude_advice.py::test_each_claude_code_finding_says_what_to_change_where_and_how_to_check`
 - When I write a Bash allow rule with `:*` before the end, such as `Bash(git:* push)`, I see that Claude Code reads that `:*` as text and how to write the rule if I meant a wildcard, with the rest of the rule withheld. `test_claude_advice.py::test_a_bash_rule_with_a_colon_wildcard_before_the_end_says_claude_code_reads_it_as_text`
@@ -527,6 +543,7 @@ Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 - When I discover sandbox auto-approval in another settings file, I see which setting can still let eligible Bash commands run without a prompt after I leave bypass mode. `test_claude_advice.py::test_discovery_names_the_sandbox_setting_that_survives_a_bypass_mode_edit`
 - When I read the advice for leaving auto mode, I see whether eligible sandboxed Bash commands can still run without a prompt. `test_claude_advice.py::test_auto_mode_advice_identifies_bash_auto_approval_that_survives_the_edit`
 - When I leave auto or bypass mode, I can tell from either JSON or Markdown which sandbox settings were checked and where an override could change the result. `test_claude_advice.py::test_auto_and_bypass_sandbox_advice_use_the_checked_files_in_json_and_markdown`
+- When I switch my user settings out of bypass mode and my project's `sandbox` or `sandbox.enabled` has an invalid value, I see that stay-safe can't tell whether eligible sandboxed Bash commands could still run without a prompt, and which file and setting to correct before I run it again. `test_claude_advice.py::test_an_unreadable_project_sandbox_leaves_the_bash_approval_question_open`
 - When I leave auto or bypass mode and stay-safe cannot inspect the shared project settings, I know to check that file before choosing where to change sandbox approval. `test_claude_advice.py::test_an_uninspected_shared_file_changes_where_to_check_sandbox_approval_first`
 - When I discover a project file that requests bypass, I see which versions can honor it and where to check what selects the session mode. `test_claude_advice.py::test_project_bypass_advice_checks_the_version_and_applicable_mode_source`
 
