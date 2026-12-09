@@ -24,7 +24,8 @@
 [4](#check_header_credentials-before-i-share-my-codex-settings-i-can-check-which-server-headers-need-my-attention). Review server headers before sharing Codex settings\
 [5](#keep_local_settings_local-i-can-tell-whether-git-can-pick-up-my-local-claude-code-settings). Keep local Claude Code settings out of commits\
 [6](#check_saved_credentials-i-can-find-a-saved-codex-approval-that-may-contain-a-credential-without-revealing-its-value). Find saved Codex approvals that may contain credentials\
-[7](#deny_rules_say_what_they_block-when-a-claude-code-deny-rule-covers-an-allowed-tool-i-see-what-it-blocks-and-which-rule-to-keep). See what a Claude Code deny rule blocks
+[7](#deny_rules_say_what_they_block-when-a-claude-code-deny-rule-covers-an-allowed-tool-i-see-what-it-blocks-and-which-rule-to-keep). See what a Claude Code deny rule blocks\
+[8](#see_which_plugins_my_settings_turn_on-when-i-turn-on-a-plugin-in-my-user-or-project-settings-i-see-which-plugins-are-on-and-which-file-decides). See which Claude Code plugins your settings turn on
 
 ### Decide what to do next
 
@@ -510,6 +511,22 @@ Tests: [tests/deny_rules_say_what_they_block/](../tests/deny_rules_say_what_they
 - When I deny `WebFetch` or another tool in a file that allows every Bash command, I see the Bash finding without a deny note. `test_claude_deny.py::test_a_deny_rule_for_another_tool_leaves_the_bash_allowance_unchanged`
 - When I deny `WebFetch` in a file that allows WebFetch, I see that the file blocks Claude Code from using WebFetch. `test_claude_deny.py::test_a_deny_rule_for_another_tool_leaves_the_bash_allowance_unchanged`
 - When I deny `Bash` in a file whose Bash allow rule may contain a credential, I still see the credential warning on that rule. `test_claude_deny.py::test_a_possible_credential_stays_named_when_bash_is_blocked`
+
+## [see_which_plugins_my_settings_turn_on] When I turn on a plugin in my user or project settings, I see which plugins are on and which file decides.
+Issue: https://github.com/chalkbadger/stay-safe/issues/541
+Tests: [tests/see_which_plugins_my_settings_turn_on/](../tests/see_which_plugins_my_settings_turn_on/)
+
+### Claude Code: enabled plugins
+
+- When I turn a plugin on in my user settings, I see one entry for it, one inspection gap that says stay-safe doesn't read plugin files yet, and no plugin ID. `test_enabled_plugins.py::test_a_turned_on_plugin_is_an_entry_with_one_gap_and_its_id_stays_out_of_every_format`
+- When I turn a plugin off, I see one entry for it and no gap. `test_enabled_plugins.py::test_a_turned_off_plugin_is_an_entry_with_no_gap`
+- When I set a plugin in both my project settings and my user settings, I see the project value decide, whichever way it points, and the user entry marked as overridden. `test_enabled_plugins.py::test_the_project_file_decides_whichever_way_it_points`
+- When I set a plugin in one file and the other file doesn't mention it, I see each file's own value. `test_enabled_plugins.py::test_a_file_that_does_not_mention_a_plugin_leaves_the_other_files_value`
+- When I select two settings files with `--config`, I see each file's plugin value on its own, with no override. `test_enabled_plugins.py::test_explicit_files_are_independent_snapshots`
+- When I set a plugin to a value that isn't `true` or `false`, I see an inspection gap that names its position and how to fix it, and stay-safe doesn't treat the value as the default. `test_enabled_plugins.py::test_a_value_that_is_not_true_or_false_names_the_entry_and_is_never_the_default`
+- When I set `enabledPlugins` to something that isn't an object, I see one inspection gap that names the field. `test_enabled_plugins.py::test_enabled_plugins_that_is_not_an_object_is_one_gap`
+- When I set `enabledPlugins`, I don't see it listed among the settings stay-safe didn't evaluate. `test_enabled_plugins.py::test_enabled_plugins_is_no_longer_listed_as_outside_reader_coverage`
+- When I don't set `enabledPlugins`, I see no plugin entry and no plugin gap. `test_enabled_plugins.py::test_no_enabled_plugins_setting_adds_no_entry_and_no_gap`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
