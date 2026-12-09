@@ -712,6 +712,12 @@ def sandbox_mode_change(source, entries, gaps, discovered_files, project_unread)
     if enabled != "true":
         return ""
     auto, origin = sandbox_setting("autoAllowBashIfSandboxed", sources, entries, gaps)
+    if auto in ("true", "unset"):
+        for entry in entries.values():
+            if entry["source"] == source and entry["kind"] == "deny rule" and "tool: Bash" in entry["observations"]:
+                number = entry["name"].rsplit(".", 1)[1]
+                return (f" If the settings checked apply after the mode change, rule {number} in permissions.deny "
+                        f"keeps Bash blocked, including sandboxed commands.{override_check}")
     if auto == "unset":
         subject = "The settings checked omit" if len(sources) > 1 else "This file omits"
         return (f" {subject} sandbox.autoAllowBashIfSandboxed. If the settings checked apply, switching to default "

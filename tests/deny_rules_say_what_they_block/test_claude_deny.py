@@ -187,3 +187,44 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                 self.assertNotIn("Keep this shortcut", md)
                 _, _, control = self.scan({"allow": [rule]})
                 self.assertIn("can still allow matching", section(control, "Claude Code findings"))
+
+    def test_changing_permission_mode_leaves_the_same_file_whole_bash_deny_in_place(self):
+        for mode in ("bypassPermissions", "auto"):
+            for deny, auto, blocked in ((["Bash"], True, True), (["Bash(*)"], None, True),
+                                       ([], True, False), (["Bash(git status)"], True, False)):
+                with self.subTest(mode=mode, deny=deny, auto=auto):
+                    permissions = {"defaultMode": mode, "allow": ["Bash", "Bash(git status)"], "deny": deny}
+                    sandbox = {"enabled": True}
+                    if auto is not None:
+                        sandbox["autoAllowBashIfSandboxed"] = auto
+                    code = 2 if mode == "auto" or auto is None or deny == ["Bash(git status)"] else 0
+                    report, leads, md = self.scan(permissions, code=code, sandbox=sandbox)
+                    if mode == "auto":
+                        note = next(g for g in report["inspection_gaps"] if "permissions.defaultMode is auto" in g)
+                        rendered = section(md, "Claude Code not checked")
+                    else:
+                        note = next(r["explanation"] for r in report["risks"] if r["rule"] == "commands_without_prompts")
+                        rendered = section(md, "Claude Code findings")
+                    for output in (note, rendered):
+                        if blocked:
+                            self.assertIn("rule 1 in permissions.deny keeps Bash blocked", output)
+                            self.assertNotIn("without a prompt", output)
+                        else:
+                            self.assertIn("eligible sandboxed Bash commands can still run without a prompt", output)
+
+    def test_a_whole_bash_deny_in_one_selected_snapshot_does_not_change_another_mode_finding(self):
+        paths = []
+        for name, deny in (("blocked.json", ["Bash"]), ("control.json", [])):
+            paths.append(self.config(json.dumps({
+                "permissions": {"defaultMode": "bypassPermissions", "deny": deny},
+                "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True}}), name))
+        args = ("--agent", "claude", "--config", str(paths[0]), "--config", str(paths[1]))
+        data = self.run_cli(*args, "--format", "json")
+        md = self.run_cli(*args)
+        self.assertEqual((data.returncode, md.returncode), (0, 0))
+        blocked, control = [r["explanation"] for r in json.loads(data.stdout)["risks"]]
+        self.assertIn("rule 1 in permissions.deny keeps Bash blocked", blocked)
+        self.assertNotIn("without a prompt", blocked)
+        self.assertIn("eligible sandboxed Bash commands can still run without a prompt", control)
+        for note in (blocked, control):
+            self.assertIn(note, section(md.stdout, "Claude Code findings"))
