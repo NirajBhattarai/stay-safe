@@ -150,7 +150,7 @@ so other control characters stay in the name. `git archive` fills in `release.tx
 
 ## Configuration names
 
-Configuration names, such as server, app, tool and provider names, are shown as
+Configuration names, such as server, app, tool, provider, plugin and marketplace names, are shown as
 written, and a name can itself be private, such as `mcp_servers.acme-merger`.
 Review them before sharing the report.
 
@@ -189,5 +189,5 @@ The report's "What this report can't see" section summarizes these limits. In fu
 - Connection reachability, authentication, active tools and effective permissions are not tested.
 - Source links point to the reported commit; whether that commit exists in the published GitHub repository is not checked.
 - The catalog contains configured entries, documented defaults and source-status observations; account, endpoint, environment, saved approval command (except a first word on stay-safe's program list) and other command and argument values are withheld.
-- Configuration names in the report, such as server, app, tool and provider names, are shown as written and should be reviewed before sharing.
+- Configuration names in the report, such as server, app, tool, provider, plugin and marketplace names, are shown as written and should be reviewed before sharing.
 - Local modifications to the checkout or unzipped release are not checked; the JSON report's `tool_revision` and `rules_revision` fingerprints identify the files that ran.
