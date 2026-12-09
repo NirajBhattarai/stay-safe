@@ -201,7 +201,8 @@ PROGRAM_SETTINGS = {"hooks", "disableAllHooks", "allowedHttpHookUrls", "enabledP
 UNREAD_PLUGINS = ("Plugins your settings turn on can add hooks, MCP servers and other components, and stay-safe "
                   "doesn't read plugin files yet. `.claude/settings.local.json`, managed settings and `--settings` "
                   "can also turn plugins on or off, and stay-safe doesn't read them.")
-PLUGINS_NOT_AN_OBJECT = "enabledPlugins is not an object of plugin IDs; it was not evaluated."
+PLUGINS_NOT_AN_OBJECT = ("enabledPlugins is not an object of plugin IDs, so stay-safe did not evaluate it. Make it an "
+                         "object that maps each plugin ID to true or false, or remove it.")
 PLUGIN_NOT_A_BOOLEAN = ("enabledPlugins entry {} is not true or false; stay-safe did not evaluate it. Set it to "
                         "true or false, or remove it.")
 COMMAND = "command withheld"
