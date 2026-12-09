@@ -24,7 +24,8 @@
 [4](#check_header_credentials-before-i-share-my-codex-settings-i-can-check-which-server-headers-need-my-attention). Review server headers before sharing Codex settings\
 [5](#keep_local_settings_local-i-can-tell-whether-git-can-pick-up-my-local-claude-code-settings). Keep local Claude Code settings out of commits\
 [6](#check_saved_credentials-i-can-find-a-saved-codex-approval-that-may-contain-a-credential-without-revealing-its-value). Find saved Codex approvals that may contain credentials\
-[7](#see_which_plugins_my_settings_turn_on-when-i-turn-on-a-plugin-in-my-user-or-project-settings-i-see-which-plugins-are-on-and-which-file-decides). See which Claude Code plugins your settings turn on
+[7](#see_which_plugins_my_settings_turn_on-when-i-turn-on-a-plugin-in-my-user-or-project-settings-i-see-which-plugins-are-on-and-which-file-decides). See which Claude Code plugins your settings turn on\
+[8](#find_where_my_plugins_are_installed-when-my-settings-turn-on-a-plugin-i-see-whether-stay-safe-found-where-claude-code-installed-it). Check whether stay-safe found where Claude Code installed a plugin
 
 ### Decide what to do next
 
@@ -496,6 +497,26 @@ Tests: [tests/see_which_plugins_my_settings_turn_on/](../tests/see_which_plugins
 - When I set `enabledPlugins` to something that isn't an object, I see one inspection gap that names the field. `test_enabled_plugins.py::test_enabled_plugins_that_is_not_an_object_is_one_gap`
 - When I set `enabledPlugins`, I don't see it listed among the settings stay-safe didn't evaluate. `test_enabled_plugins.py::test_enabled_plugins_is_no_longer_listed_as_outside_reader_coverage`
 - When I don't set `enabledPlugins`, I see no plugin entry and no plugin gap. `test_enabled_plugins.py::test_no_enabled_plugins_setting_adds_no_entry_and_no_gap`
+
+## [find_where_my_plugins_are_installed] When my settings turn on a plugin, I see whether stay-safe found where Claude Code installed it.
+Issue: https://github.com/chalkbadger/stay-safe/issues/542
+Tests: [tests/find_where_my_plugins_are_installed/](../tests/find_where_my_plugins_are_installed/)
+
+### Claude Code: plugin install record
+
+- When my settings turn on a plugin and `plugins/installed_plugins.json` is a valid install record, I see no new gap and none of its install paths. `test_install_record.py::test_a_valid_record_adds_no_gap_and_keeps_every_private_path_out`
+- When the install record is missing, not valid JSON, or doesn't have the expected shape, I see one gap that names the file, says the plugins' hooks stay unchecked and says how to repair it. `test_install_record.py::test_each_way_the_record_can_fail_gives_exactly_one_gap`
+- When the install record is larger than 1 MiB, I see one gap and stay-safe doesn't read the file. `test_install_record.py::test_a_record_larger_than_one_mebibyte_is_not_read`
+- When the install record is a folder or a file my user can't read, I see one gap that says stay-safe couldn't read it. `test_install_record.py::test_an_unreadable_record_and_a_folder_in_its_place_give_one_gap`
+- When the install record is a symbolic link, I see one gap and stay-safe never opens the link or reads its target. `test_install_record.py::test_a_symlinked_record_is_never_opened_and_its_target_is_never_read`
+- When some plugin entries in the install record have the wrong shape, I see one gap that counts them, and stay-safe keeps the plugins with valid records. `test_install_record.py::test_a_plugin_with_a_bad_record_is_one_gap_and_the_other_plugins_still_count`
+- When a record inside a plugin's list is missing `scope` or `installPath`, or a project record is missing `projectPath`, I see one gap for that entry. `test_install_record.py::test_a_record_with_a_wrong_shape_inside_a_list_is_one_bad_entry`
+- When a plugin's records include project and local scopes with the paths they need, I see no gap. `test_install_record.py::test_a_project_record_with_a_project_path_is_valid`
+- When no plugin is turned on, or a project file turns every plugin off, I see no install record gap and stay-safe never opens the file. `test_install_record.py::test_no_plugin_turned_on_means_the_record_is_never_opened_and_adds_no_gap`
+- When a project file turns a plugin on, I see the install record checked. `test_install_record.py::test_a_project_file_that_turns_a_plugin_on_triggers_the_read`
+- When I set `CLAUDE_CONFIG_DIR`, I see stay-safe read the install record in that folder and name it as `$CLAUDE_CONFIG_DIR`. `test_install_record.py::test_claude_config_dir_chooses_the_folder_and_the_label`
+- When I set `CLAUDE_CODE_PLUGIN_CACHE_DIR`, I see one gap, and stay-safe opens nothing under that folder. `test_install_record.py::test_a_plugin_cache_folder_gives_one_gap_and_nothing_under_it_is_opened`
+- When I select a settings file with `--config`, I see stay-safe read only that file and no install record. `test_install_record.py::test_explicit_config_files_never_read_an_install_record`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12

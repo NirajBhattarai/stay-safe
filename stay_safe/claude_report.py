@@ -1,6 +1,7 @@
+import os
 import re
 
-from .claude import (COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
+from .claude import (PLUGIN_CACHE_SET, install_records, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link
@@ -286,7 +287,8 @@ WORDS = {"default": "`default` (asks before most actions)", "manual": "`manual` 
          COLON_TEXT: "Claude Code reads its `:*` as text"}
 
 
-def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, discovered_files=None, cloud=False):
+def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, discovered_files=None, cloud=False,
+            plugin_home=None):
     entries, gaps, sources_read = [], list(gaps), []
     project_unread = PROJECT_FOLDER_GAP in gaps
     scopes = list(scopes) + [None] * (len(paths) - len(scopes))
@@ -309,6 +311,15 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                           entry["observations"][0] not in ("auto", "bypassPermissions") for entry in entries):
         gaps = [gap for gap in gaps if gap.partition(": ")[2] not in (MISSING_MODE, MISSING_FILE_MODE)]
     gaps.extend(resolve(entries, discovered))
+    turned_on = [entry for entry in entries if entry["facts"].get("plugin_on")]
+    if discovered and plugin_home is not None and turned_on:
+        if os.environ.get("CLAUDE_CODE_PLUGIN_CACHE_DIR"):
+            gaps.append(PLUGIN_CACHE_SET)
+        else:
+            records, record_gaps = install_records(*plugin_home)
+            gaps.extend(record_gaps)
+            for entry in turned_on:
+                entry["facts"]["install_records"] = records.get(entry["facts"]["plugin"], [])
     risks = evaluate(entries)
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
