@@ -24,7 +24,8 @@
 [4](#check_header_credentials-before-i-share-my-codex-settings-i-can-check-which-server-headers-need-my-attention). Review server headers before sharing Codex settings\
 [5](#keep_local_settings_local-i-can-tell-whether-git-can-pick-up-my-local-claude-code-settings). Keep local Claude Code settings out of commits\
 [6](#check_saved_credentials-i-can-find-a-saved-codex-approval-that-may-contain-a-credential-without-revealing-its-value). Find saved Codex approvals that may contain credentials\
-[7](#see_which_plugins_my_settings_turn_on-when-i-turn-on-a-plugin-in-my-user-or-project-settings-i-see-which-plugins-are-on-and-which-file-decides). See which Claude Code plugins your settings turn on
+[7](#see_which_plugins_my_settings_turn_on-when-i-turn-on-a-plugin-in-my-user-or-project-settings-i-see-which-plugins-are-on-and-which-file-decides). See which Claude Code plugins your settings turn on\
+[8](#name_a_plugin_only_when_its_id_is_safe-when-my-settings-turn-on-a-plugin-i-see-its-id-if-it-is-safe-to-show-and-see-that-stay-safe-withheld-it-if-not). Check which plugin names stay-safe shows
 
 ### Decide what to do next
 
@@ -496,6 +497,19 @@ Tests: [tests/see_which_plugins_my_settings_turn_on/](../tests/see_which_plugins
 - When I set `enabledPlugins` to something that isn't an object, I see one inspection gap that names the field. `test_enabled_plugins.py::test_enabled_plugins_that_is_not_an_object_is_one_gap`
 - When I set `enabledPlugins`, I don't see it listed among the settings stay-safe didn't evaluate. `test_enabled_plugins.py::test_enabled_plugins_is_no_longer_listed_as_outside_reader_coverage`
 - When I don't set `enabledPlugins`, I see no plugin entry and no plugin gap. `test_enabled_plugins.py::test_no_enabled_plugins_setting_adds_no_entry_and_no_gap`
+
+## [name_a_plugin_only_when_its_id_is_safe] When my settings turn on a plugin, I see its ID if it is safe to show and see that stay-safe withheld it if not.
+Issue: https://github.com/chalkbadger/stay-safe/issues/546
+Tests: [tests/name_a_plugin_only_when_its_id_is_safe/](../tests/name_a_plugin_only_when_its_id_is_safe/)
+
+### Claude Code: plugin names
+
+- When I turn on a plugin whose ID has one `@` and only letters, digits, `.`, `_` and `-` (up to 100 characters), I see the ID in the terminal report and the JSON catalog. `test_plugin_names.py::test_a_safe_plugin_id_is_shown_in_the_terminal_and_json`
+- When I turn on a plugin whose ID breaks that rule, I see "a plugin whose name stay-safe withholds" and none of the ID in the terminal report, JSON or SARIF. `test_plugin_names.py::test_each_unsafe_plugin_id_is_withheld_in_every_format`
+- When I save the report as a page, I see a safe ID and no part of an unsafe one. `test_plugin_names.py::test_the_saved_page_shows_a_safe_id_and_withholds_an_unsafe_one`
+- When I turn on a safe plugin beside an unsafe one, I see only the safe ID in every format. `test_plugin_names.py::test_the_marker_in_a_plugin_id_stays_out_even_beside_a_valid_one`
+- When I set a plugin to a value that isn't `true` or `false`, I see its position and no part of its ID. `test_plugin_names.py::test_an_invalid_value_still_names_only_the_position`
+- When I read the Claude Code report, I see a reminder to review plugin and marketplace names before I share it. `test_plugin_names.py::test_the_sharing_reminder_covers_plugin_and_marketplace_names_in_markdown_and_json`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12

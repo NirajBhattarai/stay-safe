@@ -117,6 +117,12 @@ def seconds(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0
 
 
+def plugin_label(plugin):
+    if len(plugin) <= 100 and PLUGIN_ID.fullmatch(plugin):
+        return f"the plugin `{plugin}`"
+    return PLUGIN_WITHHELD
+
+
 def boolean(value):
     return isinstance(value, bool)
 
@@ -201,6 +207,8 @@ PROGRAM_SETTINGS = {"hooks", "disableAllHooks", "allowedHttpHookUrls", "enabledP
 UNREAD_PLUGINS = ("Plugins your settings turn on can add hooks, MCP servers and other components, and stay-safe "
                   "doesn't read plugin files yet. `.claude/settings.local.json`, managed settings and `--settings` "
                   "can also turn plugins on or off, and stay-safe doesn't read them.")
+PLUGIN_ID = re.compile(r"[A-Za-z0-9._-]+@[A-Za-z0-9._-]+")
+PLUGIN_WITHHELD = "a plugin whose name stay-safe withholds"
 PLUGINS_NOT_AN_OBJECT = ("enabledPlugins is not an object of plugin IDs, so stay-safe did not evaluate it. Make it an "
                          "object that maps each plugin ID to true or false, or remove it.")
 PLUGIN_NOT_A_BOOLEAN = ("enabledPlugins entry {} is not true or false; stay-safe did not evaluate it. Set it to "
@@ -387,7 +395,7 @@ class SettingsReader(Reader):
             if not boolean(enabled):
                 self.gap(PLUGIN_NOT_A_BOOLEAN.format(position))
                 continue
-            self.add(["enabledPlugins", str(position)], "setting", ["on" if enabled else "off"],
+            self.add(["enabledPlugins", str(position)], "setting", ["on" if enabled else "off", plugin_label(plugin)],
                      {"plugin": plugin, "plugin_on": enabled})
 
     def programs(self, data):
