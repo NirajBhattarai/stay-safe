@@ -353,6 +353,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                                   f"remove rule {number} from `permissions.allow` without lifting the block.")
                 if COLON_TEXT in risk["configured_evidence"]:
                     risk["advice"] += " " + COLON_EDIT
+            elif scope(risk) == "broad: every command":
+                risk["advice"] = bash_allowance_advice(entry["source"], by_id, gaps, discovered_files, project_unread)
             elif scope(risk) in (None, COLON_TEXT):
                 for note in risk["configured_evidence"]:
                     if matches := SCOPED_DENY.fullmatch(note):
@@ -700,6 +702,19 @@ def sandbox_setting(name, sources, entries, gaps):
     return "unset", None
 
 
+def bash_allowance_advice(source, entries, gaps, discovered_files, project_unread):
+    sources = discovered_files or (source,)
+    enabled, _ = sandbox_setting("enabled", sources, entries, gaps)
+    auto, origin = sandbox_setting("autoAllowBashIfSandboxed", sources, entries, gaps)
+    advice = WHAT["saved_approval", "broad: every command"]
+    if project_unread or enabled != "true" or auto != "true":
+        return advice
+    location = discovered_files[origin] if discovered_files else f"<{origin}>"
+    return (advice + " If these settings apply, eligible sandboxed Bash "
+            "commands can still run without asking. To use regular permission checks, keep the sandbox enabled and "
+            f"set `sandbox.autoAllowBashIfSandboxed` to `false` in `{location}`.")
+
+
 def sandbox_mode_change(source, entries, gaps, discovered_files, project_unread):
     override_check = (" Check .claude/settings.local.json, --settings and managed settings for overrides."
                       if discovered_files else " Check where this snapshot applies in settings precedence.")
@@ -788,7 +803,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
     rule = risk["rule"]
     title = risk["explanation"]
     lead = f"**{title}**"
-    what = WHAT[rule, scope(risk)]
+    what = risk.get("advice", WHAT[rule, scope(risk)])
     why = WHY.get((rule, scope(risk)), WHY[rule])
     if rule == "commands_without_prompts" and source_scope == "project":
         return (title, f"{lead} {why}", FINDINGS[rule]["how"],
