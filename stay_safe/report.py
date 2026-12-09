@@ -13,7 +13,7 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, config_name, read_file)
 from .codex_rules import UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .repo_locations import setting_line
-from .rules import SANDBOX_OFF_EXPLANATION, evaluate
+from .rules import SANDBOX_OFF_EXPLANATION, evaluate, ruled_out
 from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link, resource
 
 INCIDENTS = resource("incidents.md")
@@ -51,7 +51,7 @@ SCOPE = [
 
 
 def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None, repo_files=None, check_header_credentials=False):
-    entries, gaps = [], list(gaps)
+    folder_gaps, entries, gaps, coverage = tuple(gaps), [], list(gaps), {}
     hashes = fingerprints()
     provenance = identify(hashes=hashes)
     repo_locations = {}
@@ -59,7 +59,8 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         source = f"config-{index}"
         selected = (repo_files or {}).get(path)
         found, missing = read_file(path, source, discovered=discovered, workspace=workspace, location=selected,
-                                   check_header_credentials=check_header_credentials)
+                                   check_header_credentials=check_header_credentials, coverage=coverage,
+                                   folder_gaps=folder_gaps)
         if selected and selected.lines:
             repo_locations[source] = (selected.uri, selected.lines)
         entries.extend(found)
@@ -80,6 +81,16 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             if entry["facts"].get("inherits_app_approval"):
                 risk["configured_evidence"].append("tool approval inherited from apps._default")
             risk["explanation"] = " ".join(tool_approval_copy(risk)).replace("`", "")
+        if entry["facts"].get("saved_credential"):
+            line = risk["entry"].rsplit(".", 1)[1]
+            headline = f"The saved approval on line {line} may contain a credential."
+            risk["credential_warning"] = headline
+            unchecked = f'{entry["source"]}: {UNCHECKED_RULE_LINES}' in gaps
+            detail = "Stay-safe couldn't check every rule in this file. " if unchecked else ""
+            risk["explanation"] = (headline + " " + detail +
+                                   "If this approval applies, commands starting with its saved words may run "
+                                   "outside the sandbox without asking you. A rule that asks first or forbids "
+                                   "the command can override it.")
         if entry["facts"].get("unchecked_environment_fields"):
             risk["scope_note"] = ENV_SCOPE
             risk["explanation"] += " " + ENV_SCOPE
@@ -95,12 +106,16 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     gaps.extend(f"Incomplete fingerprint: {name} could not be read." for name, value in hashes.items() if value is None)
     if revision is None:
         gaps.append(GAP)
+    unchecked = set(report_problems(gaps)[1])
     return {**({"_repo_locations": repo_locations} if repo_locations else {}),
             "format_version": 3, "harness": "Codex", "provenance": provenance,
             "scope": list(SCOPE),
             "file_inspection": "incomplete" if gaps else "complete for supported fields",
+            "top_level_settings": {source: top_level_counts(settings, unchecked) for source, settings in coverage.items()},
             "catalog": [{k: v for k, v in entry.items() if k != "facts"} for entry in entries],
-            "risks": risks, "incident_status": INCIDENT_STATUS,
+            "risks": risks,
+            "ruled_out": [{**item, "statement": plain_statement(item, entries)} for item in ruled_out(entries)],
+            "incident_status": INCIDENT_STATUS,
             "incident_links": {identifier: links[identifier] for identifier in cited if links.get(identifier)},
             "inspection_gaps": gaps}
 
@@ -346,6 +361,31 @@ TEMPLATE_ADVICE = {
         "ask": "Edit {file} to set `destructive_enabled = false` under `[apps._default]`"}}
 KINDS = {"mcp_servers": "MCP server", "apps": "app"}
 STRICTNESS = ("read-only", "workspace-write")
+
+
+RULED_OUT = {
+    "commands_without_prompts": ("**Codex asks before a command runs outside the sandbox.** "
+                                 '`approval_policy` is `"on-request"` and `sandbox_mode` is `"{sandbox}"`. '
+                                 + ORDINARY_STILL_RUN + " But " + SAVED_STILL),
+    "unrestricted_filesystem": ('**The sandbox limits what commands can write.** `sandbox_mode` is `"{sandbox}"`, '
+                                'not `"danger-full-access"`.'),
+    "automatic_tools": ("**Your `{server}` MCP server's tools ask before each call.** Its "
+                        '`default_tools_approval_mode` is `"prompt"` and `approval_policy` is `"on-request"`. '
+                        "Once you approve a tool for the rest of the session, Codex stops asking for it."),
+}
+RULED_OUT_INTRO = ("stay-safe checked these rules against your settings, and they didn't match. Each line covers only "
+                   "what the file says, not what Codex does when it runs.")
+
+
+def statement(item, entries):
+    source, _, name = item["entry"].partition(":")
+    sandbox = next((entry["observations"][0] for entry in entries
+                    if entry["source"] == source and entry["name"] == "sandbox_mode"), None)
+    return RULED_OUT[item["rule"]].format(sandbox=sandbox, server=parts(name)[-1])
+
+
+def plain_statement(item, entries):
+    return statement(item, entries).replace("**", "").replace("`", "")
 
 
 def finding_context(report, files):
@@ -1012,15 +1052,22 @@ def finding(risk, files=None, contexts=None):
         headline = TEMPLATE_HEADLINES.get(risk["rule"], headline)
     source = risk["entry"].split(":", 1)[0]
     context = (contexts or {}).get(source, {})
-    if risk["rule"] == "saved_approval" and context.get("unchecked_rules"):
+    if "credential_warning" in risk:
+        headline = risk["credential_warning"]
+        why = risk["explanation"].removeprefix(headline + " ")
+        step = (f"*What to do:* Review line {keys[1]} locally before sharing the rules file. If it contains a "
+                "credential, delete that saved approval. If the file was shared, replace the credential with "
+                "its provider. Another saved approval can still allow the same command.")
+    elif risk["rule"] == "saved_approval" and context.get("unchecked_rules"):
         headline = "The approval on line {line} may not apply."
         program = next((word.removeprefix("program: ") for word in risk["configured_evidence"]
                         if word.startswith("program: ")), None)
         command = f" for a `{program}` command" if program else ""
         why = (f"Stay-safe found a saved approval{command}, but couldn't check every rule in this file. "
-               "If this approval applies, matching commands may run outside the sandbox without asking you."
-               "\n\n*What to check:* Look for a rules error when you start Codex. "
-               "If you see one, Codex didn't use any of your saved approvals.")
+               "If this approval applies, matching commands may run outside the sandbox without asking you.")
+    if risk["rule"] == "saved_approval" and context.get("unchecked_rules"):
+        why += ("\n\n*What to check:* Look for a rules error when you start Codex. "
+                "If you see one, Codex didn't use any of your saved approvals.")
     if risk["rule"] == "commands_without_prompts" and context.get("full_access") == "on-request":
         headline, why = FULL_ACCESS_COMMANDS
     if "{line}" in headline:
@@ -1171,6 +1218,13 @@ def setup_line(entry):
         words = setup_words(keys, observation)
         text += (" " if words.startswith("(") else ", " if text else "") + words
     return f"- {label}: {text}" if text else f"- {label}"
+
+
+def top_level_counts(settings, unchecked):
+    counts = {"interpreted": 0, "not_checked": 0, "not_recognized": 0}
+    for recognized, named_by in settings.values():
+        counts["not_checked" if named_by & unchecked else "interpreted" if recognized else "not_recognized"] += 1
+    return counts
 
 
 def count(number, singular, plural):
@@ -1326,6 +1380,13 @@ def introduction(report, files, read, problems, gaps, absent):
             f"stay-safe read {number} {'file' if len(read) == 1 else 'files'}: "
             f"{', '.join(names[:-1])}{' and ' if names[:-1] else ''}{names[-1]}. This report describes what "
             f"{'that file says' if len(read) == 1 else 'those files say'}, without running any tests in Codex.")
+        for source in read:
+            counts = report.get("top_level_settings", {}).get(source)
+            if counts:
+                paragraphs.append(
+                    f"`{files.get(source) or source}` has {count(sum(counts.values()), 'top-level setting', 'top-level settings')}: "
+                    f"stay-safe interpreted {counts['interpreted']}, lists {counts['not_checked']} under Not checked and "
+                    f"doesn't recognize {counts['not_recognized']}.")
     elif not absent:
         config_gaps = [gap.partition(": ")[2] for gap in gaps if gap.startswith("config-")]
         if len(config_gaps) == 1 and config_gaps[0] in CONFIG_READ_ERRORS:
@@ -1433,6 +1494,12 @@ def markdown(report, files=None):
     else:
         lines += ["None of stay-safe's rules matched your settings. That doesn't mean your setup is safe: "
                   "see what stay-safe didn't check and what this report can't see, below.", ""]
+    excluded = report.get("ruled_out", [])
+    if excluded:
+        lines += [f"## Ruled out ({len(excluded)})", "", RULED_OUT_INTRO, ""]
+        lines += [f"- {statement(item, report['catalog'])} *Checked rule `{item['rule']}` · setting `{item['entry']}`*"
+                  for item in ordered(excluded)]
+        lines.append("")
     lines += [f"## Not checked ({len(gaps)})", ""]
     if gaps:
         lines += [NOT_CHECKED, "", "\n\n---\n\n".join(gap(text, absent, files, contexts) for text in gaps), ""]

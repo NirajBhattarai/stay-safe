@@ -181,6 +181,44 @@ at every stable release in the table ([first release][tool-approval-caller-0-167
 [last release][tool-approval-caller-0-172]). Stay-safe does not detect the
 installed Codex version. Actual tool calls were outside this review.
 
+## Ruled-out statements
+
+A Codex report lists a rule under "Ruled out" when the reader evaluated it for an
+entry and its conditions did not hold. Each statement describes the selected file only.
+A file with anything under "Not checked" gets no statements, because stay-safe can't
+tell whether what it skipped changes the settings a rule reads. For example, a
+`PermissionRequest` hook can approve a command or MCP tool call without asking
+([hook decision][permission-hook-decision], [tool calls][permission-hook-tools]).
+This covers the file's own gaps and, when stay-safe finds the file in the Codex
+folder, gaps about that folder, such as an uninspected `hooks.json`. Gaps about
+stay-safe itself, such as its revision or one of its own files, and gaps in a
+separate rules file don't block statements.
+
+- `commands_without_prompts`: "Codex asks before a command runs outside the sandbox."
+  The statement appears for `approval_policy = "on-request"` with `sandbox_mode`
+  `read-only` or `workspace-write`. In a restricted sandbox, `on-request` prompts for a
+  command that requests a sandbox override and lets other unflagged commands run in the
+  sandbox without asking ([fallback][restricted-commands]), so the statement adds that
+  ordinary commands can still run inside the sandbox without asking, and that commands
+  a saved approval allows still run outside it. With `danger-full-access` the rule
+  matches instead.
+- `unrestricted_filesystem`: "The sandbox limits what commands can write." The
+  statement appears for `sandbox_mode` `read-only` or `workspace-write`
+  ([sandbox], [unrestricted-policy]). Extra writable folders under `workspace-write`
+  are listed under "Not checked", so they leave the file without statements.
+- `automatic_tools`: "Your `<name>` MCP server's tools ask before each call." The
+  statement appears for an enabled MCP server with a valid transport that sets
+  `default_tools_approval_mode = "prompt"` under `approval_policy = "on-request"`,
+  when no tool sets another `approval_mode`. `prompt`
+  always requires approval ([mode][mcp-prompt-mode]), and only `never` turns a prompt
+  into an automatic approval ([policy][full-access-tools]). Under `never`, a call that
+  needs approval is refused instead of asked ([refusal][mcp-never-refuses]), so no
+  statement is made. Approving a tool for the session stops later prompts for it
+  ([session][mcp-session-approval]), which the statement says; approving it
+  permanently writes `approval_mode = "approve"` for that tool to the file
+  ([write][mcp-persist-approval]), which the rule then reports. `auto` and `writes`
+  depend on server hints and get no statement.
+
 ## Saved approval records
 
 The [Codex writer][saved-writer] appends records such as
@@ -192,6 +230,23 @@ layouts and `network_rule` records remain outside coverage, as do `prompt` and
 It inventories matching lines, not the structure of a Starlark program. A record covers every command whose
 first words equal its pattern ([matching][saved-match]), so a pattern with more words covers
 fewer commands.
+
+stay-safe checks the saved words for a few ways a command can store a credential:
+`--password apricot` or `--password=apricot`, an `Authorization: Bearer example` header in one word,
+and uppercase assignments such as `TOKEN=apricot` or `SERVICE_SECRET=apricot`. Assignment names must
+be `TOKEN` or `SECRET`, or end in `_TOKEN` or `_SECRET`. The header name and bearer scheme ignore
+case and the value follows [bearer-token syntax](https://www.rfc-editor.org/rfc/rfc6750#section-2.1).
+For the command `mysql`, the password must be attached: [`-papricot` or `--password=apricot`](https://dev.mysql.com/doc/refman/8.4/en/connection-options.html#option_general_password).
+A bare MySQL password option prompts, so the next word does not count. For `curl`, the two words
+[`-u reader:apricot`](https://curl.se/docs/manpage.html#-u) put the password after the first colon,
+even when the username is empty (`-u :apricot`).
+These short options require that exact program name as the first saved word; paths, wrappers and
+other programs do not give `-p` or `-u` these meanings. Option checks stop at `--`. After a generic
+separate `--password`, a word starting with a dash is treated as another option.
+An empty value, a value containing a dollar sign or backtick, or a Windows-style `%NAME%` reference
+does not trigger a password or assignment warning. The scanner does not evaluate any of these words.
+Unrecognized forms can still hold credentials. The [fleet report](https://github.com/anthropics/claude-code/issues/113150)
+documents similar command arguments saved by Claude Code.
 
 A record's words are withheld, except an exact first-word match from this fixed
 list, shown as `program: <name>`:
@@ -346,6 +401,12 @@ observations, not source readings. The environment Check lists variable names wi
 [rule-prompts]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/exec_policy.rs#L436-L494
 [full-access-commands]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/exec_policy.rs#L897-L925
 [dangerous-commands]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/shell-command/src/command_safety/is_dangerous_command.rs#L132-L160
+[permission-hook-decision]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/tools/approvals.rs#L600-L626
+[permission-hook-tools]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/mcp_tool_call.rs#L1882
+[mcp-prompt-mode]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/mcp_tool_call.rs#L2908-L2920
+[mcp-never-refuses]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/mcp_tool_call.rs#L1923-L1931
+[mcp-session-approval]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/mcp_tool_call.rs#L2676-L2714
+[mcp-persist-approval]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/mcp_tool_call.rs#L2830-L2848
 [full-access-tools]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/codex-mcp/src/mcp/mod.rs#L96-L115
 [full-access-tool-call]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/mcp_tool_call.rs#L1747-L1758
 [hooks]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/hooks/src/engine/discovery.rs
