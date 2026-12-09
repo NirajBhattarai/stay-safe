@@ -1,6 +1,6 @@
 import re
 
-from .claude import (COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
+from .claude import (UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link
@@ -71,6 +71,9 @@ WHAT = {
     ("commands_without_prompts", None):
         "Set `permissions.defaultMode` to `default` to stop requesting bypass in this file. "
         "Review any separate allow rules for actions you want to approve yourself.",
+    ("saved_approval", UNCERTAIN_BASH):
+        "Check the pattern in this allow rule before relying on it. If only certain commands should run "
+        "without a prompt, name those commands in the rule.",
     ("saved_approval", "broad: every command"):
         "Keep this rule only if you want every Bash command eligible to run without asking. Remove this rule "
         "and allow only the commands you run often, for example `Bash(npm run test *)`. Check your other rules "
@@ -110,6 +113,7 @@ HEADLINES = {
     ("commands_without_prompts", None):
         "This file selects bypassPermissions, which can skip permission prompts. "
         "From v2.1.257, project and project-local settings cannot enable this mode.",
+    ("saved_approval", UNCERTAIN_BASH): "This file has a Bash allow rule whose scope stay-safe could not determine.",
     ("saved_approval", "broad: every command"): "This file has an allow rule for every Bash command.",
     ("saved_approval", None): "This file has an allow rule for matching Bash commands.",
     ("saved_approval", COLON_TEXT):
@@ -349,6 +353,17 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                                   f"remove rule {number} from `permissions.allow` without lifting the block.")
                 if COLON_TEXT in risk["configured_evidence"]:
                     risk["advice"] += " " + COLON_EDIT
+            elif scope(risk) in (None, COLON_TEXT):
+                for note in risk["configured_evidence"]:
+                    if matches := SCOPED_DENY.fullmatch(note):
+                        positions = matches[1].split(", ")
+                        rules = "rule" if len(positions) == 1 else "rules"
+                        risk["advice"] = (f"Before relying on this allowance, check whether its pattern overlaps "
+                                          f"{rules} {series(positions, ' and ')} in `permissions.deny`. A matching "
+                                          "deny takes precedence. Remove this allowance if you don't need it.")
+                        if scope(risk) == COLON_TEXT:
+                            risk["advice"] += " " + COLON_EDIT
+                        break
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
     from .report import INCIDENT_STATUS, incident_links
@@ -380,7 +395,7 @@ def heading_id(heading):
 
 def scope(risk):
     return next((value for value in risk["configured_evidence"]
-                 if value in ("broad: every command", COLON_TEXT, "every address", "every domain", HTTP)), None)
+                 if value in ("broad: every command", UNCERTAIN_BASH, COLON_TEXT, "every address", "every domain", HTTP)), None)
 
 
 def place(record):
@@ -631,6 +646,8 @@ def deny_headline(risk):
     observations = risk["configured_evidence"]
     lead = risk["explanation"]
     tool = observations[0].removeprefix("tool: ")
+    if UNCERTAIN_BASH_DENY in observations:
+        lead += " The scope of a Bash deny rule in this file was not checked."
     for note in observations:
         if BLOCKED.fullmatch(note):
             block = f"This file blocks Claude Code from using {tool}."
@@ -645,7 +662,8 @@ def deny_headline(risk):
                 subject, matches = f"Rule {positions[0]} in permissions.deny blocks", "Its matches were"
             else:
                 subject, matches = f"Rules {series(positions, ' and ')} in permissions.deny block", "Their matches were"
-            rest = ", and this allow rule still covers the others" if scope(risk) == "broad: every command" else ""
+            rest = (", and this allow rule still covers the others"
+                    if scope(risk) == "broad: every command" and UNCERTAIN_BASH_DENY not in observations else "")
             return f"{lead} {subject} {DENIED_USE[tool]}{rest}. {matches} not checked."
     return lead
 
@@ -849,6 +867,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
             effect = "cannot permit WebFetch calls" if rule == "network_access" else "has no effect"
             why = (f"Claude Code checks deny rules before allow rules, so this allow rule {effect} while "
                    f"rule {blocked[1]} of `permissions.deny` stays.")
+        elif "advice" in risk:
+            what = risk["advice"]
     return (title, f"{lead} {why}", FINDINGS[rule]["how"],
             "\n\n".join([f"*What to do:* {what}", change, check]))
 

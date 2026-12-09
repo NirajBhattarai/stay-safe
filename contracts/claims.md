@@ -483,6 +483,8 @@ Tests: [tests/deny_rules_say_what_they_block/](../tests/deny_rules_say_what_they
 - When I remove the allow rule and keep the `Bash` deny rule, I still see that the file blocks Claude Code from using Bash. `test_claude_deny.py::test_removing_the_allowance_keeps_the_block_without_a_gap`
 - When I remove the allow rule and keep the `Bash` deny rule, I see nothing under "Not checked". `test_claude_deny.py::test_removing_the_allowance_keeps_the_block_without_a_gap`
 - When I deny some commands beside a broad Bash allowance, I see which deny rule limits that allowance. `test_claude_deny.py::test_a_scoped_bash_deny_names_its_position_and_what_the_allowance_still_covers`
+- When I deny Bash with empty or space-padded wildcard parentheses, I see that the deny rule's scope could not be determined. `test_claude_deny.py::test_empty_or_padded_bash_denies_leave_command_coverage_unchecked`
+- When I put the same narrow Bash or WebFetch rule in both lists, I see which deny rule to check before relying on the allowance. `test_claude_deny.py::test_scoped_deny_advice_leaves_narrow_allowance_overlap_unchecked`
 - When I put the same scoped rule in both lists, I see that its matches were not checked. `test_claude_deny.py::test_scoped_rules_do_not_promise_that_other_calls_are_allowed`
 - When I block WebFetch and allow its domain wildcard, I still see which hosts the wildcard adds to the sandbox network allowlist. `test_claude_deny.py::test_a_tool_wide_webfetch_deny_preserves_the_wildcard_sandbox_warning`
 - When I block Bash in a file that requests sandbox auto-approval, I see the same edit to keep the block in Markdown and JSON. `test_claude_deny.py::test_a_whole_bash_deny_takes_precedence_over_sandbox_approval_advice`

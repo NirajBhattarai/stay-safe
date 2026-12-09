@@ -156,3 +156,34 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                     self.assertIn("matches were not checked", lead)
                 else:
                     self.assertNotIn("blocks matching web fetches", lead)
+
+    def test_empty_or_padded_bash_denies_leave_command_coverage_unchecked(self):
+        for rule in ("Bash()", "Bash( * )"):
+            for allow, extra in ((rule, []), ("Bash(*)", ["Bash(git status)"])):
+                with self.subTest(allow=allow, deny=rule, extra=extra):
+                    report, (lead,), md = self.scan({"allow": [allow], "deny": [rule, *extra]}, code=2)
+                    self.assertNotIn("still covers the others", lead)
+                    self.assertNotIn("blocks Claude Code from using Bash", lead)
+                    self.assertNotIn("Rule 1 in permissions.deny blocks", lead)
+                    gaps = " ".join(report["inspection_gaps"]).lower()
+                    self.assertIn("rule 1 of permissions.deny", gaps)
+                    if allow == rule:
+                        self.assertIn("rule 1 of permissions.allow", gaps)
+                        self.assertNotIn("for every Bash command", lead)
+                    self.assertIn(lead, section(md, "Claude Code findings"))
+                    if extra:
+                        self.assertIn("Rule 2 in permissions.deny blocks matching Bash commands", lead)
+
+    def test_scoped_deny_advice_leaves_narrow_allowance_overlap_unchecked(self):
+        for rule in ("Bash(git status)", "WebFetch(domain:example.test)"):
+            with self.subTest(rule=rule):
+                report, _, md = self.scan({"allow": [rule], "deny": [rule]}, code=2)
+                advice = report["risks"][0].get("advice", "")
+                self.assertIn("rule 1 in `permissions.deny`", advice)
+                self.assertIn("whether", advice)
+                self.assertIn("overlap", advice)
+                self.assertIn(f"*What to do:* {advice}", md)
+                self.assertNotIn("can still allow matching", md)
+                self.assertNotIn("Keep this shortcut", md)
+                _, _, control = self.scan({"allow": [rule]})
+                self.assertIn("can still allow matching", section(control, "Claude Code findings"))

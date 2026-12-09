@@ -227,6 +227,8 @@ MCP_INVALID_GAP = "hooks contains MCP tool hooks. The configured MCP server was 
 UNKNOWN_EVENT = ("hooks contains an event Claude Code doesn't document; its name was withheld and its hooks were not "
                  "evaluated.")
 RULE = re.compile(r"([^\s()]+)(?:\((.*)\))?", re.DOTALL)
+UNCERTAIN_BASH = "Bash pattern scope unchecked"
+UNCERTAIN_BASH_DENY = "scope of a Bash deny rule was not checked"
 WHOLE_TOOL_DENIES = {"Bash", "Bash(*)", "WebFetch"}
 UNREADABLE = "Settings file is missing, unreadable, a symlink, or not a JSON object; raw errors were withheld."
 SELECTED_MISSING = "stay-safe couldn't find the file you selected."
@@ -244,6 +246,10 @@ AUTO_APPROVAL_UNSET = ("sandbox.autoAllowBashIfSandboxed is unset. Its default c
                       "v2.1.324. Check your Claude Code version to determine how sandboxed Bash approvals work.")
 
 RULE_GAP = re.compile(r"([^:]+): Rule ([0-9]+) in (permissions\.(?:allow|ask|deny)) (.+)")
+
+
+def uncertain_bash_pattern(spec):
+    return spec is not None and spec != "*" and spec.strip() in ("", "*")
 
 
 def webfetch_scope(spec):
@@ -310,6 +316,7 @@ class SettingsReader(Reader):
                 self.gap(AUTO_MODE_GAP)
         self.competing_kinds = []
         self.whole_denies, self.scoped_denies = {}, {}
+        self.uncertain_bash_deny = False
         for key in ("deny", "ask"):
             value = table.get(key, [])
             if not isinstance(value, list):
@@ -330,6 +337,10 @@ class SettingsReader(Reader):
                         self.whole_denies.setdefault(tool, (position, item))
                         self.add(["permissions", "deny", str(position)], "deny rule",
                                  [f"tool: {tool}", f"blocks Claude Code from using {tool}"], {})
+                        continue
+                    if key == "deny" and tool == "Bash" and uncertain_bash_pattern(found[2]):
+                        self.gap(f"Could not determine the Bash pattern's scope in rule {position} of permissions.deny.")
+                        self.uncertain_bash_deny = True
                         continue
                     if key == "deny" and tool == "WebFetch" and webfetch_scope(found[2]) is None:
                         self.gap(f"Could not check rule {position} in permissions.deny. It uses an unsupported "
@@ -359,6 +370,8 @@ class SettingsReader(Reader):
             positions = self.scoped_denies[tool]
             label = "rule" if len(positions) == 1 else "rules"
             notes.append(f"deny {label} {', '.join(map(str, positions))} present")
+        if tool == "Bash" and tool not in self.whole_denies and self.uncertain_bash_deny:
+            notes.append(UNCERTAIN_BASH_DENY)
         if "ask" in self.competing_kinds:
             notes.append("ask rules present")
         return notes
@@ -376,6 +389,11 @@ class SettingsReader(Reader):
             return
         keys = ["permissions", "allow", str(number)]
         if found[1] == "Bash":
+            if uncertain_bash_pattern(found[2]):
+                self.gap(f"Could not determine the Bash pattern's scope in rule {number} of permissions.allow.")
+                self.add(keys, "allow rule", ["tool: Bash", UNCERTAIN_BASH, *self.overrides("Bash")],
+                         {"saved_approval": True})
+                return
             spec = (found[2] or "").strip()
             if spec in ("", "*"):
                 self.add(keys, "allow rule", ["tool: Bash", "broad: every command", *self.overrides("Bash")], {"saved_approval": True})
