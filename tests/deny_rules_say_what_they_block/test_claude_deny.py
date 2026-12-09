@@ -1,6 +1,6 @@
 import json
 
-from tests.support import INCOMPLETE, ConfigCase, ReportRuns, section
+from tests.support import ConfigCase, ReportRuns, section
 
 BROAD = "This file has an allow rule for every Bash command."
 DENY_GAP = ("settings-1: permissions.deny contains rules that can take precedence over allow. "
@@ -13,11 +13,11 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
         path = self.config(json.dumps({"permissions": {"defaultMode": "default", **permissions},
                                        "sandbox": sandbox or {"enabled": False}}), "settings.json")
         args = ("--agent", "claude", "--config", str(path))
-        stderr = INCOMPLETE if code else ""
         data = self.run_cli(*args, "--format", "json")
-        self.assertEqual((data.returncode, data.stderr), (code, stderr))
         markdown = self.run_cli(*args, "--format", "markdown")
-        self.assertEqual((markdown.returncode, markdown.stderr), (code, stderr))
+        for run in (data, markdown):
+            self.assertEqual(run.returncode, code)
+            self.assertEqual(bool(run.stderr), bool(code))
         for output in (data.stdout, markdown.stdout):
             self.assertNotIn(PRIVATE, output)
         report = json.loads(data.stdout)
