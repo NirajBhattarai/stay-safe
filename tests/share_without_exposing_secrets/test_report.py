@@ -68,7 +68,7 @@ class ShareableTests(ReportRuns, ConfigCase):
         self.assertEqual(before, path.read_bytes())
 
     def test_names_are_shown_as_written_and_the_report_says_to_check_them(self):
-        lines = {"json": "Configuration names in the report, such as server, app, tool and provider names, "
+        lines = {"json": "Configuration names in the report, such as server, app, tool, provider, plugin and marketplace names, "
                          "are shown as written and should be reviewed before sharing.",
                  "markdown": "Private values such as commands, addresses and tokens are left out, but names like "
                              "`github` are shown as written: names can identify a project or a person, so check them "

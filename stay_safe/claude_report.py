@@ -57,6 +57,8 @@ SCOPE = [
     "are configured, and which deny rules block a whole tool. It did not check what other rules match.",
     "Commands, addresses, paths and other values in rules and settings are withheld, except a first word on "
     "stay-safe's program list and the standard project startup commands `true` and `pwd`.",
+    "Plugin IDs that stay-safe shows are written as they appear in your settings. Plugin and marketplace names "
+    "can identify a project, a person or an employer, so review them before you share the report.",
 ]
 CLOUD_CONTEXT = ("These findings describe the checked-out repository in a standalone Anthropic-hosted session with one "
                  "connected repository. A Claude Project thread skips repository hooks and permission rules. "

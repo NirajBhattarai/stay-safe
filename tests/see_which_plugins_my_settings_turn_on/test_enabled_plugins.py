@@ -4,8 +4,9 @@ from tests.agent_selection_support import ClaudeHookReportCase
 from tests.support import agent_home, closing_line, run_home
 
 USER = {"permissions": {"defaultMode": "default"}}
-PRIVATE = "seed-private-plugin@seed-private-market"
-OTHER = "seed-other-plugin@seed-other-market"
+W = "a plugin whose name stay-safe withholds"
+PRIVATE = "seed-private-plugin@seed-private-market@seed-x"
+OTHER = "seed-other-plugin@seed-other-market@seed-x"
 UNREAD_PLUGINS = ("{}: Plugins your settings turn on can add hooks, MCP servers and other components, and stay-safe "
                   "doesn't read plugin files yet. `.claude/settings.local.json`, managed settings and `--settings` "
                   "can also turn plugins on or off, and stay-safe doesn't read them.")
@@ -42,7 +43,7 @@ class EnabledPluginTests(ClaudeHookReportCase):
         run, report = self.run_json(home, folder)
         self.assertEqual(self.result(run, report),
                          (2, closing_line(run.stdout), "Claude Code", [], [UNREAD_PLUGINS.format("settings-1")]))
-        self.assertEqual(self.plugins(report), {("settings-1", "enabledPlugins.1"): ["on"]})
+        self.assertEqual(self.plugins(report), {("settings-1", "enabledPlugins.1"): ["on", W]})
         for arguments in ((), ("--format", "json"), ("--format", "sarif")):
             with self.subTest(arguments=arguments):
                 shown = run_home(home, *arguments, cwd=folder)
@@ -53,12 +54,12 @@ class EnabledPluginTests(ClaudeHookReportCase):
         home, folder = self.case("off", {"enabledPlugins": {PRIVATE: False}})
         run, report = self.run_json(home, folder)
         self.assertEqual(self.result(run, report), (0, "", "Claude Code", [], []))
-        self.assertEqual(self.plugins(report), {("settings-1", "enabledPlugins.1"): ["off"]})
+        self.assertEqual(self.plugins(report), {("settings-1", "enabledPlugins.1"): ["off", W]})
 
     def test_the_project_file_decides_whichever_way_it_points(self):
         for name, user, project, expected, gaps in (
-            ("project-off", True, False, {"settings-1": ["on", "overridden by settings-2"], "settings-2": ["off"]}, []),
-            ("project-on", False, True, {"settings-1": ["off", "overridden by settings-2"], "settings-2": ["on"]},
+            ("project-off", True, False, {"settings-1": ["on", W, "overridden by settings-2"], "settings-2": ["off", W]}, []),
+            ("project-on", False, True, {"settings-1": ["off", W, "overridden by settings-2"], "settings-2": ["on", W]},
              [UNREAD_PLUGINS.format("settings-2")]),
         ):
             with self.subTest(name=name):
@@ -71,7 +72,7 @@ class EnabledPluginTests(ClaudeHookReportCase):
     def test_a_file_that_does_not_mention_a_plugin_leaves_the_other_files_value(self):
         home, folder = self.case("different", {"enabledPlugins": {PRIVATE: True}}, {"enabledPlugins": {OTHER: False}})
         run, report = self.run_json(home, folder)
-        self.assertEqual(self.catalog(report, "enabledPlugins.1"), {"settings-1": ["on"], "settings-2": ["off"]})
+        self.assertEqual(self.catalog(report, "enabledPlugins.1"), {"settings-1": ["on", W], "settings-2": ["off", W]})
 
     def test_explicit_files_are_independent_snapshots(self):
         home = agent_home(self.root)
@@ -79,8 +80,8 @@ class EnabledPluginTests(ClaudeHookReportCase):
         second = self.config(json.dumps({**USER, "enabledPlugins": {PRIVATE: False}}), "second.json")
         run = run_home(home, "--agent", "claude", "--config", str(first), "--config", str(second), "--format", "json")
         report = json.loads(run.stdout)
-        self.assertEqual(self.plugins(report), {("settings-1", "enabledPlugins.1"): ["on"],
-                                                ("settings-2", "enabledPlugins.1"): ["off"]})
+        self.assertEqual(self.plugins(report), {("settings-1", "enabledPlugins.1"): ["on", W],
+                                                ("settings-2", "enabledPlugins.1"): ["off", W]})
 
     def test_a_value_that_is_not_true_or_false_names_the_entry_and_is_never_the_default(self):
         for number, value in enumerate(("yes", None, 1, {}, [], "true"), 1):
@@ -90,7 +91,7 @@ class EnabledPluginTests(ClaudeHookReportCase):
                 self.assertEqual(report["inspection_gaps"],
                                  [NOT_A_BOOLEAN.format("settings-1", 2), UNREAD_PLUGINS.format("settings-1")])
                 self.assertEqual(run.returncode, 2, run.stderr)
-                self.assertEqual(self.plugins(report), {("settings-1", "enabledPlugins.1"): ["on"]})
+                self.assertEqual(self.plugins(report), {("settings-1", "enabledPlugins.1"): ["on", W]})
                 self.assertNotIn("seed-", run.stdout)
 
     def test_enabled_plugins_that_is_not_an_object_is_one_gap(self):

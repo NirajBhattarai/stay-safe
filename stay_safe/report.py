@@ -45,7 +45,7 @@ SCOPE = [
     "Connection reachability, authentication, active tools and effective permissions are not tested.",
     "Source links point to the reported commit; whether that commit exists in the published GitHub repository is not checked.",
     "The catalog contains configured entries, documented defaults and source-status observations; account, endpoint, environment, saved approval command (except a first word on stay-safe's program list) and other command and argument values are withheld.",
-    "Configuration names in the report, such as server, app, tool and provider names, "
+    "Configuration names in the report, such as server, app, tool, provider, plugin and marketplace names, "
     "are shown as written and should be reviewed before sharing.",
 ]
 
