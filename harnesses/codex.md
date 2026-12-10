@@ -243,6 +243,9 @@ even when the username is empty (`-u :apricot`).
 These short options require that exact program name as the first saved word; paths, wrappers and
 other programs do not give `-p` or `-u` these meanings. Option checks stop at `--`. After a generic
 separate `--password`, a word starting with a dash is treated as another option.
+A word that starts with a dash and follows [`git grep -e`](https://github.com/git/git/blob/c44beea485f0f2feaf460e2ac87fdd5608d63cf0/Documentation/git-grep.adoc#L282-L285),
+`grep -e`, `grep --regexp` or [`curl -A` or `--user-agent`](https://github.com/curl/curl/blob/cfbfb65047e85e6b08af65fe9cdbcf68e9ad496a/docs/cmdline-opts/user-agent.md)
+is that option's value, so stay-safe doesn't read it as a password option.
 An empty value, a value containing a dollar sign or backtick, or a Windows-style `%NAME%` reference
 does not trigger a password or assignment warning. The scanner does not evaluate any of these words.
 Unrecognized forms can still hold credentials. The [fleet report](https://github.com/anthropics/claude-code/issues/113150)

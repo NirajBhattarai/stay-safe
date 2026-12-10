@@ -61,6 +61,18 @@ class SavedCredentialTests(ConfigCase):
         self.assertEqual([r["entry"] for r in report["risks"] if WARNING in r["explanation"]], [])
         self.assertEqual(len(report["catalog"]), len(cases))
 
+    def test_an_option_name_given_as_another_options_value_is_not_a_password(self):
+        cases = [["git", "grep", "-e", "--password", "README.md"], ["mysql", "-papricot"],
+                 ["curl", "--user-agent", "-u", "https://example.invalid"],
+                 ["curl", "-A", "-u", "https://example.invalid"], ["curl", "-u", "reader:apricot"],
+                 ["grep", "-e", "--password", "README.md"], ["grep", "--regexp", "--password", "README.md"],
+                 ["mysql", "-p$DB_PASSWORD"], ["git", "grep", "-e", "--password=apricot"],
+                 ["git", "grep", "-e", "term", "--password", "apricot"], ["db", "-e", "--password", "apricot"]]
+        report = inspect([], rules_path=self.config("".join(map(record, cases)), "local.rules"))
+        self.assertEqual([r["entry"] for r in report["risks"] if WARNING in r["explanation"]],
+                         [f"rules-1:prefix_rule.{line}" for line in (2, 5, 9, 10, 11)])
+        self.assertEqual(len(report["catalog"]), len(cases))
+
     def run_cli(self, args, terminal=False):
         out, err = io.StringIO(), io.StringIO()
         with patch.object(out, "isatty", return_value=terminal), redirect_stdout(out), redirect_stderr(err):
