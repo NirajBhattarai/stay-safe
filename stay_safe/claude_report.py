@@ -587,16 +587,16 @@ def command_decision(records):
         who = "Two hooks" if len(deciding) == 2 else f"{len(deciding)} hooks"
         action = ("If you don’t want a program reviewing those calls, remove only its hook. Each entry below shows where to edit."
                   if pretool else "Remove any hook you don’t want making that decision. Each entry below shows where to edit.")
+    shared = f"{who} can change a matching tool call or approve it without asking you."
     if not pretool:
-        return f"{who} can change a matching tool call or approve it without asking you.", action, ""
+        return shared, action, ""
     subject = "the hook receives" if len(pretool) == 1 else "each matching hook receives"
     detail = (f"Before the tool runs, {subject} its name and arguments. To see what "
               f"{'this hook is' if len(pretool) == 1 else 'each hook is'} set up to do, "
               "check the program named in `command` and any rules it uses.")
     if len(pretool) == len(deciding):
         return f"{who} {PRETOOL_PERMISSION}", action, detail
-    return (f"{who} can make decisions about matching tool calls.", action,
-            f"A matching `PreToolUse` hook {PRETOOL_PERMISSION} {detail}")
+    return shared, action, f"A matching `PreToolUse` hook {PRETOOL_PERMISSION} {detail}"
 
 
 def hook_trust(running, project, cloud):
