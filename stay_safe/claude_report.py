@@ -594,22 +594,25 @@ def command_decision(records):
         return shared, action, ""
     where = "check the program named in `command` and any rules it uses."
     if len(pretool) != len(deciding):
-        which = "a" if len(pretool) == 1 else "each"
+        which, check = ("a", "that hook is") if len(pretool) == 1 else ("each", "each of those hooks is")
         return (shared, action,
                 f"Before the tool runs, {which} matching `PreToolUse` hook receives the tool name and arguments "
-                f"and can also block the call. To see what that hook is set up to do, {where}")
-    subject = "the hook receives" if len(pretool) == 1 else "each matching hook receives"
+                f"and can also block the call. To see what {check} set up to do, {where}")
+    others = any(runs(record) and not decides(record) for record in records)
+    subject = ("the hook receives" if len(pretool) == 1 else
+               "each matching `PreToolUse` hook receives" if others else "each matching hook receives")
     detail = (f"Before the tool runs, {subject} its name and arguments. To see what "
               f"{'this hook is' if len(pretool) == 1 else 'each hook is'} set up to do, "
               f"{where}")
     return f"{who} {PRETOOL_PERMISSION}", action, detail
 
 
-def hook_trust(running, project, cloud, *, name_hooks=False):
+def hook_trust(running, project, cloud, *, named=0):
     if project and not cloud:
         if all(not record["invalid"] for record in running):
-            if name_hooks:
-                return TRUST.format("this hook" if len(running) == 1 else "these hooks")
+            if named:
+                return TRUST.format("this hook" if len(running) == 1 else
+                                    "these hooks" if len(running) == named else "every hook in this file")
             return TRUST.format("it" if len(running) == 1 else "them")
         if any(not record["invalid"] for record in running):
             return TRUST.format("valid hooks")
@@ -900,7 +903,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
             running = [record for record in records if runs(record)]
             if decision:
                 title, what, permission = decision
-                trust = hook_trust(running, details["project"], cloud, name_hooks=bool(permission))
+                named = sum(decides(record) for record in records) if permission else 0
+                trust = hook_trust(running, details["project"], cloud, named=named)
                 lead = f"**{title}**" + (f" {permission}" if permission else "") + trust
             startup = [r for r in running if r["event"] == "SessionStart" and not r["invalid"]]
             if details["project"] and startup:

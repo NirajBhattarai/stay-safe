@@ -90,6 +90,8 @@ class PreToolCommandPermission(ConfigCase):
                               "and can also block the call.", lead)
                 self.assertEqual(lead.count("approve it without asking you"), 1)
                 self.assertNotIn("each matching hook receives", lead)
+                check = "that hook is" if n == 1 else "each of those hooks is"
+                self.assertIn(f"To see what {check} set up to do, check the program", lead)
 
     def test_project_trust_names_the_hook_even_after_mentioning_its_program_and_rules(self):
         project = self.root / "project"
@@ -104,3 +106,23 @@ class PreToolCommandPermission(ConfigCase):
                 finding = section(run.stdout, "Claude Code findings")
                 self.assertIn("Claude Code runs " + subject + " from a project's settings", finding)
                 self.assertNotIn("private-program", run.stdout)
+
+    def test_project_trust_covers_every_hook_when_the_file_also_has_hooks_for_other_events(self):
+        project = self.root / "project"
+        settings = project / ".claude" / "settings.json"
+        settings.parent.mkdir(parents=True)
+        hook = {"type": "command", "command": "private-program"}
+        for other in ("SessionStart", "PostToolUse"):
+            for n in (1, 2):
+                with self.subTest(other=other, n=n):
+                    settings.write_text(json.dumps({"permissions": {"defaultMode": "default"},
+                                                    "hooks": {other: [{"hooks": [hook] * n}],
+                                                              "PreToolUse": [{"hooks": [hook] * n}]}}))
+                    run = run_home(self.root, "--agent", "claude", cwd=project)
+                    finding = section(run.stdout, "Claude Code findings")
+                    self.assertIn("Claude Code runs every hook in this file from a project's settings", finding)
+                    self.assertNotIn("Claude Code runs these hooks", finding)
+                    if n == 2:
+                        self.assertIn("Before the tool runs, each matching `PreToolUse` hook receives its name "
+                                      "and arguments.", finding)
+                    self.assertNotIn("private-program", run.stdout)

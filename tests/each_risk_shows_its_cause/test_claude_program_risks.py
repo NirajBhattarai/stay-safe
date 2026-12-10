@@ -225,7 +225,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         before, change = run.stdout.split("*Change it, one hook at a time, using a text editor:*", 1)
         finding = before.split("### Claude Code finding 1", 1)[1]
         self.assertIn("**Two hooks can block or change a matching tool call, or approve it without asking you.** "
-                      "Before the tool runs, each matching hook receives its name and arguments.", finding)
+                      "Before the tool runs, each matching `PreToolUse` hook receives its name and arguments.", finding)
         change = change.split("*Check:*")[0]
         self.assertNotIn("approve it without asking", change)
         paragraphs = change.strip().split("\n\n")
