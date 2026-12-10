@@ -211,9 +211,9 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                 groups = [{"hooks": [{**command, flag: True}]}, {"hooks": [command]}]
                 home, folder = self.case(flag, {"hooks": {"PreToolUse": groups}})
                 report = run_home(home, cwd=folder).stdout
-                self.assertIn("1. [Hook 1 in group 2 under `hooks.PreToolUse` can change a matching tool call "
+                self.assertIn("1. [Hook 1 in group 2 under `hooks.PreToolUse` can block or change a matching tool call, "
                               "or approve it without asking you.](#claude-code-finding-1)", report)
-                self.assertIn("*What to do:* If you don’t want hook 1 to make that decision, remove hook 1 "
+                self.assertIn("*What to do:* If you don’t want this program reviewing those calls, remove hook 1 "
                               "from group 2 under `hooks.PreToolUse`.", report)
 
     def test_each_command_hook_has_its_trigger_effect_and_edit_location(self):
@@ -227,7 +227,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         self.assertEqual(len(paragraphs), 8)
         entries = dict(zip(paragraphs[1::2], paragraphs[::2]))
         for event, effect in (("SessionStart", "runs a command when a session starts"),
-                              ("PreToolUse", "can approve the tool call without asking you and change what it does")):
+                              ("PreToolUse", "before Claude uses a tool")):
             for position in (1, 2):
                 with self.subTest(event=event, hook=position):
                     location = (f"**Where to edit:** `.claude/settings.json`, under `hooks.{event}`, "
@@ -235,7 +235,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                     entry = entries[location]
                     self.assertIn(effect, entry)
                     if event == "PreToolUse":
-                        self.assertIn("before Claude uses a tool", entry)
+                        self.assertIn("if this hook fails or times out", entry)
 
     def test_removing_one_of_two_command_hooks_keeps_the_other(self):
         stop = [{"hooks": [{"type": "command", "command": "seed-a"}]}]
