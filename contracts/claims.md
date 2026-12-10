@@ -617,6 +617,8 @@ Tests: [tests/see_the_hooks_a_plugin_adds/](../tests/see_the_hooks_a_plugin_adds
 - When I set `disableAllHooks` to a value that isn't true or false, I see the field named and plugin hooks left active. `test_plugin_switch.py::test_an_invalid_disable_all_hooks_is_named_and_leaves_plugin_hooks_active`
 - When I see a plugin hook finding, I see the file and edit that turn the plugin off, what else that turns off and which sources can turn it back on. `test_plugin_advice.py::test_the_advice_names_the_file_the_edit_and_what_turning_the_plugin_off_costs`
 - When I scan a project file that turns a plugin on, I see that Claude Code can run its hooks without asking me to trust the folder. `test_plugin_advice.py::test_the_advice_names_the_file_the_edit_and_what_turning_the_plugin_off_costs`
+- When I turn on a plugin, I see which of its parts stay-safe didn't read. `test_plugin_text.py::test_each_plugin_that_is_on_says_which_parts_stay_safe_did_not_read`
+- When I look up a plugin file stay-safe opens, I see it in the meanings table and the usage guide. `test_plugin_text.py::test_the_meanings_table_and_the_list_of_plugin_files_match`
 - When I scan a setup with plugins, I see stay-safe open no plugin file beyond the install record, hooks file and manifest, and start no process. `test_plugin_reads.py::test_a_plugin_scan_opens_only_the_three_plugin_files_and_starts_no_process`
 - When I scan a plugin folder with other files in it, I see stay-safe open only its hooks file and manifest. `test_plugin_hooks.py::test_no_other_file_in_the_plugin_folder_is_opened`
 

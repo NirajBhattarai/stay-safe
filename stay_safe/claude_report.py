@@ -323,6 +323,10 @@ PLUGIN_PARTS_STILL_LOAD = ("Claude Code plugins: `disableAllHooks` turns off plu
                            "servers, skills, agents or monitors, which stay-safe doesn't read.")
 
 
+PLUGIN_OTHER_PARTS = ("Claude Code plugins: stay-safe looks only at the hooks of {0}. It didn't read that plugin's MCP "
+                      "servers, skills, agents, monitors, commands or output styles.")
+
+
 def plugin_advice(plugin, label, file):
     if label == PLUGIN_WITHHELD:
         change = f"find the plugin under `enabledPlugins` in `{file}` and set it to `false` using a text editor."
@@ -382,6 +386,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         gaps = [gap for gap in gaps if gap.partition(": ")[2] not in (MISSING_MODE, MISSING_FILE_MODE)]
     gaps.extend(resolve(entries, discovered))
     turned_on = [entry for entry in entries if entry["facts"].get("plugin_on")]
+    if plugin_home is not None:
+        gaps.extend(dict.fromkeys(PLUGIN_OTHER_PARTS.format(plugin_label(entry["facts"]["plugin"]))
+                                  for entry in turned_on))
     plugin_files = {}
     if plugin_home is not None and turned_on:
         if os.environ.get("CLAUDE_CODE_PLUGIN_CACHE_DIR"):

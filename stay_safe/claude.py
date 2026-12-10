@@ -211,7 +211,7 @@ def plugin_json(folder, directory, name):
 def read_plugin_hooks(folder, source, plugin):
     reader = SettingsReader(source)
     label = plugin_label(plugin)
-    data, unread = plugin_json(folder, "hooks", "hooks.json")
+    data, unread = plugin_json(folder, *PLUGIN_FILES[1].split("/"))
     if unread:
         reader.gap(PLUGIN_HOOKS_UNREAD.format(label))
     elif data is not None:
@@ -221,7 +221,7 @@ def read_plugin_hooks(folder, source, plugin):
             reader.add_hooks(data["hooks"], from_plugin=label)
         elif "modules" not in data:
             reader.gap(PLUGIN_NO_WRAPPER.format(label))
-    manifest, unread = plugin_json(folder, ".claude-plugin", "plugin.json")
+    manifest, unread = plugin_json(folder, *PLUGIN_FILES[2].split("/"))
     if unread:
         reader.gap(PLUGIN_MANIFEST_UNREAD.format(label))
     elif manifest is not None and "hooks" in manifest:
@@ -352,6 +352,7 @@ UNREAD_PLUGINS = ("Plugins your settings turn on can add hooks, MCP servers and 
 PLUGIN_ID = re.compile(r"[A-Za-z0-9._-]+@[A-Za-z0-9._-]+")
 PLUGIN_WITHHELD = "a plugin whose name stay-safe withholds"
 RECORD_FILE = "plugins/installed_plugins.json"
+PLUGIN_FILES = (RECORD_FILE, "hooks/hooks.json", ".claude-plugin/plugin.json")
 RECORD_TAIL = "and those plugins' hooks stay unchecked."
 RECORD_LEAD = "Claude Code plugins: "
 RECORD_MISSING = (RECORD_LEAD + "stay-safe couldn't find {0}, so it can't tell where the plugins your settings turn on "
