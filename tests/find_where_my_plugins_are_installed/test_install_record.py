@@ -1,3 +1,4 @@
+import copy
 import io
 import json
 import os
@@ -7,7 +8,7 @@ from unittest.mock import patch
 
 from stay_safe import claude
 from stay_safe.cli import main
-from tests.support import ConfigCase, agent_home, run_home
+from tests.support import ConfigCase, agent_home, cached_installs, run_home
 
 PLUGIN = "convex@claude-plugins-official"
 OTHER = "other@claude-plugins-official"
@@ -45,6 +46,9 @@ class InstallRecordTests(ConfigCase):
         folder.mkdir()
         if record is not None:
             (home / ".claude" / "plugins").mkdir()
+            if isinstance(record, dict) and isinstance(record.get("plugins"), dict):
+                record = copy.deepcopy(record)
+                cached_installs(home, record["plugins"])
             text = record if isinstance(record, str) else json.dumps(record)
             (home / ".claude" / "plugins" / "installed_plugins.json").write_text(text, encoding="utf-8")
         if project is not None:
@@ -215,7 +219,10 @@ class InstallRecordTests(ConfigCase):
         run, report = self.scan(home, folder, CLAUDE_CONFIG_DIR=str(elsewhere))
         self.assertEqual(self.gaps(report), [MISSING.format("$CLAUDE_CONFIG_DIR/plugins/installed_plugins.json")])
         self.assertNotIn(str(elsewhere), run.stdout)
-        (elsewhere / "plugins" / "installed_plugins.json").write_text(json.dumps(RECORD), encoding="utf-8")
+        installed = elsewhere / "plugins" / "cache" / "convex"
+        installed.mkdir(parents=True)
+        moved = {"plugins": {PLUGIN: [{"scope": "user", "installPath": str(installed)}]}}
+        (elsewhere / "plugins" / "installed_plugins.json").write_text(json.dumps(moved), encoding="utf-8")
         run, report = self.scan(home, folder, CLAUDE_CONFIG_DIR=str(elsewhere))
         self.assertEqual(self.gaps(report), [])
 

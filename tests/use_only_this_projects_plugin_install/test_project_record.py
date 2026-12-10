@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from stay_safe import claude_report
 from stay_safe.cli import main
-from tests.support import ConfigCase, agent_home, copy_checkout, run_checkout, run_home
+from tests.support import ConfigCase, agent_home, cached_installs, copy_checkout, run_checkout, run_home
 
 PLUGIN = "convex@claude-plugins-official"
 LABEL = "the plugin `convex@claude-plugins-official`"
@@ -35,6 +35,7 @@ class ProjectRecordTests(ConfigCase):
         a, b = (os.path.realpath(root / folder) for folder in ("seed-project-a", "seed-project-b"))
         plugins = {PLUGIN: records(a, b)}
         (home / ".claude" / "plugins").mkdir()
+        cached_installs(home, plugins)
         (home / ".claude" / "plugins" / "installed_plugins.json").write_text(json.dumps({"plugins": plugins}),
                                                                               encoding="utf-8")
         return home, a, b
@@ -49,7 +50,11 @@ class ProjectRecordTests(ConfigCase):
         original = claude_report.evaluate
 
         def spy(entries):
-            chosen.extend(entry["facts"].get("install_record") for entry in entries if "plugin" in entry["facts"])
+            cache = str(home / ".claude" / "plugins" / "cache")
+            for entry in entries:
+                if "plugin" in entry["facts"]:
+                    found = entry["facts"].get("install_record")
+                    chosen.append(found and {**found, "installPath": found["installPath"].replace(cache, "")})
             return original(entries)
 
         previous = os.getcwd()
@@ -147,7 +152,7 @@ class ProjectRecordTests(ConfigCase):
         entries = [{"facts": {"plugin": PLUGIN}}]
         found = {PLUGIN: [record("project", projectPath="/seed-project")]}
         with patch("stay_safe.claude_report.Path.resolve", side_effect=FileNotFoundError):
-            problems = claude_report.match_installs(entries, found, "~/.claude")
+            problems = claude_report.match_installs(entries, found, self.root, "~/.claude", set())
         self.assertEqual(problems, [NONE.format(LABEL)])
         self.assertIsNone(entries[0]["facts"]["install_record"])
 

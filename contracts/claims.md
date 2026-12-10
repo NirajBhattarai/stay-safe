@@ -28,7 +28,8 @@
 [8](#see_which_plugins_my_settings_turn_on-when-i-turn-on-a-plugin-in-my-user-or-project-settings-i-see-which-plugins-are-on-and-which-file-decides). See which Claude Code plugins your settings turn on\
 [9](#name_a_plugin_only_when_its_id_is_safe-when-my-settings-turn-on-a-plugin-i-see-its-id-if-it-is-safe-to-show-and-see-that-stay-safe-withheld-it-if-not). Check which plugin names stay-safe shows\
 [10](#find_where_my_plugins_are_installed-when-my-settings-turn-on-a-plugin-i-see-whether-stay-safe-found-where-claude-code-installed-it). Check whether stay-safe found where Claude Code installed a plugin\
-[11](#use_only_this_projects_plugin_install-when-i-scan-a-project-i-see-stay-safe-use-only-the-plugin-install-that-applies-to-it). Check which plugin install stay-safe uses for a project
+[11](#use_only_this_projects_plugin_install-when-i-scan-a-project-i-see-stay-safe-use-only-the-plugin-install-that-applies-to-it). Check which plugin install stay-safe uses for a project\
+[12](#read_only_the_cached_plugin_copy-when-my-settings-turn-on-a-plugin-i-see-stay-safe-accept-only-the-cached-copy-claude-code-installed). Check which plugin copy stay-safe accepts
 
 ### Decide what to do next
 
@@ -582,6 +583,20 @@ Tests: [tests/use_only_this_projects_plugin_install/](../tests/use_only_this_pro
 - When I scan from a folder that no longer exists, I see no project record matched to it. `test_project_record.py::test_an_unavailable_current_folder_matches_no_project_record`
 - When I turn on a plugin whose install record entry has the wrong shape, I see only the gap about that entry. `test_project_record.py::test_a_plugin_with_a_bad_entry_gets_only_the_bad_entry_gap`
 - When I scan a project that has an install gap, I see exit status 2 and no project path or install path in any report format. `test_project_record.py::test_a_scan_with_a_gap_exits_incomplete_and_no_format_shows_a_project_path`
+
+## [read_only_the_cached_plugin_copy] When my settings turn on a plugin, I see stay-safe accept only the cached copy Claude Code installed.
+Issue: https://github.com/chalkbadger/stay-safe/issues/544
+Tests: [tests/read_only_the_cached_plugin_copy/](../tests/read_only_the_cached_plugin_copy/)
+
+### Claude Code: cached plugin copy
+
+- When I turn on a plugin installed inside the plugins cache, I see no gap about its folder. `test_cached_copy.py::test_a_folder_inside_the_cache_is_accepted`
+- When I turn on a plugin whose install folder is outside the cache, missing, not a folder or reached through `..` or a symbolic link, I see one gap and stay-safe uses nothing from it. `test_cached_copy.py::test_a_folder_outside_the_cache_gives_one_gap_and_is_not_used`
+- When I turn on a plugin and the cache folder itself is a symbolic link, I see one gap and stay-safe uses nothing from it. `test_cached_copy.py::test_a_symlinked_cache_folder_is_not_used`
+- When I turn on a plugin from a marketplace my settings add from a folder or file, I see one gap that says Claude Code may load it from there. `test_cached_copy.py::test_a_marketplace_added_from_a_folder_or_file_gives_one_gap`
+- When I write a marketplace entry in another shape, I see the scan finish without a new plugin gap. `test_cached_copy.py::test_a_marketplace_entry_of_another_shape_does_not_stop_the_scan`
+- When I turn on a plugin whose ID ends in `@synced`, `@inline` or `@skills-dir`, I see one gap that says stay-safe didn't read it. `test_cached_copy.py::test_an_id_that_is_not_a_marketplace_install_gives_one_gap`
+- When I view any report format, I see no path from inside my plugins folder. `test_cached_copy.py::test_no_format_shows_a_path_from_the_plugins_folder`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
