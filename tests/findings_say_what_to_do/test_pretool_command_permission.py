@@ -124,5 +124,5 @@ class PreToolCommandPermission(ConfigCase):
                     self.assertNotIn("Claude Code runs these hooks", finding)
                     if n == 2:
                         self.assertIn("Before the tool runs, each matching `PreToolUse` hook receives its name "
-                                      "and arguments.", finding)
+                                      "and arguments. To see what each of those hooks is set up to do", finding)
                     self.assertNotIn("private-program", run.stdout)

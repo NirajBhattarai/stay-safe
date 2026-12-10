@@ -601,9 +601,8 @@ def command_decision(records):
     others = any(runs(record) and not decides(record) for record in records)
     subject = ("the hook receives" if len(pretool) == 1 else
                "each matching `PreToolUse` hook receives" if others else "each matching hook receives")
-    detail = (f"Before the tool runs, {subject} its name and arguments. To see what "
-              f"{'this hook is' if len(pretool) == 1 else 'each hook is'} set up to do, "
-              f"{where}")
+    check = "this hook is" if len(pretool) == 1 else "each of those hooks is" if others else "each hook is"
+    detail = f"Before the tool runs, {subject} its name and arguments. To see what {check} set up to do, {where}"
     return f"{who} {PRETOOL_PERMISSION}", action, detail
 
 
