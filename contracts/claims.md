@@ -612,6 +612,9 @@ Tests: [tests/see_the_hooks_a_plugin_adds/](../tests/see_the_hooks_a_plugin_adds
 - When I turn on a plugin whose hooks file or folder is a symbolic link, I see one gap and stay-safe reads nothing through the link. `test_plugin_hooks.py::test_a_symlinked_hooks_file_or_folder_is_not_read`
 - When I turn on a plugin whose manifest declares hooks or whose hooks file has `modules`, I see a gap for what stay-safe didn't read. `test_plugin_hooks.py::test_manifest_hooks_and_modules_each_give_one_gap`
 - When I turn on a plugin with an invalid hook event, I see the same gap as for that event in my settings. `test_plugin_hooks.py::test_an_invalid_event_gives_the_same_gap_as_in_settings`
+- When I set `disableAllHooks` to `true` in the file that decides it, I see plugin hooks listed as turned off and one gap about the plugin's other parts. `test_plugin_switch.py::test_disable_all_hooks_decides_whether_plugin_hooks_are_active`
+- When I set a plugin to `false` in the project file and `true` in my user file, I see none of its hooks. `test_plugin_switch.py::test_the_plugin_switch_in_the_project_file_decides_whether_hooks_are_read`
+- When I set `disableAllHooks` to a value that isn't true or false, I see the field named and plugin hooks left active. `test_plugin_switch.py::test_an_invalid_disable_all_hooks_is_named_and_leaves_plugin_hooks_active`
 - When I scan a plugin folder with other files in it, I see stay-safe open only its hooks file and manifest. `test_plugin_hooks.py::test_no_other_file_in_the_plugin_folder_is_opened`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
