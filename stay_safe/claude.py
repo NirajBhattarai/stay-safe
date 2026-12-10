@@ -830,11 +830,12 @@ def handler_note(record, disabled):
         if not supported(record):
             notes.append(UNSUPPORTED.format(HEADS[record["kind"]][0].split(";")[0], record["event"]))
         return "; ".join(notes)
+    when = "if enabled: " if disabled else ""
     notes += [EXEC] if record["exec"] else []
-    notes += {"filters": [FILTERED], "never_runs": [NEVER]}.get(record["if_state"], [])
-    notes += [BACKGROUND if runs(record) else BACKGROUND_SKIPPED] if record["background"] else []
+    notes += {"filters": [when + FILTERED], "never_runs": [NEVER]}.get(record["if_state"], [])
+    notes += [when + BACKGROUND if runs(record) else BACKGROUND_SKIPPED] if record["background"] else []
     notes += [SKILL_VERSION] if record["event"] == "PreSkillShellCommand" else []
-    notes += [DECIDES] if decides(record) else []
+    notes += [when + DECIDES] if decides(record) else []
     notes += [effect(record, disabled)] if effect(record, disabled) else []
     if not supported(record):
         notes.append(UNSUPPORTED.format(HEADS[record["kind"]][0].split(";")[0], record["event"]))
@@ -842,11 +843,11 @@ def handler_note(record, disabled):
             notes.append(SKILL_BLOCK)
     if record["kind"] in ("prompt", "agent"):
         if record["event"] == "PermissionRequest" and supported(record):
-            notes.append(NORMAL_FLOW)
+            notes.append(when + NORMAL_FLOW)
         elif record["event"] == "PreToolUse":
-            notes.append(BLOCKS)
+            notes.append(when + BLOCKS)
         if record["kind"] == "agent" and runs(record):
-            notes.append(READS)
+            notes.append(when + READS)
     return "; ".join(notes)
 
 

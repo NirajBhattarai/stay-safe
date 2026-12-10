@@ -383,3 +383,28 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         self.assertEqual(self.catalog(report, "hooks")["settings-2"][1],
                          "SessionStart: matcher group 1, hook 1; runs in the background; can't approve or block")
         self.assertIn("runs in the background", report["risks"][0]["explanation"])
+
+    def test_a_disabled_hook_states_its_effects_only_as_what_it_would_do_if_enabled(self):
+        hooks = {"PreToolUse": [{"hooks": [{"type": "command", "command": "seed"},
+                                           {"type": "command", "command": "seed", "async": True},
+                                           {"type": "command", "command": "seed", "if": "Bash(seed *)"},
+                                           {"type": "agent", "prompt": "seed"}]}]}
+        capabilities = [["can approve or change tool calls"],
+                        ["runs in the background; can't approve or block"],
+                        ["runs only for matching tool calls; if rule withheld", "can approve or change tool calls"],
+                        ["can block the call or let it continue", "can read and search files"]]
+        for disabled in (True, False):
+            with self.subTest(disabled=disabled):
+                home, folder = self.case(f"flag-{disabled}", {}, {"disableAllHooks": disabled, "hooks": hooks})
+                run, report = self.run_json(home, folder)
+                markdown = run_home(home, "--format", "markdown", cwd=folder).stdout
+                notes = [note for entry in report["catalog"] if entry["name"].startswith("hooks")
+                         for note in entry["observations"] if note.startswith("PreToolUse:")]
+                prefix = "if enabled: " if disabled else ""
+                expected = ["; ".join([f"PreToolUse: matcher group 1, hook {number}"] + [prefix + text for text in texts])
+                            for number, texts in enumerate(capabilities, 1)]
+                self.assertEqual(sorted(notes), sorted(expected))
+                for note in notes:
+                    self.assertEqual(note in markdown, True)
+                self.assertEqual(bool(report["risks"]), not disabled)
+                self.assertEqual(any(UNREAD in gap for gap in report["inspection_gaps"]), disabled)
