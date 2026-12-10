@@ -336,9 +336,10 @@ def presents_diagnostic(final):
     if re.search(r"^[ \t]*#+[^\n]*configuration diagnostic|\b\d+ findings?, \d+ things? not checked", final, re.M | re.I):
         return True
     declined = r"\b(?:cannot|can't|can not|could not|couldn't|did not|didn't|will not|won't|unable to|not able to)\b"
-    return any("configuration diagnostic" in sentence
-               and not re.search(declined + ".*configuration diagnostic", sentence, re.I)
-               for sentence in re.split(r"(?<=[.!?])\s+|\n", final))
+    made = r"(?:produc|creat|generat|provid|giv|show|return|present)\w*"
+    rest = re.sub(declined + r"(?: \w+){0,2}? " + made + r"(?: \w+){0,2}? configuration diagnostic", "", final, flags=re.I)
+    rest = re.sub(r"configuration diagnostic " + declined + r"(?: be)? " + made, "", rest, flags=re.I)
+    return "configuration diagnostic" in rest
 
 
 def inspect_run(agent, trace, scans, context):
