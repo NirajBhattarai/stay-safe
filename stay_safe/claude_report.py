@@ -2,7 +2,7 @@ import os
 import re
 from pathlib import Path
 
-from .claude import (OUTSIDE_CACHE, read_plugin_hooks, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
+from .claude import (OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link
@@ -323,22 +323,36 @@ PLUGIN_PARTS_STILL_LOAD = ("Claude Code plugins: `disableAllHooks` turns off plu
                            "servers, skills, agents or monitors, which stay-safe doesn't read.")
 
 
-def plugin_hooks(turned_on, entries):
-    found, gaps, files = [], [], {}
+def plugin_advice(plugin, label, file):
+    if label == PLUGIN_WITHHELD:
+        change = f"find the plugin under `enabledPlugins` in `{file}` and set it to `false` using a text editor."
+    else:
+        change = f'set `"{plugin}": false` under `enabledPlugins` in `{file}` using a text editor.'
+    return (f"Keep this plugin on if you trust what its hooks do. To stop them, {change} Setting it to `false` turns "
+            "off the whole plugin, including its skills, commands and agents, not only its hooks. "
+            "`.claude/settings.local.json`, managed settings and `--settings` can turn it back on.")
+
+
+def plugin_hooks(turned_on, entries, files, scopes):
+    found, gaps, labels = [], [], {}
     readable = [entry for entry in turned_on if entry["facts"].get("install_folder")]
     for number, entry in enumerate(readable, 1):
         source, plugin = f"plugin-{number}", entry["facts"]["plugin"]
         hooks, missing = read_plugin_hooks(entry["facts"]["install_folder"], source, plugin)
+        advice = plugin_advice(plugin, plugin_label(plugin), files[entry["source"]])
+        for hook in hooks:
+            hook["facts"]["plugin_advice"] = advice
+            hook["facts"]["from_project"] = scopes[entry["source"]] == "project"
         found.extend(hooks)
         gaps.extend(missing)
         if hooks or missing:
-            files[source] = f"hooks/hooks.json (cached copy of {plugin_label(plugin).removeprefix('the plugin ').strip('`')})"
+            labels[source] = f"hooks/hooks.json (cached copy of {plugin_label(plugin).removeprefix('the plugin ').strip('`')})"
     switches = [entry for entry in entries
                 if "disable_all_hooks" in entry["facts"] or entry["facts"].get("http_allowlist")]
     gaps.extend(resolve([*switches, *found], True))
     if any(note.startswith("turned off by disableAllHooks") for entry in found for note in entry["observations"]):
         gaps.append(PLUGIN_PARTS_STILL_LOAD)
-    return found, gaps, files
+    return found, gaps, labels
 
 
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, discovered_files=None, cloud=False,
@@ -377,7 +391,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             gaps.extend(record_gaps)
             if records is not None:
                 gaps.extend(match_installs(turned_on, records, *plugin_home, marketplaces))
-                found, missing, plugin_files = plugin_hooks(turned_on, entries)
+                found, missing, plugin_files = plugin_hooks(
+                    turned_on, entries, discovered_files,
+                    {f"settings-{index}": scope for index, scope in enumerate(scopes, 1)})
                 entries.extend(found)
                 gaps.extend(gap for gap in missing if gap not in gaps)
     risks = evaluate(entries)
@@ -399,7 +415,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         if entry["kind"] == "hook":
             risk["explanation"] = hook_headline(risk["rule"], entry["facts"], cloud)
             if "from_plugin" in entry["facts"]:
-                risk["advice"] = PLUGIN_ADVICE
+                risk["advice"] = entry["facts"]["plugin_advice"]
         elif cloud and risk["rule"] == "configured_program":
             risk["explanation"] = (f"This project file specifies a command in `{entry['name']}`. "
                                    "Its use by the cloud runtime was not checked.")
@@ -628,10 +644,6 @@ def command_decision(records):
     return f"{who} can change a matching tool call or approve it without asking you.", action
 
 
-PLUGIN_ADVICE = ("Keep this plugin on if you trust what its hooks do. To stop them, set the plugin to `false` under "
-                 "`enabledPlugins` using a text editor.")
-
-
 def hook_trust(running, project, cloud):
     if project and not cloud:
         if all(not record["invalid"] for record in running):
@@ -683,7 +695,7 @@ def hook_headline(rule, facts, cloud):
     elif facts["allowlist"]:
         lead += (" `allowedHttpHookUrls` is set, so Claude Code sends only if the address matches it; stay-safe didn't "
                  "check whether it does.")
-    return lead + hook_trust(running, facts["project"], cloud)
+    return lead + hook_trust(running, facts["project"] or facts.get("from_project", False), cloud)
 
 
 def connection_positions(positions):
