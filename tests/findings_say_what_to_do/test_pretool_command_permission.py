@@ -75,21 +75,21 @@ class PreToolCommandPermission(ConfigCase):
         shared = "Two hooks can change a matching tool call or approve it without asking you."
         self.assertIn("[" + shared + "](#claude-code-finding-1)", mixed.stdout.split("## Claude Code findings", 1)[0])
         self.assertIn("**" + shared + "**", finding)
-        self.assertIn("A matching `PreToolUse` hook can also block the call.", finding)
+        self.assertIn("a matching `PreToolUse` hook receives the tool name and arguments and can also block the call.", finding)
         self.assertIn("grant the permission without asking", finding)
         self.assertIn("under `hooks.PreToolUse`, matcher group 1, hook 1", finding)
         self.assertIn("under `hooks.PermissionRequest`, matcher group 1, hook 1", finding)
 
     def test_mixed_hook_types_share_one_permission_explanation_and_identify_who_can_block(self):
-        for n, shared, only in ((1, "Two hooks", "A matching `PreToolUse` hook can also block the call."),
-                                (2, "3 hooks", "Each matching `PreToolUse` hook can also block the call.")):
+        for n, shared, only in ((1, "Two hooks", "a matching"), (2, "3 hooks", "each matching")):
             with self.subTest(n=n):
                 run = self.report({"PreToolUse": [[{}] for _ in range(n)], "PermissionRequest": [[{}]]})
                 lead = section(run.stdout, "Claude Code findings").split("*What to do", 1)[0]
                 self.assertIn(shared + " can change a matching tool call or approve it without asking you.", lead)
-                self.assertIn(only, lead)
+                self.assertIn(f"Before the tool runs, {only} `PreToolUse` hook receives the tool name and arguments "
+                              "and can also block the call.", lead)
                 self.assertEqual(lead.count("approve it without asking you"), 1)
-                self.assertIn("its name and arguments", lead)
+                self.assertNotIn("each matching hook receives", lead)
 
     def test_project_trust_names_the_hook_even_after_mentioning_its_program_and_rules(self):
         project = self.root / "project"
