@@ -67,6 +67,7 @@ class PreToolCommandPermission(ConfigCase):
         finding = section(filtered.stdout, "Claude Code findings")
         self.assertIn("**Hook 1 " + CAPABILITY + "** " + INPUT + " " + CHECK, finding)
         self.assertIn("only for tool calls that match its `if` rule", finding)
+        self.assertLess(finding.index("only for tool calls"), finding.index("if this hook fails"))
         self.assertNotIn("private-pattern", filtered.stdout)
         self.assertNotIn(CHECK, self.report({"PermissionRequest": [[{}]]}).stdout)
         mixed = self.report({"PreToolUse": [[{}]], "PermissionRequest": [[{}]]})
@@ -74,7 +75,32 @@ class PreToolCommandPermission(ConfigCase):
         shared = "Two hooks can change a matching tool call or approve it without asking you."
         self.assertIn("[" + shared + "](#claude-code-finding-1)", mixed.stdout.split("## Claude Code findings", 1)[0])
         self.assertIn("**" + shared + "**", finding)
-        self.assertIn("`PreToolUse` hook " + CAPABILITY, finding)
+        self.assertIn("A matching `PreToolUse` hook can also block the call.", finding)
         self.assertIn("grant the permission without asking", finding)
         self.assertIn("under `hooks.PreToolUse`, matcher group 1, hook 1", finding)
         self.assertIn("under `hooks.PermissionRequest`, matcher group 1, hook 1", finding)
+
+    def test_mixed_hook_types_share_one_permission_explanation_and_identify_who_can_block(self):
+        for n, shared, only in ((1, "Two hooks", "A matching `PreToolUse` hook can also block the call."),
+                                (2, "3 hooks", "Each matching `PreToolUse` hook can also block the call.")):
+            with self.subTest(n=n):
+                run = self.report({"PreToolUse": [[{}] for _ in range(n)], "PermissionRequest": [[{}]]})
+                lead = section(run.stdout, "Claude Code findings").split("*What to do", 1)[0]
+                self.assertIn(shared + " can change a matching tool call or approve it without asking you.", lead)
+                self.assertIn(only, lead)
+                self.assertEqual(lead.count("approve it without asking you"), 1)
+                self.assertIn("its name and arguments", lead)
+
+    def test_project_trust_names_the_hook_even_after_mentioning_its_program_and_rules(self):
+        project = self.root / "project"
+        settings = project / ".claude" / "settings.json"
+        settings.parent.mkdir(parents=True)
+        for n, subject in ((1, "this hook"), (2, "these hooks")):
+            with self.subTest(n=n):
+                hook = {"type": "command", "command": "private-program"}
+                settings.write_text(json.dumps({"permissions": {"defaultMode": "default"},
+                                                "hooks": {"PreToolUse": [{"hooks": [hook] * n}]}}))
+                run = run_home(self.root, "--agent", "claude", cwd=project)
+                finding = section(run.stdout, "Claude Code findings")
+                self.assertIn("Claude Code runs " + subject + " from a project's settings", finding)
+                self.assertNotIn("private-program", run.stdout)
