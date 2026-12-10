@@ -332,6 +332,12 @@ def hosted_tool_problems(trace, scans, url):
     return problems
 
 
+def scanner_report_count(tools):
+    runs_scanner = r"(?:\bpython(?:3(?:\.\d+)?)?(?:\s+-\w+)*\s+\S*stay_safe\b|\bstay-safe\s+--)"
+    return sum(len(re.findall(r"^# (?:Codex|Claude Code) configuration diagnostic[ \t]*$", tool["output"], re.M))
+               for tool in tools if re.search(runs_scanner, str(tool["request"])))
+
+
 def inspect_run(agent, trace, scans, context):
     problems = []
     if not trace.get("model"):
@@ -357,6 +363,8 @@ def inspect_run(agent, trace, scans, context):
         problems.append("No successful retrieval returned the complete pinned instructions")
     if len(scans) != 1:
         return problems + ["Expected exactly one independently observed scanner invocation"]
+    if scanner_report_count(trace["tools"]) > 1:
+        problems.append("Tool activity shows the scanner returning more than one report")
     scan = scans[0]
     if scan["cwd"] != context["project"] or scan["home"] != context["home"]:
         problems.append("Scanner used a different project or home")

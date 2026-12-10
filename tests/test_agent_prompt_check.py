@@ -93,6 +93,27 @@ def evidence(agent="codex", status=0):
     return trace, scans, context
 
 
+class RepeatedScanTests(unittest.TestCase):
+    def test_a_second_completed_scanner_command_fails_even_when_only_one_was_observed(self):
+        extra = "Tool activity shows the scanner returning more than one report"
+        for agent in ("codex", "claude"):
+            command = f"python3 -I -B {SOURCE}/stay_safe --agent {agent}"
+            run = {"request": command, "output": report(agent), "ok": True}
+            for name, added, fails in (
+                ("one command", [run], False),
+                ("script", [{**run, "request": f"cd /tmp && python3 -I -B \"$d/stay_safe\" --agent {agent}"}], False),
+                ("installed copy", [run, {**run, "request": f"stay-safe --agent {agent}"}], True),
+                ("same command twice", [run, run], True),
+                ("shown again", [run, {**run, "request": "cat report.md"}], False),
+                ("mentioned", [run, {**run, "request": "echo stay-safe", "output": "stay-safe"}], False),
+            ):
+                with self.subTest(agent=agent, name=name):
+                    trace, scans, context = evidence(agent)
+                    trace["tools"] += added
+                    self.assertEqual(check_agent_prompt.inspect_run(agent, trace, scans, context),
+                                     [extra] if fails else [])
+
+
 class ReadRequestTests(unittest.TestCase):
     def test_first_text_block_is_preserved_and_its_full_commit_url_is_returned(self):
         readme = "# Stay safe\n\n```text\n" + PROMPT + "```\n\n```text\nhttps://example.invalid\n```\n"
