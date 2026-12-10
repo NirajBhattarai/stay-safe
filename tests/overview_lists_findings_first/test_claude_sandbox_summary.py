@@ -39,6 +39,9 @@ class SandboxSummary(ConfigCase):
                 run = self.run_scan(user, project)
                 self.assertNotIn("leave the Bash sandbox off", run.stdout)
 
+        (self.project / ".claude" / "settings.local.json").write_text("{}", encoding="utf-8")
+        self.assertNotIn("leave the Bash sandbox off", self.run_scan("{}", "{}").stdout)
+
     def test_selected_files_identify_only_the_snapshot_with_sandbox_explicitly_off(self):
         on = self.config(json.dumps({"sandbox": {"enabled": True}}), "first.json")
         off = self.config(json.dumps({"sandbox": {"enabled": False}}), "second.json")

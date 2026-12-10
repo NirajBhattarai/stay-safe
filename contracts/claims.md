@@ -132,6 +132,10 @@ Tests: [tests/overview_lists_findings_first/](../tests/overview_lists_findings_f
 
 ### Claude Code findings
 
+- I see what an off Bash sandbox means beside the finding count. `test_claude_sandbox_summary.py::test_count_is_followed_by_the_sandbox_consequence_and_edit`
+- I get no sandbox-off summary when an override enables it or the inspected files cannot establish it. `test_claude_sandbox_summary.py::test_an_override_unknown_or_project_only_omission_does_not_report_sandbox_off`
+- I see which selected snapshot explicitly leaves the Bash sandbox off. `test_claude_sandbox_summary.py::test_selected_files_identify_only_the_snapshot_with_sandbox_explicitly_off`
+
 - When I read Claude Code findings in Markdown or on the saved page, I see the numbering continue from one group to the next. `test_overview.py::test_claude_finding_groups_keep_numbered_lists_in_markdown_and_html`
 - When I read the terminal or saved Claude Code report, I see how many hooks can change or approve a matching tool call. `test_terminal.py::test_command_hook_overviews_count_only_hooks_that_can_decide`
 - When I scan local Claude Code settings for a credential helper, file suggestions or a status line, I see which settings supply each command and when Claude Code can run it. `test_overview.py::test_claude_command_titles_name_the_source_and_trigger`
