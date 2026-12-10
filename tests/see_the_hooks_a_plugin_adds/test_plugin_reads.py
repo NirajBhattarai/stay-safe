@@ -1,0 +1,83 @@
+import io
+import json
+import os
+import subprocess
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from unittest.mock import patch
+
+from stay_safe.cli import main
+from tests.support import ConfigCase, agent_home
+
+
+class PluginReadTests(ConfigCase):
+    def test_a_plugin_scan_opens_only_the_three_plugin_files_and_starts_no_process(self):
+        enabled = {"decoy@market": True, "linked@market": True}
+        home = agent_home(self.root, claude=json.dumps({"permissions": {"defaultMode": "default"},
+                                                        "enabledPlugins": enabled}))
+        plugins = home / ".claude" / "plugins"
+        install = plugins / "cache" / "market" / "decoy" / "1.0.0"
+        outside = self.root / "outside"
+        for folder in (install / "hooks", install / ".claude-plugin", install / "scripts", outside / "hooks"):
+            folder.mkdir(parents=True)
+        hooks = {"hooks": {"SessionStart": [{"hooks": [{"type": "command",
+                                                        "command": "${CLAUDE_PLUGIN_ROOT}/scripts/run.sh"}]}]}}
+        (install / "hooks" / "hooks.json").write_text(json.dumps(hooks), encoding="utf-8")
+        (install / ".claude-plugin" / "plugin.json").write_text("{}", encoding="utf-8")
+        for decoy in ("scripts/run.sh", "scripts/decoy.sh", "hooks/extra.json", ".mcp.json"):
+            (install / decoy).write_text("seed", encoding="utf-8")
+        (plugins / "cache" / "market" / "unused.json").write_text("{}", encoding="utf-8")
+        (outside / "hooks" / "hooks.json").write_text(json.dumps(hooks), encoding="utf-8")
+        linked = plugins / "cache" / "market" / "linked"
+        linked.symlink_to(outside)
+        records = {"decoy@market": [{"scope": "user", "installPath": str(install)}],
+                   "linked@market": [{"scope": "user", "installPath": str(linked)}]}
+        (plugins / "installed_plugins.json").write_text(json.dumps({"plugins": records}), encoding="utf-8")
+        project = self.root / "project"
+        (project / ".claude").mkdir(parents=True)
+        (project / ".claude" / "settings.json").write_text("{}", encoding="utf-8")
+
+        opened, started = [], []
+        real_open, real_io_open = os.open, io.open
+
+        def record(path):
+            if not isinstance(path, int):
+                full = Path(os.path.realpath(os.fsdecode(path)))
+                if not full.is_dir():
+                    opened.append(full)
+
+        def spy_open(path, *args, **kwargs):
+            record(path)
+            return real_open(path, *args, **kwargs)
+
+        def spy_io_open(path, *args, **kwargs):
+            record(path)
+            return real_io_open(path, *args, **kwargs)
+
+        def refuse(*args, **kwargs):
+            started.append(args)
+            raise AssertionError("stay-safe started a process")
+
+        previous = os.getcwd()
+        with patch.dict(os.environ, {"HOME": str(home)}, clear=True), patch("os.open", spy_open), \
+                patch("io.open", spy_io_open), patch("builtins.open", spy_io_open), \
+                patch.object(subprocess, "Popen", refuse), patch("os.system", refuse), patch("os.fork", refuse), \
+                patch("os.posix_spawn", refuse), patch("os.popen", refuse), \
+                redirect_stdout(io.StringIO()) as output, redirect_stderr(io.StringIO()):
+            os.chdir(project)
+            try:
+                main(["--agent", "claude", "--format", "json"])
+            finally:
+                os.chdir(previous)
+
+        self.assertEqual(len(json.loads(output.getvalue())["risks"]), 1)
+        real = Path(os.path.realpath(self.root))
+        under_test = {path.relative_to(real).as_posix() for path in opened if real in path.parents}
+        self.assertEqual(under_test, {
+            "home/.claude/settings.json",
+            "project/.claude/settings.json",
+            "home/.claude/plugins/installed_plugins.json",
+            "home/.claude/plugins/cache/market/decoy/1.0.0/hooks/hooks.json",
+            "home/.claude/plugins/cache/market/decoy/1.0.0/.claude-plugin/plugin.json",
+        })
+        self.assertEqual(started, [])
