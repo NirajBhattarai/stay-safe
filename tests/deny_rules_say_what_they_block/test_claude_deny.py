@@ -282,3 +282,34 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                                           {"permissions": {"allow": ["Bash(npm test)"]}})
         self.assertEqual(risks["saved_approval"]["explanation"], "Rule 1 in permissions.deny in "
                          "~/.claude/settings.json blocks Claude Code from using Bash.")
+
+    def test_an_invalid_project_sandbox_keeps_the_user_bash_deny_visible(self):
+        user = {"permissions": {"defaultMode": "bypassPermissions", "deny": ["Bash"]}}
+        for name, project, field in (("enabled", {"sandbox": {"enabled": "bad"}}, "sandbox.enabled"),
+                                     ("table", {"sandbox": "bad"}, "sandbox")):
+            with self.subTest(name=name):
+                report, risks, md = self.discover(name, user, project, 2)
+                lead = risks["commands_without_prompts"]["explanation"]
+                self.assertIn(f" stay-safe can't read {field} in .claude/settings.json. Rule 1 in permissions.deny in "
+                              "~/.claude/settings.json still denies all of Bash. If that rule applies after you switch "
+                              f"to default, it keeps Bash blocked, including sandboxed commands. Correct {field} in "
+                              ".claude/settings.json using a text editor and run stay-safe again.", lead)
+                self.assertNotIn("can't tell whether eligible", lead)
+                self.assertIn(lead, md)
+                self.assertTrue(any(gap.startswith("settings-2: ") and "sandbox" in gap
+                                    for gap in report["inspection_gaps"]))
+
+    def test_without_the_user_deny_an_invalid_project_sandbox_stays_uncertain(self):
+        user = {"permissions": {"defaultMode": "bypassPermissions"}}
+        report, risks, md = self.discover("no-deny", user, {"sandbox": {"enabled": "bad"}}, 2)
+        self.assertIn("can't tell whether eligible sandboxed Bash commands",
+                      risks["commands_without_prompts"]["explanation"])
+        report, risks, md = self.discover("boolean", user, {"sandbox": {"enabled": False}})
+        self.assertNotIn("sandbox", risks["commands_without_prompts"]["explanation"])
+
+    def test_a_deny_in_the_file_with_the_invalid_sandbox_leaves_the_result_uncertain(self):
+        user = {"permissions": {"defaultMode": "bypassPermissions", "deny": ["Bash"]}, "sandbox": {"enabled": "bad"}}
+        report, risks, md = self.discover("same-file", user, {}, 2)
+        lead = risks["commands_without_prompts"]["explanation"]
+        self.assertIn("can't tell whether eligible sandboxed Bash commands", lead)
+        self.assertNotIn("keeps Bash blocked", lead)

@@ -784,6 +784,11 @@ def sandbox_mode_change(source, entries, gaps, discovered_files, project_unread)
     if enabled == "invalid":
         field = "sandbox" if f"{broken}: sandbox must be a table." in gaps else "sandbox.enabled"
         place = discovered_files[broken] if discovered_files else "this file"
+        if found := whole_bash_deny([other for other in sources if other != broken], entries):
+            return (f" stay-safe can't read {field} in {place}. Rule {found[1]} in permissions.deny in "
+                    f"{discovered_files[found[0]]} still denies all of Bash. If that rule applies after you switch to "
+                    f"default, it keeps Bash blocked, including sandboxed commands. Correct {field} in {place} using a "
+                    f"text editor and run stay-safe again.{override_check}")
         return (f" stay-safe can't read {field} in {place}, so it can't tell whether eligible sandboxed Bash commands "
                 f"could still run without a prompt after you switch to default. Correct {field} in {place} using a "
                 f"text editor and run stay-safe again.{override_check}")
