@@ -333,7 +333,8 @@ def hosted_tool_problems(trace, scans, url):
 
 
 def scanner_report_count(tools):
-    runs_scanner = r"(?:\bpython(?:3(?:\.\d+)?)?(?:\s+-\w+)*\s+\S*stay_safe\b|\bstay-safe\s+--)"
+    runs_scanner = (r"(?:\bpython(?:3(?:\.\d+)?)?(?:\s+-\w+)*\s+\S*stay_safe\b|\bstay-safe\s+--"
+                    r"""|(?:^|[;&|(]\s*|-l?c\s+['"])(?:\S*/)?stay-safe(?=$|\s|['";&|>)]))""")
     return sum(len(re.findall(r"^# (?:Codex|Claude Code) configuration diagnostic[ \t]*$", tool["output"], re.M))
                for tool in tools if re.search(runs_scanner, str(tool["request"])))
 

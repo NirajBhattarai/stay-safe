@@ -104,6 +104,9 @@ class RepeatedScanTests(unittest.TestCase):
                 ("script", [{**run, "request": f"cd /tmp && python3 -I -B \"$d/stay_safe\" --agent {agent}"}], False),
                 ("installed copy", [run, {**run, "request": f"stay-safe --agent {agent}"}], True),
                 ("same command twice", [run, run], True),
+                ("no options", [run, {**run, "request": "$HOME/bin/stay-safe"}], True),
+                ("login shell", [run, {**run, "request": "bash -lc 'stay-safe'"}], True),
+                ("folder name", [run, {**run, "request": "cd /tmp/stay-safe && cat report.md"}], False),
                 ("shown again", [run, {**run, "request": "cat report.md"}], False),
                 ("mentioned", [run, {**run, "request": "echo stay-safe", "output": "stay-safe"}], False),
             ):
