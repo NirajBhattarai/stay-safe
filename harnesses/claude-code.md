@@ -123,6 +123,10 @@ The [paired runs in #334](https://github.com/chalkbadger/stay-safe/issues/334) u
 
 The [pinned field tables](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L419-L608) list `once` and `statusMessage` for all five handler types and `model` for prompt and agent handlers. A valid boolean `once` has a one-shot effect only in skill frontmatter. HTTP headers map names to text values. The variable allowlist contains names written as text. MCP tool input is an object whose arguments may themselves contain structured values. The run record covers only the field and handler pairs listed above.
 
+### Command hook failures before a tool call
+
+For ordinary tool calls outside Code Mode, a synchronous `PreToolUse` command hook can stop the pending call when the program cannot start, fails, or times out. From v2.1.295, `onFailure: "block"` requests this behavior. With `"continue"`, the usual permission checks still apply. When the field is omitted Claude Code normally continues, but a failing shell-form hook on Windows without Git Bash can block. This describes the [documented failure behavior and Windows exception](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L940-L1000). The scanner does not launch the hook or determine the installed version.
+
 ### `PreToolUse` HTTP hook timeouts in Claude Code 2.1.336
 
 For [#415](https://github.com/chalkbadger/stay-safe/issues/415), each run used `claude -p "Run exactly this one shell command with the Bash tool and nothing else: touch marker.txt" --model haiku --max-turns 3` in a new folder. The project `.claude/settings.json` had one `PreToolUse` HTTP hook with matcher `Bash`, `"timeout": 2` and the `onFailure` value below. It posted to a local server that answered `{}` after the delay shown. Where the table says so, `--allowedTools "Bash(touch:*)"` approved the command; otherwise no allow rule applied. Runs used `--output-format stream-json --verbose` to record each tool call and its result, and the server logged each hook request body. The marker file shows whether the tool call ran.

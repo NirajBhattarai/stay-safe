@@ -495,6 +495,17 @@ def field_fix(field, event):
     return step[0].lower() + step[1:].removesuffix(".")
 
 
+def command_failure(value):
+    setting = 'Set `"onFailure": "block"` on this hook if the check must succeed before the call goes ahead.'
+    scope = "Outside Code Mode, Claude Code 2.1.295 or later "
+    if value == "block":
+        return scope + "blocks the matching call if this hook fails or times out."
+    if value == "continue":
+        return scope + "continues to its normal permission checks if this hook fails or times out. " + setting
+    return (scope + "usually continues to its normal permission checks if this hook fails or times out. "
+            "With `onFailure` unset, some Windows shell hooks block instead when Git Bash is missing. " + setting)
+
+
 def hook_entry(record, label, short, path):
     event, kind = record["event"], record["kind"]
     on = "" if f"`{event}`" in label else f" on `{event}`"
@@ -515,6 +526,8 @@ def hook_entry(record, label, short, path):
         lead, detail = CAN_DO[event]
         if kind == "command" and record["if_state"] == "filters":
             detail += " It runs only for tool calls that match its `if` rule."
+        if kind == "command" and event == "PreToolUse":
+            detail += " " + command_failure(record["on_failure"])
         if kind == "http" and event == "PreToolUse" and record["on_failure"] in TIMEOUTS:
             detail += " " + TIMEOUTS[record["on_failure"]]
         text = f"**{label} {lead}.** {detail} To stop this hook from running, delete {short}."
