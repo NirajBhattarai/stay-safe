@@ -27,7 +27,8 @@
 [7](#deny_rules_say_what_they_block-when-a-claude-code-deny-rule-covers-an-allowed-tool-i-see-what-it-blocks-and-which-rule-to-keep). See what a Claude Code deny rule blocks\
 [8](#see_which_plugins_my_settings_turn_on-when-i-turn-on-a-plugin-in-my-user-or-project-settings-i-see-which-plugins-are-on-and-which-file-decides). See which Claude Code plugins your settings turn on\
 [9](#name_a_plugin_only_when_its_id_is_safe-when-my-settings-turn-on-a-plugin-i-see-its-id-if-it-is-safe-to-show-and-see-that-stay-safe-withheld-it-if-not). Check which plugin names stay-safe shows\
-[10](#find_where_my_plugins_are_installed-when-my-settings-turn-on-a-plugin-i-see-whether-stay-safe-found-where-claude-code-installed-it). Check whether stay-safe found where Claude Code installed a plugin
+[10](#find_where_my_plugins_are_installed-when-my-settings-turn-on-a-plugin-i-see-whether-stay-safe-found-where-claude-code-installed-it). Check whether stay-safe found where Claude Code installed a plugin\
+[11](#use_only_this_projects_plugin_install-when-i-scan-a-project-i-see-stay-safe-use-only-the-plugin-install-that-applies-to-it). Check which plugin install stay-safe uses for a project
 
 ### Decide what to do next
 
@@ -555,13 +556,32 @@ Tests: [tests/find_where_my_plugins_are_installed/](../tests/find_where_my_plugi
 - When I turn on a plugin and the install record is a folder or a file my user can't read, I see one gap that says stay-safe couldn't read it. `test_install_record.py::test_an_unreadable_record_and_a_folder_in_its_place_give_one_gap`
 - When I turn on a plugin and the install record is a symbolic link, I see one gap and stay-safe never opens the link or reads its target. `test_install_record.py::test_a_symlinked_record_is_never_opened_and_its_target_is_never_read`
 - When I turn on plugins and some entries in the install record have the wrong shape, I see one gap that counts them, and stay-safe keeps the plugins with valid records. `test_install_record.py::test_a_plugin_with_a_bad_record_is_one_gap_and_the_other_plugins_still_count`
-- When I turn on a plugin and a record in its list is missing `scope` or `installPath`, or a project record is missing `projectPath`, I see one gap for that entry. `test_install_record.py::test_a_record_with_a_wrong_shape_inside_a_list_is_one_bad_entry`
-- When I turn on a plugin whose records include project and local scopes with the paths they need, I see no gap. `test_install_record.py::test_a_project_record_with_a_project_path_is_valid`
+- When I turn on a plugin and a record in its list is missing `scope` or `installPath`, I see one gap for that entry. `test_install_record.py::test_a_record_with_a_wrong_shape_inside_a_list_is_one_bad_entry`
+- When I turn on a plugin whose records include a project record for this folder and a local record for another, I see no gap. `test_install_record.py::test_a_project_record_with_a_project_path_is_valid`
 - When I turn on no plugin, or a project file turns every plugin off, I see no install record gap and stay-safe never opens the file. `test_install_record.py::test_no_plugin_turned_on_means_the_record_is_never_opened_and_adds_no_gap`
 - When I turn on a plugin in a project file, I see the install record checked. `test_install_record.py::test_a_project_file_that_turns_a_plugin_on_triggers_the_read`
 - When I set `CLAUDE_CONFIG_DIR`, I see stay-safe read the install record in that folder and name it as `$CLAUDE_CONFIG_DIR`. `test_install_record.py::test_claude_config_dir_chooses_the_folder_and_the_label`
 - When I set `CLAUDE_CODE_PLUGIN_CACHE_DIR`, I see one gap, and stay-safe opens nothing under that folder. `test_install_record.py::test_a_plugin_cache_folder_gives_one_gap_and_nothing_under_it_is_opened`
 - When I select a settings file with `--config`, I see stay-safe read only that file and no install record. `test_install_record.py::test_explicit_config_files_never_read_an_install_record`
+
+## [use_only_this_projects_plugin_install] When I scan a project, I see stay-safe use only the plugin install that applies to it.
+Issue: https://github.com/chalkbadger/stay-safe/issues/543
+Tests: [tests/use_only_this_projects_plugin_install/](../tests/use_only_this_projects_plugin_install/)
+
+### Claude Code: plugin install for this project
+
+- When I scan one of two projects that each have a project or local install record, I see stay-safe use that project's record. `test_project_record.py::test_scanning_project_b_uses_project_bs_record`
+- When I scan a project and no record applies to it, I see a gap saying stay-safe found no install for this project. `test_project_record.py::test_only_another_projects_record_gives_a_gap_and_uses_nothing`
+- When I turn on a plugin that the install record doesn't list, I see a gap saying stay-safe found no install for this project. `test_project_record.py::test_a_plugin_missing_from_the_record_gives_a_gap`
+- When I turn on two plugins with withheld names and neither has an install here, I see that gap once. `test_project_record.py::test_two_withheld_plugins_without_an_install_give_one_gap`
+- When I install a plugin with scope `user`, I see stay-safe use that record in every project. `test_project_record.py::test_a_user_record_applies_in_every_project`
+- When I scan a project that more than one record applies to, I see a gap saying stay-safe can't tell which copy Claude Code loads. `test_project_record.py::test_two_applicable_records_give_a_gap_and_use_neither`
+- When I scan a project whose record path ends in a slash, I see stay-safe use that record. `test_project_record.py::test_a_trailing_slash_does_not_stop_a_match`
+- When I scan a project through a symbolic link, I see stay-safe match records against the real folder path and follow no link in a record. `test_project_record.py::test_a_symlinked_project_folder_matches_only_the_real_path`
+- When I have a record with a scope stay-safe can't match to a project, I see one gap that describes the scope, and stay-safe uses none of that plugin's records. `test_project_record.py::test_a_record_stay_safe_cannot_place_gives_one_gap_that_names_the_scope`
+- When I scan from a folder that no longer exists, I see no project record matched to it. `test_project_record.py::test_an_unavailable_current_folder_matches_no_project_record`
+- When I turn on a plugin whose install record entry has the wrong shape, I see only the gap about that entry. `test_project_record.py::test_a_plugin_with_a_bad_entry_gets_only_the_bad_entry_gap`
+- When I scan a project that has an install gap, I see exit status 2 and no project path or install path in any report format. `test_project_record.py::test_a_scan_with_a_gap_exits_incomplete_and_no_format_shows_a_project_path`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
