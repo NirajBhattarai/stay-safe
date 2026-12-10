@@ -356,3 +356,30 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                          "The `SessionStart` hook at matcher group 1, hook 1 has an `if` rule on an event "
                          "without tool calls, so it never runs." + TRUST.format("it"))
         self.assertNotIn("seed", run.stdout)
+
+    def test_a_skipped_async_hook_is_never_described_as_running_in_the_background(self):
+        second = {"type": "command", "command": "seed-second", "if": "Bash", "async": True}
+        hooks = {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "seed"}, second]}]}}
+        place = "SessionStart: matcher group 1, hook 2"
+        for field in ("async", "asyncRewake"):
+            with self.subTest(field=field):
+                second.pop("async", None)
+                second[field] = True
+                home, folder = self.case(f"skipped-{field}", {}, hooks)
+                run, report = self.run_json(home, folder)
+                markdown = run_home(home, "--format", "markdown", cwd=folder).stdout
+                self.assertEqual(run.returncode, 0)
+                self.assertEqual(self.catalog(report, "hooks")["settings-2"][2],
+                                 f"{place}; {NEVER}; async or asyncRewake is set")
+                self.assertIn("The `SessionStart` hook at matcher group 1, hook 2 has an `if` rule on an event "
+                              "without tool calls, so it never runs.", report["risks"][0]["explanation"])
+                for output in (run.stdout, markdown):
+                    self.assertNotIn("runs in the background", output)
+
+    def test_an_eligible_async_hook_is_still_described_as_running_in_the_background(self):
+        hooks = {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "seed", "async": True}]}]}}
+        home, folder = self.case("eligible", {}, hooks)
+        run, report = self.run_json(home, folder)
+        self.assertEqual(self.catalog(report, "hooks")["settings-2"][1],
+                         "SessionStart: matcher group 1, hook 1; runs in the background; can't approve or block")
+        self.assertIn("runs in the background", report["risks"][0]["explanation"])

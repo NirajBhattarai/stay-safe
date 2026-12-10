@@ -607,7 +607,7 @@ def hook_headline(rule, facts, cloud):
             for observed, fields in invalid_field_groups(record):
                 lead += f" {subject(record)} has an invalid {field_names(fields)}{skip_clause(observed)}."
             continue
-        if record["background"]:
+        if record["background"] and runs(record):
             lead += f" {subject(record)} runs in the background, so it can't block, approve or rewrite the call."
         if record["if_state"] == "filters":
             lead += f" {subject(record)} runs only for tool calls that match its `if` rule."
