@@ -89,7 +89,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
         _, (lead,), md = self.scan({"allow": ["WebFetch(domain:*)"], "deny": ["WebFetch"]})
         self.assertTrue(lead.startswith("This file blocks Claude Code from using WebFetch."))
         self.assertIn("v2.1.186", lead)
-        self.assertIn("host to the sandbox network allowlist", lead)
+        self.assertRegex(lead, r"From v2\.1\.186[^.]*\badds every host to the sandbox network allowlist")
         details = section(md, "Claude Code findings")
         self.assertIn(lead, details)
         self.assertNotIn("has no effect", details)
