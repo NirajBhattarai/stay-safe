@@ -350,8 +350,15 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         else:
             risk["explanation"] = headline(risk, entry["facts"])
         if entry["kind"] == "allow rule":
+            elsewhere = None
+            if discovered_files and entry["observations"][0] == "tool: Bash" and not blocked_allowance(risk):
+                elsewhere = whole_bash_deny([other for other in discovered_files if other != entry["source"]], by_id)
+            if elsewhere:
+                risk["configured_evidence"].append(
+                    f"blocked by deny rule {elsewhere[1]} in {discovered_files[elsewhere[0]]}")
             risk["explanation"] = deny_headline(risk)
-            risk["explanation"] += competing_rule_note(entry["source"], competing_rules, discovered, blocked_allowance(risk))
+            risk["explanation"] += competing_rule_note(entry["source"], competing_rules, discovered,
+                                                       blocked_allowance(risk), elsewhere[0] if elsewhere else None)
         if risk["rule"] == "commands_without_prompts":
             source = entry["source"]
             if source_scopes.get(source) == "project":
@@ -360,10 +367,16 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                 risk["explanation"] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
         elif entry["kind"] == "allow rule" and CREDENTIAL_NOTE not in risk["configured_evidence"]:
             blocked = blocked_allowance(risk)
-            if blocked:
+            other_file = blocked_elsewhere(risk)
+            if blocked or other_file:
                 number = entry["name"].rsplit(".", 1)[1]
-                risk["advice"] = (f"Leave `{blocked[2]}` in `permissions.deny` to keep it blocked. You can "
-                                  f"remove rule {number} from `permissions.allow` without lifting the block.")
+                if blocked:
+                    kept = f"Leave `{blocked[2]}` in `permissions.deny` to keep it blocked."
+                    block = "the block"
+                else:
+                    kept = f"Leave rule {other_file[1]} in `permissions.deny` in `{other_file[2]}` to keep Bash blocked."
+                    block = "that block"
+                risk["advice"] = f"{kept} You can remove rule {number} from `permissions.allow` without lifting {block}."
                 if COLON_TEXT in risk["configured_evidence"]:
                     risk["advice"] += " " + COLON_EDIT
             elif scope(risk) == "broad: every command":
@@ -660,6 +673,7 @@ def headline(risk, facts):
 
 
 BLOCKED = re.compile(r"blocked by deny rule (\d+) \(`(.+)`\)")
+BLOCKED_ELSEWHERE = re.compile(r"blocked by deny rule (\d+) in (.+)")
 SCOPED_DENY = re.compile(r"deny rules? ([\d, ]+) present")
 DENIED_USE = {"Bash": "matching Bash commands", "WebFetch": "matching web fetches"}
 
@@ -668,10 +682,25 @@ def blocked_allowance(risk):
     return next((match for note in risk["configured_evidence"] if (match := BLOCKED.fullmatch(note))), None)
 
 
+def blocked_elsewhere(risk):
+    return next((match for note in risk["configured_evidence"] if (match := BLOCKED_ELSEWHERE.fullmatch(note))), None)
+
+
+def whole_bash_deny(sources, entries):
+    for source in sources:
+        for entry in entries.values():
+            if entry["source"] == source and entry["kind"] == "deny rule" and "tool: Bash" in entry["observations"]:
+                return source, entry["name"].rsplit(".", 1)[1]
+    return None
+
+
 def deny_headline(risk):
     observations = risk["configured_evidence"]
     lead = risk["explanation"]
     tool = observations[0].removeprefix("tool: ")
+    if found := blocked_elsewhere(risk):
+        return lead.replace(HEADLINES[risk["rule"], None if scope(risk) == COLON_TEXT else scope(risk)],
+                            f"Rule {found[1]} in permissions.deny in {found[2]} blocks Claude Code from using Bash.")
     if UNCERTAIN_BASH_DENY in observations:
         lead += " The scope of a Bash deny rule in this file was not checked."
     for note in observations:
@@ -694,7 +723,7 @@ def deny_headline(risk):
     return lead
 
 
-def competing_rule_note(source, competing_rules, discovered, blocked):
+def competing_rule_note(source, competing_rules, discovered, blocked, blocker=None):
     effects = {"deny": "block this action", "ask": "require approval"}
     notes = []
     for other, (file_scope, kinds) in competing_rules.items():
@@ -706,6 +735,10 @@ def competing_rule_note(source, competing_rules, discovered, blocked):
                 continue
             subject = "This file also has"
         elif discovered:
+            if other == blocker:
+                kinds = [key for key in kinds if key != "deny"]
+                if not kinds:
+                    continue
             subject = f"Your {file_scope} settings ({other}) have" if file_scope else f"{other} has"
         else:
             continue
@@ -758,11 +791,10 @@ def sandbox_mode_change(source, entries, gaps, discovered_files, project_unread)
         return ""
     auto, origin = sandbox_setting("autoAllowBashIfSandboxed", sources, entries, gaps)
     if auto in ("true", "unset"):
-        for entry in entries.values():
-            if entry["source"] == source and entry["kind"] == "deny rule" and "tool: Bash" in entry["observations"]:
-                number = entry["name"].rsplit(".", 1)[1]
-                return (f" If the settings checked apply after the mode change, rule {number} in permissions.deny "
-                        f"keeps Bash blocked, including sandboxed commands.{override_check}")
+        if found := whole_bash_deny([source, *(other for other in sources if other != source)], entries):
+            where = "" if found[0] == source else f" in {discovered_files[found[0]]}"
+            return (f" If the settings checked apply after the mode change, rule {found[1]} in permissions.deny{where} "
+                    f"keeps Bash blocked, including sandboxed commands.{override_check}")
     if auto == "unset":
         subject = "The settings checked omit" if len(sources) > 1 else "This file omits"
         return (f" {subject} sandbox.autoAllowBashIfSandboxed. If the settings checked apply, switching to default "
@@ -939,6 +971,9 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
             effect = "cannot permit WebFetch calls" if rule == "network_access" else "has no effect"
             why = (f"Claude Code checks deny rules before allow rules, so this allow rule {effect} while "
                    f"rule {blocked[1]} of `permissions.deny` stays.")
+        elif blocked_elsewhere(risk):
+            what = risk["advice"]
+            why = "Claude Code checks deny rules before allow rules, so this allow rule has no effect while that deny rule stays."
         elif "advice" in risk:
             what = risk["advice"]
     return (title, f"{lead} {why}", FINDINGS[rule]["how"],
