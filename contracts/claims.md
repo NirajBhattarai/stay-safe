@@ -831,6 +831,8 @@ Issue: https://github.com/chalkbadger/stay-safe/issues/430
 Tests: [tests/find_claude_saved_credentials/](../tests/find_claude_saved_credentials/)
 
 - When I replace a literal password, bearer value or token or secret assignment in a supported Bash command with a variable reference, I still see the approval and its credential warning clears. `test_approvals.py::test_each_literal_warns_and_its_variable_reference_leaves_the_approval_visible`
+- When I save a credential in a Bash approval that ends in `:*`, I see the same warning as for the form that ends in ` *`, also when a deny rule blocks Bash. `test_approvals.py::test_a_trailing_colon_wildcard_warns_like_a_space_wildcard`
+- When I view a report about a `:*` approval that holds a credential, I see no stored value and no suggestion to have an agent show the rule. `test_approvals.py::test_every_format_keeps_a_colon_wildcard_value_out_and_never_asks_an_agent_to_show_the_rule`
 - When I save an approval with a port number or another argument outside the literal check, I see the ordinary approval finding. `test_approvals.py::test_similar_commands_without_a_stored_credential_keep_only_their_approval`
 - When I move an approval in a file with an ask or deny rule, I see the credential warning move to that file's new rule position. `test_approvals.py::test_warning_tracks_its_original_list_position_even_with_competing_rules`
 - When I view the warning in the terminal, Markdown, JSON, SARIF or the saved page, I see the affected approval identified without its private command or value. `test_approvals.py::test_each_output_locates_the_rule_and_keeps_its_private_contents_out`

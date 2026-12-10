@@ -114,3 +114,30 @@ class ClaudeSavedCredentials(ConfigCase):
         selected = scan("--config", ".claude/settings.local.json")
         self.assertEqual((selected.returncode, selected.stderr), (0, ""))
         self.assertEqual(warned(json.loads(selected.stdout)), [LOCATION + "2"])
+
+    def test_a_trailing_colon_wildcard_warns_like_a_space_wildcard(self):
+        for form in FORMS:
+            for deny in ([], ["Bash"]):
+                with self.subTest(form=form, deny=deny):
+                    command = form.format(VALUE)
+                    rules = [bash(command + ":*"), bash(command + " *"), bash(command)]
+                    report = inspect([self.config(settings(rules, deny=deny))])
+                    self.assertEqual(warned(report), [LOCATION + "1", LOCATION + "2", LOCATION + "3"])
+                    colon, space = (r for r in report["risks"] if r["entry"] in (LOCATION + "1", LOCATION + "2"))
+                    self.assertEqual(colon["configured_evidence"], space["configured_evidence"])
+                    self.assertEqual(colon["explanation"].replace("Rule 1 ", "Rule 2 "), space["explanation"])
+                    self.assertEqual(any("blocks" in r["explanation"] for r in report["risks"]), bool(deny))
+        reference = [bash(FORMS[0].format("${MY_VALUE}") + ":*"), bash("mysql -p:*"), bash("git status:*")]
+        self.assertEqual(warned(inspect([self.config(settings(reference))])), [])
+
+    def test_every_format_keeps_a_colon_wildcard_value_out_and_never_asks_an_agent_to_show_the_rule(self):
+        path = self.config(settings([bash(f"mysql -p{VALUE}:*")], deny=["Bash"]))
+        checkout = copy_checkout(self.root / "checkout")
+        args = ("--agent", "claude", "--config", str(path))
+        for options in (("--format", "markdown"), ("--format", "json"), ("--format", "sarif"), ("--save",)):
+            with self.subTest(options=options):
+                run = run_checkout(checkout, *args, *options, cwd=checkout)
+                output = (checkout / REPORT).read_text(encoding="utf-8") if options == ("--save",) else run.stdout
+                self.assertIn("may contain a credential", output)
+                self.assertNotIn(VALUE, output + run.stderr)
+                self.assertNotIn("Show me rule 1", output)
