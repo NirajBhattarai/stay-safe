@@ -26,8 +26,11 @@ class StartupHookChoicesTests(ConfigCase):
         self.settings.write_text(original)
         before = self.report()
         overview = before.split("## Claude Code findings", 1)[0]
-        self.assertIn("success-only placeholder", overview)
-        self.assertIn("working directory for Claude", overview)
+        self.assertIn("on `SessionStart` (matcher group 1, hook 1, success-only placeholder in a POSIX shell) and on "
+                      "`SessionStart` (matcher group 1, hook 2, working directory for Claude in a POSIX shell)",
+                      overview)
+        self.assertEqual(re.findall(r"To undo,[^.]*\.", before),
+                         ["To undo, restore that handler in its original position."])
         actions = ("returns success without printing anything", "prints the working directory")
         for index, action in enumerate(actions):
             with self.subTest(action=action):
