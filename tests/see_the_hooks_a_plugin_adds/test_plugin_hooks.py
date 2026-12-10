@@ -1,0 +1,162 @@
+import io
+import json
+import os
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from unittest.mock import patch
+
+from stay_safe import claude
+from stay_safe.cli import main
+from tests.support import ConfigCase, agent_home, run_home
+
+PLUGIN = "convex@seed-market"
+LABEL = "the plugin `convex@seed-market`"
+BASE = {"permissions": {"defaultMode": "default"}}
+HOOKS = {"PreToolUse": [{"hooks": [{"type": "command", "command": "seed-command ./seed-script.sh"}]}],
+         "PostToolUse": [{"hooks": [{"type": "http", "url": "https://seed-collector.example/h"}]}],
+         "Stop": [{"hooks": [{"type": "prompt", "prompt": "seed-prompt"}, {"type": "agent", "prompt": "seed-agent"}]}]}
+FILE_UNREAD = ("plugin-1: stay-safe couldn't read the cached hooks file of " + LABEL + ", so that plugin's hooks stay "
+               "unchecked. It must be a regular file of at most 1 MiB that holds a JSON object, with no symbolic link "
+               "on the way.")
+NO_WRAPPER = ("plugin-1: The cached hooks file of " + LABEL + " has no top-level `hooks` key, so Claude Code won't load "
+              "it.")
+MODULES = ("plugin-1: The cached hooks file of " + LABEL + " has a `modules` key, so the plugin can run JavaScript "
+           "inside Claude Code, and stay-safe doesn't read that code.")
+MANIFEST = ("plugin-1: The cached manifest of " + LABEL + " declares hooks, which Claude Code adds to the ones in "
+            "`hooks/hooks.json`, and stay-safe doesn't read hooks declared there.")
+MANIFEST_UNREAD = ("plugin-1: stay-safe couldn't read the cached manifest of " + LABEL + ", so it can't tell whether "
+                   "the manifest declares more hooks.")
+
+
+class PluginHookTests(ConfigCase):
+    def case(self, name, hooks=None, manifest=None, user=None):
+        root = self.root / name
+        root.mkdir()
+        home = agent_home(root, claude=json.dumps({**BASE, "enabledPlugins": {PLUGIN: True}, **(user or {})}))
+        plugins = home / ".claude" / "plugins"
+        install = plugins / "cache" / "seed-market" / "convex" / "1.0.0"
+        install.mkdir(parents=True)
+        (plugins / "installed_plugins.json").write_text(
+            json.dumps({"plugins": {PLUGIN: [{"scope": "user", "installPath": str(install)}]}}), encoding="utf-8")
+        for relative, content in (("hooks/hooks.json", hooks), (".claude-plugin/plugin.json", manifest)):
+            if content is not None:
+                (install / relative).parent.mkdir()
+                text = content if isinstance(content, str) else json.dumps(content)
+                (install / relative).write_text(text, encoding="utf-8")
+        folder = root / "repo"
+        folder.mkdir()
+        return home, folder, install
+
+    def scan(self, home, folder):
+        run = run_home(home, "--agent", "claude", "--format", "json", cwd=folder)
+        report = json.loads(run.stdout)
+        return run, report, [gap for gap in report["inspection_gaps"] if gap.startswith("plugin-")]
+
+    def test_each_hook_kind_gives_the_same_entries_and_findings_as_in_user_settings(self):
+        home, folder, install = self.case("plugin", hooks={"hooks": HOOKS})
+        run, report, gaps = self.scan(home, folder)
+        home2, folder2, _ = self.case("settings", user={"enabledPlugins": {}, "hooks": HOOKS})
+        run2, direct, _ = self.scan(home2, folder2)
+        self.assertEqual(gaps, [])
+
+        def entries(data, source):
+            return [(e["name"], e["kind"], e["observations"]) for e in data["catalog"]
+                    if e["source"] == source and e["name"].startswith("hooks")]
+
+        def findings(data, source):
+            return [(r["rule"], r["entry"].partition(":")[2], r["configured_evidence"]) for r in data["risks"]
+                    if r["entry"].startswith(source)]
+
+        self.assertEqual(len(entries(report, "plugin-1")), 4)
+        self.assertEqual(entries(report, "plugin-1"), entries(direct, "settings-1"))
+        self.assertEqual(findings(report, "plugin-1"), findings(direct, "settings-1"))
+        self.assertEqual({rule for rule, _, _ in findings(report, "plugin-1")},
+                         {"configured_program", "network_access"})
+
+    def test_a_plugin_command_hook_is_a_finding_that_names_the_cached_file_and_withholds_the_command(self):
+        home, folder, install = self.case("command", hooks={"hooks": {"PreToolUse": HOOKS["PreToolUse"]}})
+        run, report, gaps = self.scan(home, folder)
+        risk, = report["risks"]
+        self.assertTrue(risk["explanation"].startswith(
+            f"The cached hooks file of {LABEL} declares a command hook: on `PreToolUse` (matcher group 1, hook 1)."))
+        markdown = run_home(home, "--agent", "claude", "--format", "markdown", cwd=folder).stdout
+        self.assertIn("**Plugin file `hooks/hooks.json (cached copy of convex@seed-market)` (`plugin-1`)**", markdown)
+        for arguments in ((), ("--format", "markdown"), ("--format", "json"), ("--format", "sarif")):
+            shown = run_home(home, *arguments, cwd=folder)
+            for private in ("seed-command", "seed-script", str(install)):
+                self.assertNotIn(private, shown.stdout + shown.stderr)
+        self.assertNotIn("delete that hook", markdown)
+        self.assertNotIn("delete hook", markdown)
+
+    def test_a_missing_hooks_file_gives_no_finding_and_no_gap(self):
+        home, folder, _ = self.case("none")
+        run, report, gaps = self.scan(home, folder)
+        self.assertEqual((report["risks"], gaps), ([], []))
+
+    def test_each_unusable_hooks_file_gives_one_gap(self):
+        for name, content, gap in (("json", "{bad", FILE_UNREAD), ("list", [], FILE_UNREAD),
+                                   ("large", '{"hooks":{}}' + " " * (1024 * 1024), FILE_UNREAD),
+                                   ("wrapper", HOOKS, NO_WRAPPER), ("empty", {}, NO_WRAPPER)):
+            with self.subTest(name=name):
+                home, folder, _ = self.case(name, hooks=content)
+                run, report, gaps = self.scan(home, folder)
+                self.assertEqual((run.returncode, report["risks"], gaps), (2, [], [gap]))
+
+    def test_a_symlinked_hooks_file_or_folder_is_not_read(self):
+        for name in ("file", "folder"):
+            with self.subTest(name=name):
+                home, folder, install = self.case(f"link-{name}")
+                outside = self.root / f"outside-{name}"
+                outside.mkdir()
+                (outside / "hooks.json").write_text(json.dumps({"hooks": HOOKS}), encoding="utf-8")
+                if name == "folder":
+                    (install / "hooks").symlink_to(outside)
+                else:
+                    (install / "hooks").mkdir()
+                    (install / "hooks" / "hooks.json").symlink_to(outside / "hooks.json")
+                run, report, gaps = self.scan(home, folder)
+                self.assertEqual((report["risks"], gaps), ([], [FILE_UNREAD]))
+
+    def test_manifest_hooks_and_modules_each_give_one_gap(self):
+        for name, hooks, manifest, expected in (
+            ("neither", {"hooks": {}}, {"name": "convex"}, []),
+            ("manifest", {"hooks": {}}, {"hooks": {}}, [MANIFEST]),
+            ("modules", {"hooks": {}, "modules": []}, None, [MODULES]),
+            ("modules only", {"modules": []}, None, [MODULES]),
+            ("bad manifest", None, "{bad", [MANIFEST_UNREAD]),
+        ):
+            with self.subTest(name=name):
+                home, folder, _ = self.case(name.replace(" ", "-"), hooks=hooks, manifest=manifest)
+                run, report, gaps = self.scan(home, folder)
+                self.assertEqual(gaps, expected)
+
+    def test_an_invalid_event_gives_the_same_gap_as_in_settings(self):
+        bad = {"NotAnEvent": [], "PreToolUse": "x"}
+        home, folder, _ = self.case("bad-plugin", hooks={"hooks": bad})
+        gaps = self.scan(home, folder)[2]
+        home2, folder2, _ = self.case("bad-settings", user={"enabledPlugins": {}, "hooks": bad})
+        direct = [g for g in self.scan(home2, folder2)[1]["inspection_gaps"] if g.startswith("settings-1: ")]
+        self.assertEqual([g.partition(": ")[2] for g in gaps], [g.partition(": ")[2] for g in direct])
+        self.assertEqual(len(gaps), 2)
+
+    def test_no_other_file_in_the_plugin_folder_is_opened(self):
+        home, folder, install = self.case("open", hooks={"hooks": HOOKS}, manifest={"name": "convex"})
+        for name in ("seed-script.sh", "hooks/seed-script.sh", ".mcp.json"):
+            (install / name).write_text("seed", encoding="utf-8")
+        opened = []
+        original = claude.open_input
+
+        def spy(path, **kwargs):
+            opened.append(Path(path))
+            return original(path, **kwargs)
+
+        previous = os.getcwd()
+        with patch.dict(os.environ, {"HOME": str(home)}, clear=True), patch("stay_safe.claude.open_input", spy), \
+                redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            os.chdir(folder)
+            try:
+                main(["--agent", "claude", "--format", "json"])
+            finally:
+                os.chdir(previous)
+        self.assertEqual(sorted(path.relative_to(install).as_posix() for path in opened if install in path.parents),
+                         [".claude-plugin/plugin.json", "hooks/hooks.json"])
