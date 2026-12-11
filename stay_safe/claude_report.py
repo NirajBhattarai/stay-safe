@@ -133,6 +133,7 @@ HEADLINES = {
 }
 TRUST = (" Claude Code runs {} from a project's settings in a `claude -p` run, or when you trusted a parent folder "
          "whose trust extends to this folder, without asking you to trust this folder.")
+PLUGIN_TRUST = " Claude Code can run this plugin's hooks in a `claude -p` run without asking you to trust the folder."
 WHY = {
     "commands_without_prompts": "If this mode applies, injected or mistaken instructions could make Claude Code "
                                 "run code you didn't want.",
@@ -345,7 +346,7 @@ def plugin_hooks(turned_on, entries, files, scopes):
         advice = plugin_advice(plugin, plugin_label(plugin), files[entry["source"]])
         for hook in hooks:
             hook["facts"]["plugin_advice"] = advice
-            hook["facts"]["from_project"] = scopes[entry["source"]] == "project"
+            hook["facts"]["from_project"] = scopes.get(entry["source"]) == "project"
         found.extend(hooks)
         gaps.extend(missing)
         if hooks or missing:
@@ -386,6 +387,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     gaps.extend(resolve(entries, discovered))
     turned_on = [entry for entry in entries if entry["facts"].get("plugin_on")]
     plugin_files = {}
+    source_scopes = {f"settings-{index}": scope for index, scope in enumerate(scopes, 1) if scope}
     if plugin_home is not None and turned_on:
         if os.environ.get("CLAUDE_CODE_PLUGIN_CACHE_DIR"):
             gaps.append(PLUGIN_CACHE_SET)
@@ -394,15 +396,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             gaps.extend(record_gaps)
             if records is not None:
                 gaps.extend(match_installs(turned_on, records, *plugin_home, marketplaces))
-                found, missing, plugin_files = plugin_hooks(
-                    turned_on, entries, discovered_files,
-                    {f"settings-{index}": scope for index, scope in enumerate(scopes, 1)})
+                found, missing, plugin_files = plugin_hooks(turned_on, entries, discovered_files, source_scopes)
                 entries.extend(found)
                 gaps.extend(gap for gap in missing if gap not in gaps)
     risks = evaluate(entries)
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
-    source_scopes = {f"settings-{index}": scope for index, scope in enumerate(scopes, 1) if scope}
     if discovered_files:
         enabled, source = sandbox_setting("enabled", discovered_files, by_id, gaps)
         auto, _ = sandbox_setting("autoAllowBashIfSandboxed", discovered_files, by_id, gaps)
@@ -705,8 +704,11 @@ def command_decision(records):
     return f"{who} {PRETOOL_PERMISSION}", action, detail
 
 
-def hook_trust(running, project, cloud, *, named=0):
-    if project and not cloud:
+def hook_trust(running, details, cloud, *, named=0):
+    if "from_plugin" in details:
+        valid = details.get("from_project") and not cloud and any(not record["invalid"] for record in running)
+        return PLUGIN_TRUST if valid else ""
+    if details["project"] and not cloud:
         if all(not record["invalid"] for record in running):
             if named:
                 return TRUST.format("this hook" if len(running) == 1 else
@@ -761,7 +763,7 @@ def hook_headline(rule, facts, cloud):
     elif facts["allowlist"]:
         lead += (" `allowedHttpHookUrls` is set, so Claude Code sends only if the address matches it; stay-safe didn't "
                  "check whether it does.")
-    return lead + hook_trust(running, facts["project"] or facts.get("from_project", False), cloud)
+    return lead + hook_trust(running, facts, cloud)
 
 
 def connection_positions(positions):
@@ -1046,11 +1048,11 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
             if decision:
                 title, what, permission = decision
                 named = sum(decides(record) for record in records) if permission else 0
-                trust = hook_trust(running, details["project"] or details.get("from_project", False), cloud, named=named)
-                lead = f"**{title}**" + (f" {permission}" if permission else "") + trust
+                lead = f"**{title}**" + (f" {permission}" if permission else "")
                 if "from_plugin" in details:
                     held = "This hook is" if len(running) == 1 else "These hooks are"
                     lead += f" {held} in the cached hooks file of {details['from_plugin']}."
+                lead += hook_trust(running, details, cloud, named=named)
             startup = [r for r in running if r["event"] == "SessionStart" and not r["invalid"]]
             if details["project"] and startup:
                 prefix = what + "\n\n" if decision or any(r["invalid"] for r in running) else ""
