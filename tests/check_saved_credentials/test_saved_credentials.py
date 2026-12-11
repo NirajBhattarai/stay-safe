@@ -67,10 +67,11 @@ class SavedCredentialTests(ConfigCase):
                  ["curl", "-A", "-u", "https://example.invalid"], ["curl", "-u", "reader:apricot"],
                  ["grep", "-e", "--password", "README.md"], ["grep", "--regexp", "--password", "README.md"],
                  ["mysql", "-p$DB_PASSWORD"], ["git", "grep", "-e", "--password=apricot"],
-                 ["git", "grep", "-e", "term", "--password", "apricot"], ["db", "-e", "--password", "apricot"]]
+                 ["git", "grep", "-e", "term", "--password", "apricot"], ["db", "-e", "--password", "apricot"],
+                 ["curl", "-A", "Authorization: Bearer apricot"]]
         report = inspect([], rules_path=self.config("".join(map(record, cases)), "local.rules"))
         self.assertEqual([r["entry"] for r in report["risks"] if WARNING in r["explanation"]],
-                         [f"rules-1:prefix_rule.{line}" for line in (2, 5, 9, 10, 11)])
+                         [f"rules-1:prefix_rule.{line}" for line in (2, 5, 9, 10, 11, 12)])
         self.assertEqual(len(report["catalog"]), len(cases))
 
     def run_cli(self, args, terminal=False):
@@ -85,7 +86,8 @@ class SavedCredentialTests(ConfigCase):
         (self.root / "rules").mkdir()
         self.config('approval_policy="on-request"\nsandbox_mode="read-only"\nshell_environment_policy={inherit="none"}\n')
         approvals = [[program, "--password", "$EXAMPLE"], [program, "--password", secret],
-                     ["mysql", "-p" + mysql_password], ["curl", "-u", user + ":" + curl_password]]
+                     ["mysql", "-p" + mysql_password], ["curl", "-u", user + ":" + curl_password],
+                     ["git", "grep", "-e", "--password", "README.md"]]
         path = self.config("\n" + "".join(map(record, approvals)), "rules/default.rules")
         targets = [f"rules-1:prefix_rule.{n}" for n in (3, 4, 5)]
         with patch.dict(os.environ, {"CODEX_HOME": str(self.root)}), patch("stay_safe.save.ROOT", self.root):
@@ -115,6 +117,7 @@ class SavedCredentialTests(ConfigCase):
                                 if entry:
                                     identified.append((entry.group(), WARNING in block))
                             self.assertCountEqual(identified, [("rules-1:prefix_rule.2", False),
+                                                               ("rules-1:prefix_rule.6", False),
                                                                *((entry, True) for entry in targets)])
                             self.assertIn("Review line 3 locally", output)
                             self.assertNotIn("Review line 2 locally", output)
