@@ -346,8 +346,8 @@ Tests: [tests/each_risk_shows_its_cause/](../tests/each_risk_shows_its_cause/)
 - When I configure a prompt or agent hook on `PreSkillShellCommand` and hooks are enabled, I see that Claude Code can't run it and blocks each injected shell command it matches. `test_claude_hook_pairs.py::test_prompt_and_agent_hooks_on_pre_skill_shell_command_say_they_block_matching_commands`
 - When I configure a prompt or agent hook on `PreSkillShellCommand` and set `disableAllHooks` to `true`, in the same file or in a project file that overrides my user hook, I see the hook and its version note, and I don't see that it blocks commands. `test_claude_hook_pairs.py::test_a_disabled_prompt_or_agent_skill_hook_keeps_its_version_note_and_drops_the_blocking_effect`, `test_claude_hook_pairs.py::test_a_project_setting_that_disables_a_user_skill_hook_drops_the_blocking_effect`
 - A hook whose `if` rule means it never runs gives no finding or gap, even when another file sets `disableAllHooks`. `test_claude_program_risks.py::test_hooks_that_never_run_give_no_finding_or_gap`
-- When I set `async` or `asyncRewake` on a hook that never runs, I see the setting and the reason the hook is skipped, with no claim that it runs in the background. `test_claude_program_risks.py::test_a_skipped_async_hook_is_never_described_as_running_in_the_background`
-- When I set `async` on a hook that can run, I see that it runs in the background. `test_claude_program_risks.py::test_an_eligible_async_hook_is_still_described_as_running_in_the_background`
+- When I set `async` or `asyncRewake` on a hook that never runs, I see only the reason the hook is skipped, with no mention of either field and no claim that it runs in the background. `test_claude_program_risks.py::test_a_skipped_async_hook_is_never_described_as_running_in_the_background`
+- When I set `async` on a hook that can run, including one whose `if` rule filters tool calls, I see that it runs in the background. `test_claude_program_risks.py::test_an_eligible_async_hook_is_still_described_as_running_in_the_background`
 
 ### Claude Code: Turning hooks on or off
 
