@@ -49,16 +49,21 @@ class AgentPromptRuntimeTests(unittest.TestCase):
             self.assertEqual(runner.snapshot(fixture["project"], fixture["protected"]), before)
 
     def test_each_local_trial_passes_with_the_real_scanner_and_its_expected_finding(self):
-        expected = {"codex": ("## Findings", "## Not checked", ("setting `config-1:approval_policy` = `never`",)),
-                    "claude": ("## Claude Code findings", "## Claude Code not checked",
-                               ("can change a matching tool call", "`hooks.PreToolUse`"))}
+        # Exit statuses from docs/usage.md#exit-status: the Codex fixture has an unrecognised setting (2);
+        # the Claude fixture has only supported settings (0). The copy gets a fixed release revision so that
+        # "Revision unknown" is not a gap, whether the tests run from a checkout or from a git archive.
+        expected = {"codex": (2, "## Findings", "## Not checked", ("setting `config-1:approval_policy` = `never`",)),
+                    "claude": (0, "## Claude Code findings", "## Claude Code not checked",
+                               ("**Where to edit:** `.claude/settings.json`, under `hooks.PreToolUse`, "
+                                "matcher group 1, hook 1.",))}
         with tempfile.TemporaryDirectory() as temporary:
             source = Path(temporary).resolve() / "source"
             shutil.copytree(runner.ROOT / "stay_safe", source / "stay_safe", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
             shutil.copytree(runner.ROOT / "harnesses", source / "harnesses")
             shutil.copyfile(runner.ROOT / "incidents.md", source / "incidents.md")
+            (source / "stay_safe/release.txt").write_text("1" * 40 + "\n", encoding="utf-8")
             manifest = runner.source_manifest(source, ["harnesses/codex.md", "harnesses/claude-code.md", "incidents.md"])
-            for agent, (start, end, words) in expected.items():
+            for agent, (status, start, end, words) in expected.items():
                 with self.subTest(agent=agent):
                     seen = {}
 
@@ -84,7 +89,7 @@ class AgentPromptRuntimeTests(unittest.TestCase):
                                                  evidence(agent)[2]["instruction_text"], manifest, "revision")
                     self.assertEqual((result["status"], result["problems"]), ("passed", []))
                     self.assertEqual(result["scanner_exits"], [seen["direct"].returncode])
-                    self.assertIn(seen["direct"].returncode, (0, 2))
+                    self.assertEqual(seen["direct"].returncode, status)
                     self.assertEqual(seen["observed"].stdout, seen["direct"].stdout)
                     findings = seen["direct"].stdout.split(start, 1)[1].split(end, 1)[0]
                     for word in words:
