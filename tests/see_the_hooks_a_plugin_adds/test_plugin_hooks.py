@@ -104,7 +104,7 @@ class PluginHookTests(PluginHookCase):
         markdown = run_home(home, "--agent", "claude", "--format", "markdown", cwd=folder).stdout
         self.assertIn("**Plugin file `hooks/hooks.json (cached copy of convex@seed-market)` (`plugin-1`)**", markdown)
         self.assertIn(f"This hook is in the cached hooks file of {LABEL}.", markdown)
-        self.assertIn("set the plugin to `false` under `enabledPlugins`", markdown)
+        self.assertIn('set `"convex@seed-market": false` under `enabledPlugins`', markdown)
         for arguments in ((), ("--format", "markdown"), ("--format", "json"), ("--format", "sarif")):
             shown = run_home(home, *arguments, cwd=folder)
             for private in ("seed-command", "seed-script", str(install)):
@@ -122,8 +122,9 @@ class PluginHookTests(PluginHookCase):
         self.assertIn(f"{sentence} If you want to stop this check from sending Claude back to work, delete that hook.",
                       settings)
         self.assertIn("**Where to edit:**", settings)
-        self.assertIn(f"{sentence} Keep this plugin on if you trust what its hooks do. To stop them, set the plugin to "
-                      "`false` under `enabledPlugins` using a text editor.", plugin)
+        self.assertIn(f"{sentence} Keep this plugin on if you trust what its hooks do. To stop them, set "
+                      '`"convex@seed-market": false` under `enabledPlugins` in `~/.claude/settings.json` using a text '
+                      "editor.", plugin)
         self.assertNotIn("delete that hook", plugin)
         self.assertNotIn("**Where to edit:**", plugin)
 
