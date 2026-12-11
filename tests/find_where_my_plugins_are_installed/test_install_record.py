@@ -1,3 +1,4 @@
+import copy
 import io
 import json
 import os
@@ -7,7 +8,7 @@ from unittest.mock import patch
 
 from stay_safe import claude
 from stay_safe.cli import main
-from tests.support import ConfigCase, agent_home, run_home
+from tests.support import ConfigCase, agent_home, cached_installs, run_home, without_plugin_parts_notes
 
 PLUGIN = "convex@claude-plugins-official"
 OTHER = "other@claude-plugins-official"
@@ -25,17 +26,18 @@ LARGE = ("Claude Code plugins: {0} is larger than 1 MiB, so stay-safe didn't rea
 NOT_JSON = ("Claude Code plugins: {0} isn't valid JSON, so stay-safe can't tell where the plugins your settings turn "
             "on are installed, " + TAIL + " Fix the file's JSON syntax.")
 SHAPE = ("Claude Code plugins: {0} doesn't have the shape stay-safe expects: an object whose `plugins` field maps each "
-         "plugin ID to a list of records with `scope` and `installPath`, and `projectPath` for project scope. stay-safe "
-         "didn't evaluate it, " + TAIL)
+         "plugin ID to a list of records with `scope` and `installPath`. stay-safe didn't evaluate it, " + TAIL)
 BAD_ENTRIES = ("Claude Code plugins: {0} has {1} that don't match the expected shape, so stay-safe ignored {2}. Each "
-               "plugin ID must map to a list of records with `scope` and `installPath`, and `projectPath` for project "
-               "scope.")
+               "plugin ID must map to a list of records with `scope` and `installPath`.")
 CACHE = ("Claude Code plugins: CLAUDE_CODE_PLUGIN_CACHE_DIR is set, so Claude Code keeps plugins in a folder stay-safe "
          "doesn't read, " + TAIL)
 FILE = "~/.claude/plugins/installed_plugins.json"
-UNREAD_PLUGINS = ("settings-1: Plugins your settings turn on can add hooks, MCP servers and other components, and "
-                  "stay-safe doesn't read plugin files yet. `.claude/settings.local.json`, managed settings and "
-                  "`--settings` can also turn plugins on or off, and stay-safe doesn't read them.")
+SWITCHES = ("`.claude/settings.local.json`, managed settings and `--settings` can also turn plugins on or off, and "
+            "stay-safe doesn't read them.")
+PARTS = "settings-1: Plugins your settings turn on can add hooks, MCP servers and other components. "
+UNREAD_PLUGINS = PARTS + SWITCHES
+UNREAD_PLUGINS_EXPLICIT = (PARTS + "stay-safe reads a plugin's hooks only during discovery, and none of its other "
+                           "components. " + SWITCHES)
 
 
 class InstallRecordTests(ConfigCase):
@@ -47,6 +49,9 @@ class InstallRecordTests(ConfigCase):
         folder.mkdir()
         if record is not None:
             (home / ".claude" / "plugins").mkdir()
+            if isinstance(record, dict) and isinstance(record.get("plugins"), dict):
+                record = copy.deepcopy(record)
+                cached_installs(home, record["plugins"])
             text = record if isinstance(record, str) else json.dumps(record)
             (home / ".claude" / "plugins" / "installed_plugins.json").write_text(text, encoding="utf-8")
         if project is not None:
@@ -59,7 +64,7 @@ class InstallRecordTests(ConfigCase):
         return run, json.loads(run.stdout)
 
     def gaps(self, report):
-        return [gap for gap in report["inspection_gaps"] if not gap.endswith(UNREAD_PLUGINS.partition(": ")[2])]
+        return [gap for gap in without_plugin_parts_notes(report["inspection_gaps"]) if not gap.endswith(UNREAD_PLUGINS.partition(": ")[2])]
 
     def test_a_valid_record_adds_no_gap_and_keeps_every_private_path_out(self):
         home, folder = self.case("valid", record=RECORD)
@@ -68,7 +73,7 @@ class InstallRecordTests(ConfigCase):
                 run = run_home(home, *arguments, cwd=folder)
                 self.assertNotIn("seed-install-home", run.stdout + run.stderr)
         run, report = self.scan(home, folder)
-        self.assertEqual(report["inspection_gaps"], [UNREAD_PLUGINS])
+        self.assertEqual(without_plugin_parts_notes(report["inspection_gaps"]), [UNREAD_PLUGINS])
 
     def test_each_way_the_record_can_fail_gives_exactly_one_gap(self):
         for label, record, expected in (
@@ -146,13 +151,13 @@ class InstallRecordTests(ConfigCase):
         settings = {**SETTINGS, "enabledPlugins": {PLUGIN: True, OTHER: True, "third@market": True}}
         record = {"plugins": {PLUGIN: [{"scope": "user", "installPath": "/seed-install-home/a"}],
                               OTHER: "not a list",
-                              "third@market": [{"scope": "project", "installPath": "/seed-install-home/c"}]}}
+                              "third@market": [{"scope": "user"}]}}
         home, folder = self.case("partial", settings=settings, record=record)
         run, report = self.scan(home, folder)
         self.assertEqual(self.gaps(report), [BAD_ENTRIES.format(FILE, "2 plugin entries", "them")])
         self.assertEqual(run.returncode, 2, run.stderr)
         records = claude.install_records(home / ".claude", "~/.claude")[0]
-        self.assertEqual(list(records), [PLUGIN])
+        self.assertEqual([plugin for plugin, found in records.items() if found], [PLUGIN])
 
     def test_a_record_with_a_wrong_shape_inside_a_list_is_one_bad_entry(self):
         for number, bad in enumerate((
@@ -160,8 +165,6 @@ class InstallRecordTests(ConfigCase):
             {"scope": "user"},
             {"scope": 1, "installPath": "/seed-install-home/a"},
             {"scope": "user", "installPath": ""},
-            {"scope": "project", "installPath": "/seed-install-home/a"},
-            {"scope": "project", "installPath": "/seed-install-home/a", "projectPath": 3},
             "text",
             None,
         ), 1):
@@ -171,9 +174,10 @@ class InstallRecordTests(ConfigCase):
                 self.assertEqual(self.gaps(report), [BAD_ENTRIES.format(FILE, "1 plugin entry", "it")])
 
     def test_a_project_record_with_a_project_path_is_valid(self):
+        folder = os.path.realpath(self.root / "project-record" / "repo")
         record = {"plugins": {PLUGIN: [{"scope": "project", "installPath": "/seed-install-home/a",
-                                        "projectPath": "/seed-project"}, {"scope": "local",
-                                        "installPath": "/seed-install-home/b"}]}}
+                                        "projectPath": folder}, {"scope": "local",
+                                        "installPath": "/seed-install-home/b", "projectPath": "/seed-project"}]}}
         home, folder = self.case("project-record", record=record)
         run, report = self.scan(home, folder)
         self.assertEqual(self.gaps(report), [])
@@ -218,7 +222,10 @@ class InstallRecordTests(ConfigCase):
         run, report = self.scan(home, folder, CLAUDE_CONFIG_DIR=str(elsewhere))
         self.assertEqual(self.gaps(report), [MISSING.format("$CLAUDE_CONFIG_DIR/plugins/installed_plugins.json")])
         self.assertNotIn(str(elsewhere), run.stdout)
-        (elsewhere / "plugins" / "installed_plugins.json").write_text(json.dumps(RECORD), encoding="utf-8")
+        installed = elsewhere / "plugins" / "cache" / "convex"
+        installed.mkdir(parents=True)
+        moved = {"plugins": {PLUGIN: [{"scope": "user", "installPath": str(installed)}]}}
+        (elsewhere / "plugins" / "installed_plugins.json").write_text(json.dumps(moved), encoding="utf-8")
         run, report = self.scan(home, folder, CLAUDE_CONFIG_DIR=str(elsewhere))
         self.assertEqual(self.gaps(report), [])
 
@@ -252,4 +259,4 @@ class InstallRecordTests(ConfigCase):
         home, folder = self.case("explicit", record=RECORD)
         path = self.config(json.dumps(SETTINGS), "chosen.json")
         run, report = self.scan(home, folder, "--agent", "claude", "--config", str(path))
-        self.assertEqual(report["inspection_gaps"], [UNREAD_PLUGINS])
+        self.assertEqual(report["inspection_gaps"], [UNREAD_PLUGINS_EXPLICIT])
