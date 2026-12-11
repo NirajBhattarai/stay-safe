@@ -412,7 +412,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         gaps.append(GAP)
     return {**({"_repo_locations": repo_locations} if repo_locations else {}),
             "format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": list(CLOUD_SCOPE if cloud else SCOPE),
-            "_sandbox_off": sandbox_off_sources(discovered_files, by_id, gaps, sources_read, project_unread, cloud),
+            "_sandbox_off": sandbox_off_sources(discovered_files, by_id, gaps, sources_read),
             "_cloud": cloud,
             "file_inspection": "incomplete" if gaps else "complete for supported fields", "sources_read": sources_read,
             "catalog": [{k: v for k, v in entry.items() if k != "facts"} for entry in entries],
@@ -785,11 +785,9 @@ def sandbox_setting(name, sources, entries, gaps):
     return "unset", None
 
 
-def sandbox_off_sources(discovered_files, entries, gaps, sources_read, project_unread, cloud):
-    if cloud or not sources_read:
-        return []
+def sandbox_off_sources(discovered_files, entries, gaps, sources_read):
     if discovered_files:
-        if project_unread or any(source not in sources_read for source in discovered_files):
+        if any(source not in sources_read for source in discovered_files):
             return []
         if any(gap in (PROJECT_LOCAL_GAP, LOCAL_LOCATION_GAP) or gap in GIT_LOCAL_GAPS for gap in gaps):
             return []

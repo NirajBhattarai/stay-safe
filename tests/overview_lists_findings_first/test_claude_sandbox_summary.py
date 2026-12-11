@@ -37,15 +37,22 @@ class SandboxSummary(ConfigCase):
                               ("{}", "{broken"), (None, "{}"), ("{broken", "{}"), (None, None)):
             with self.subTest(user=user, project=project):
                 run = self.run_scan(user, project)
+                self.assertEqual(run.returncode, 2, run.stderr)
+                self.assertIn("findings,", run.stdout)
                 self.assertNotIn("leave the Bash sandbox off", run.stdout)
 
         (self.project / ".claude" / "settings.local.json").write_text("{}", encoding="utf-8")
-        self.assertNotIn("leave the Bash sandbox off", self.run_scan("{}", "{}").stdout)
+        run = self.run_scan("{}", "{}")
+        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertIn("findings,", run.stdout)
+        self.assertNotIn("leave the Bash sandbox off", run.stdout)
 
     def test_selected_files_identify_only_the_snapshot_with_sandbox_explicitly_off(self):
         on = self.config(json.dumps({"sandbox": {"enabled": True}}), "first.json")
         off = self.config(json.dumps({"sandbox": {"enabled": False}}), "second.json")
-        run = self.run_scan(None, None, "--config", str(on), "--config", str(off))
+        omitted = self.config("{}", "third.json")
+        run = self.run_scan(None, None, "--config", str(on), "--config", str(off), "--config", str(omitted))
         opening = run.stdout.split("stay-safe read", 1)[0]
         self.assertIn("`settings-2` leaves the Bash sandbox off", opening)
         self.assertNotIn("`settings-1` leaves", opening)
+        self.assertNotIn("`settings-3` leaves", opening)
