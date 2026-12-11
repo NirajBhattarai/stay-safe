@@ -198,17 +198,14 @@ def directory_status(path):
         return "unreadable"
 
 
-def claude_home(chosen):
+def claude_home():
     override = os.environ.get("CLAUDE_CONFIG_DIR")
     label = "$CLAUDE_CONFIG_DIR" if override else "~/.claude"
     home = None
     if override:
         home = Path(override)
-    elif os.environ.get("HOME") or (chosen and "HOME" not in os.environ):
-        try:
-            home = Path.home() / ".claude"
-        except RuntimeError:
-            pass
+    elif (account := user_home()) is not None:
+        home = account / ".claude"
     status = directory_status(home) if home is not None else "missing"
     return home, label, status
 
@@ -329,7 +326,7 @@ def discover_runs(args, agents):
         runs = [codex_run(args)] if "codex" in agents or args.workspace is not None else []
         report = claude_report.inspect([path], discovered=True, scopes=["project"], discovered_files=files, cloud=True)
         return [*runs, (report, files)]
-    home, label, status = claude_home(chosen=bool(agents))
+    home, label, status = claude_home()
     path, has_local, project_gap = claude_project(home if status == "directory" else None)
     local_gaps = [claude_report.PROJECT_LOCAL_GAP] if has_local else []
     root_gap = repository_local_gap(local_gaps)

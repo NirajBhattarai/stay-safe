@@ -1,13 +1,36 @@
-import io
 import json
 import os
 import subprocess
-from contextlib import redirect_stderr, redirect_stdout
+import sys
+import tempfile
 from pathlib import Path
-from unittest.mock import patch
 
+from tests.support import ROOT, ConfigCase, agent_home
+
+SCAN = """
+import json
+import os
+import sys
 from stay_safe.cli import main
-from tests.support import ConfigCase, agent_home
+
+PROCESSES = {"subprocess.Popen", "os.system", "os.exec", "os.spawn", "os.posix_spawn", "os.fork", "os.forkpty"}
+opened, started = [], []
+
+def guard(event, args):
+    if event == "open" and isinstance(args[0], (str, bytes)):
+        opened.append(os.path.abspath(os.fsdecode(args[0])))
+    elif event in PROCESSES:
+        started.append(event)
+        raise RuntimeError("stay-safe started a process")
+
+sys.addaudithook(guard)
+try:
+    main(["--agent", "claude", "--format", "json"])
+finally:
+    record = json.dumps({"opened": opened, "started": started})
+    with open(sys.argv[1], "w", encoding="utf-8") as file:
+        file.write(record)
+"""
 
 
 class PluginReadTests(ConfigCase):
@@ -37,40 +60,19 @@ class PluginReadTests(ConfigCase):
         (project / ".claude").mkdir(parents=True)
         (project / ".claude" / "settings.json").write_text("{}", encoding="utf-8")
 
-        opened, started = [], []
-        real_open, real_io_open = os.open, io.open
-
-        def record(path):
-            if not isinstance(path, int):
-                full = Path(os.path.realpath(os.fsdecode(path)))
-                if not full.is_dir():
-                    opened.append(full)
-
-        def spy_open(path, *args, **kwargs):
-            record(path)
-            return real_open(path, *args, **kwargs)
-
-        def spy_io_open(path, *args, **kwargs):
-            record(path)
-            return real_io_open(path, *args, **kwargs)
-
-        def refuse(*args, **kwargs):
-            started.append(args)
-            raise AssertionError("stay-safe started a process")
-
-        previous = os.getcwd()
-        with patch.dict(os.environ, {"HOME": str(home)}, clear=True), patch("os.open", spy_open), \
-                patch("io.open", spy_io_open), patch("builtins.open", spy_io_open), \
-                patch.object(subprocess, "Popen", refuse), patch("os.system", refuse), patch("os.fork", refuse), \
-                patch("os.posix_spawn", refuse), patch("os.popen", refuse), \
-                redirect_stdout(io.StringIO()) as output, redirect_stderr(io.StringIO()):
-            os.chdir(project)
-            try:
-                main(["--agent", "claude", "--format", "json"])
-            finally:
-                os.chdir(previous)
-
-        self.assertEqual(len(json.loads(output.getvalue())["risks"]), 1)
+        record = self.root / "record.json"
+        bytecode_outside_fixture = tempfile.TemporaryDirectory()
+        self.addCleanup(bytecode_outside_fixture.cleanup)
+        run = subprocess.run([sys.executable, "-B", "-c", SCAN, str(record)], cwd=project,
+                             env={"HOME": str(home), "PYTHONPATH": str(ROOT),
+                                  "PYTHONPYCACHEPREFIX": bytecode_outside_fixture.name},
+                             capture_output=True, text=True, timeout=10)
+        self.assertTrue(record.exists(), run.stderr)
+        seen = json.loads(record.read_text(encoding="utf-8"))
+        self.assertEqual(seen["started"], [])
+        opened = [Path(os.path.realpath(path)) for path in seen["opened"]]
+        opened = [path for path in opened if not path.is_dir()]
+        self.assertEqual(len(json.loads(run.stdout)["risks"]), 1)
         real = Path(os.path.realpath(self.root))
         under_test = {path.relative_to(real).as_posix() for path in opened if real in path.parents}
         self.assertEqual(under_test, {
@@ -80,4 +82,3 @@ class PluginReadTests(ConfigCase):
             "home/.claude/plugins/cache/market/decoy/1.0.0/hooks/hooks.json",
             "home/.claude/plugins/cache/market/decoy/1.0.0/.claude-plugin/plugin.json",
         })
-        self.assertEqual(started, [])
