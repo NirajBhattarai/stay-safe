@@ -41,7 +41,8 @@ class ClaudeSavedCredentials(ConfigCase):
     def test_similar_commands_without_a_stored_credential_keep_only_their_approval(self):
         for command in ("ssh -p2222 example.invalid", "mysql -p", 'curl -u alice:"$DB_PASSWORD"',
                         "echo mysql -pplain", "curl -H 'X-Example: Bearer plain'",
-                        "git log -p", "mysql -- -pplain", "git -u reader:plain", "curl -T /a:b", 'echo "APP_TOKEN=plain"', "mysql -p*"):
+                        "git log -p", "mysql -- -pplain", "git -u reader:plain", "curl -T /a:b", 'echo "APP_TOKEN=plain"', "mysql -p*",
+                        "mysql -pplain*", "mysql -pplain*:*", "mysql -ppl:*ain"):
             with self.subTest(command=command):
                 report = inspect([self.config(settings([bash(command)]))])
                 self.assertEqual([(r["rule"], r["entry"]) for r in report["risks"]], [("saved_approval", LOCATION + "1")])
@@ -134,10 +135,17 @@ class ClaudeSavedCredentials(ConfigCase):
         path = self.config(settings([bash(f"mysql -p{VALUE}:*")], deny=["Bash"]))
         checkout = copy_checkout(self.root / "checkout")
         args = ("--agent", "claude", "--config", str(path))
-        for options in (("--format", "markdown"), ("--format", "json"), ("--format", "sarif"), ("--save",)):
+        for options in ((), ("--format", "markdown"), ("--format", "json"), ("--format", "sarif"), ("--save",)):
             with self.subTest(options=options):
-                run = run_checkout(checkout, *args, *options, cwd=checkout)
-                output = (checkout / REPORT).read_text(encoding="utf-8") if options == ("--save",) else run.stdout
+                if options:
+                    run = run_checkout(checkout, *args, *options, cwd=checkout)
+                    output = (checkout / REPORT).read_text(encoding="utf-8") if options == ("--save",) else run.stdout
+                    errors = run.stderr
+                else:
+                    terminal, problems = io.StringIO(), io.StringIO()
+                    with patch.object(terminal, "isatty", return_value=True), redirect_stdout(terminal), redirect_stderr(problems):
+                        self.assertEqual(main(args), 0)
+                    output, errors = terminal.getvalue(), problems.getvalue()
                 self.assertIn("may contain a credential", output)
-                self.assertNotIn(VALUE, output + run.stderr)
+                self.assertNotIn(VALUE, output + errors)
                 self.assertNotIn("Show me rule 1", output)
