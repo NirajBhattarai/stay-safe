@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from stay_safe import claude
 from stay_safe.cli import main
-from tests.support import ConfigCase, agent_home, cached_installs, run_home
+from tests.support import ConfigCase, agent_home, cached_installs, run_home, without_plugin_parts_notes
 
 PLUGIN = "convex@claude-plugins-official"
 OTHER = "other@claude-plugins-official"
@@ -32,10 +32,12 @@ BAD_ENTRIES = ("Claude Code plugins: {0} has {1} that don't match the expected s
 CACHE = ("Claude Code plugins: CLAUDE_CODE_PLUGIN_CACHE_DIR is set, so Claude Code keeps plugins in a folder stay-safe "
          "doesn't read, " + TAIL)
 FILE = "~/.claude/plugins/installed_plugins.json"
-UNREAD_PLUGINS = ("settings-1: Plugins your settings turn on can add hooks, MCP servers and other components. "
-                  "stay-safe reads a plugin's hooks only during discovery, and none of its other components. "
-                  "`.claude/settings.local.json`, managed settings and `--settings` can also turn plugins on or off, "
-                  "and stay-safe doesn't read them.")
+SWITCHES = ("`.claude/settings.local.json`, managed settings and `--settings` can also turn plugins on or off, and "
+            "stay-safe doesn't read them.")
+PARTS = "settings-1: Plugins your settings turn on can add hooks, MCP servers and other components. "
+UNREAD_PLUGINS = PARTS + SWITCHES
+UNREAD_PLUGINS_EXPLICIT = (PARTS + "stay-safe reads a plugin's hooks only during discovery, and none of its other "
+                           "components. " + SWITCHES)
 
 
 class InstallRecordTests(ConfigCase):
@@ -62,7 +64,7 @@ class InstallRecordTests(ConfigCase):
         return run, json.loads(run.stdout)
 
     def gaps(self, report):
-        return [gap for gap in report["inspection_gaps"] if not gap.endswith(UNREAD_PLUGINS.partition(": ")[2])]
+        return [gap for gap in without_plugin_parts_notes(report["inspection_gaps"]) if not gap.endswith(UNREAD_PLUGINS.partition(": ")[2])]
 
     def test_a_valid_record_adds_no_gap_and_keeps_every_private_path_out(self):
         home, folder = self.case("valid", record=RECORD)
@@ -71,7 +73,7 @@ class InstallRecordTests(ConfigCase):
                 run = run_home(home, *arguments, cwd=folder)
                 self.assertNotIn("seed-install-home", run.stdout + run.stderr)
         run, report = self.scan(home, folder)
-        self.assertEqual(report["inspection_gaps"], [UNREAD_PLUGINS])
+        self.assertEqual(without_plugin_parts_notes(report["inspection_gaps"]), [UNREAD_PLUGINS])
 
     def test_each_way_the_record_can_fail_gives_exactly_one_gap(self):
         for label, record, expected in (
@@ -257,4 +259,4 @@ class InstallRecordTests(ConfigCase):
         home, folder = self.case("explicit", record=RECORD)
         path = self.config(json.dumps(SETTINGS), "chosen.json")
         run, report = self.scan(home, folder, "--agent", "claude", "--config", str(path))
-        self.assertEqual(report["inspection_gaps"], [UNREAD_PLUGINS])
+        self.assertEqual(report["inspection_gaps"], [UNREAD_PLUGINS_EXPLICIT])

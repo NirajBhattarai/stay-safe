@@ -356,10 +356,12 @@ LOCAL_COMMAND_SCOPE = {"sshHostCommands": "Claude Desktop reads `sshHostCommands
                        "processWrapper": "Claude Code uses `processWrapper` only in user or managed settings."}
 PROGRAM_SETTINGS = {"hooks", "disableAllHooks", "allowedHttpHookUrls", "enabledPlugins", *HELPER_USE, *WORKSPACE_COMMANDS,
                     *LOCAL_COMMAND_SCOPE}
-UNREAD_PLUGINS = ("Plugins your settings turn on can add hooks, MCP servers and other components. stay-safe reads a "
-                  "plugin's hooks only during discovery, and none of its other components. "
-                  "`.claude/settings.local.json`, managed settings and `--settings` "
-                  "can also turn plugins on or off, and stay-safe doesn't read them.")
+PLUGIN_PARTS = "Plugins your settings turn on can add hooks, MCP servers and other components. "
+PLUGIN_SWITCHES = ("`.claude/settings.local.json`, managed settings and `--settings` "
+                   "can also turn plugins on or off, and stay-safe doesn't read them.")
+UNREAD_PLUGINS = (PLUGIN_PARTS + "stay-safe reads a plugin's hooks only during discovery, and none of its other "
+                  "components. " + PLUGIN_SWITCHES)
+UNREAD_PLUGINS_LOCAL = PLUGIN_PARTS + PLUGIN_SWITCHES
 PLUGIN_ID = re.compile(r"[A-Za-z0-9._-]+@[A-Za-z0-9._-]+")
 PLUGIN_WITHHELD = "a plugin whose name stay-safe withholds"
 RECORD_FILE = "plugins/installed_plugins.json"
@@ -1005,7 +1007,7 @@ def handler_note(record, disabled):
     return "; ".join(notes)
 
 
-def resolve(entries, discovered):
+def resolve(entries, discovered, local=False):
     programs = [entry for entry in entries if entry["kind"] == "program"
                 and (entry["name"] in HELPER_USE or entry["name"] in WORKSPACE_COMMANDS)]
     winners = {entry["name"]: entry["source"] for entry in programs} if discovered else {}
@@ -1024,7 +1026,7 @@ def resolve(entries, discovered):
             entry["observations"].append(f"overridden by {decider}")
             entry["facts"]["plugin_on"] = False
     gaps, disabled_any = [], False
-    gaps.extend(f"{source}: {UNREAD_PLUGINS}" for source in
+    gaps.extend(f"{source}: {UNREAD_PLUGINS_LOCAL if local else UNREAD_PLUGINS}" for source in
                 dict.fromkeys(entry["source"] for entry in plugins if entry["facts"]["plugin_on"]))
     for entry in entries:
         facts = entry["facts"]
