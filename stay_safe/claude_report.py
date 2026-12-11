@@ -48,6 +48,7 @@ LOCAL_GIT = {(place, status): local_git_message(place, status)
 GIT_LOCAL_GAPS = dict(LOCAL_GIT.values())
 LOCAL_LOCATION_GAP = ("The location of .claude/settings.local.json could not be checked. "
                       "Repository metadata or the settings folder was inaccessible or invalid.")
+LOCAL_GAPS = {PROJECT_LOCAL_GAP, LOCAL_LOCATION_GAP, *ROOT_LOCAL_GAPS.values(), *GIT_LOCAL_GAPS}
 MCP_JSON_GAP = (".mcp.json is present and was not inspected. It can make Claude Code start programs or connect to "
                 "servers. claude -p can do that without asking, even in a folder you never trusted.")
 SCOPE = [
@@ -789,7 +790,7 @@ def sandbox_off_sources(discovered_files, entries, gaps, sources_read):
     if discovered_files:
         if any(source not in sources_read for source in discovered_files):
             return []
-        if any(gap in (PROJECT_LOCAL_GAP, LOCAL_LOCATION_GAP) or gap in GIT_LOCAL_GAPS for gap in gaps):
+        if any(gap in LOCAL_GAPS for gap in gaps):
             return []
         enabled, _ = sandbox_setting("enabled", discovered_files, entries, gaps)
         return ["These settings leave"] if enabled in ("false", "false (default)") else []
@@ -1050,7 +1051,7 @@ def gap(text, files, entries, gaps):
         diagnosis = re.sub(r"\b(sshHostCommands|sshConfigs|id|name|command)\b", r"`\1`", diagnosis)
         lead_step = (f"**{diagnosis}.**", repair)
     elif message in (MISSING_MODE, MISSING_FILE_MODE) and files and (
-            any(g in GIT_LOCAL_GAPS or g in (PROJECT_LOCAL_GAP, LOCAL_LOCATION_GAP, *ROOT_LOCAL_GAPS.values()) for g in gaps)
+            any(g in LOCAL_GAPS for g in gaps)
             or any(entry["name"] == "permissions.defaultMode" for entry in entries.values())):
         lead_step = (GAPS[message][0], CHECK_MODE)
     if lead_step is None and message.startswith("Settings outside reader coverage were not evaluated: "):
