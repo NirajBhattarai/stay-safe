@@ -199,6 +199,47 @@ def cached_folder(install_path, home):
     return current
 
 
+def plugin_json(folder, directory, name):
+    try:
+        parent = folder / directory
+        if not stat.S_ISDIR(parent.lstat().st_mode):
+            return None, True
+        descriptor = open_input(parent / name)
+        with os.fdopen(descriptor, "rb") as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                return None, True
+            content = stream.read(MAX_BYTES + 1)
+        if len(content) > MAX_BYTES:
+            return None, True
+        data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
+    except (FileNotFoundError, NotADirectoryError):
+        return None, False
+    except (OSError, ValueError, RecursionError):
+        return None, True
+    return (data, False) if isinstance(data, dict) else (None, True)
+
+
+def read_plugin_hooks(folder, source, plugin):
+    reader = SettingsReader(source)
+    label = plugin_label(plugin)
+    data, unread = plugin_json(folder, "hooks", "hooks.json")
+    if unread:
+        reader.gap(PLUGIN_HOOKS_UNREAD.format(label))
+    elif data is not None:
+        if "modules" in data:
+            reader.gap(PLUGIN_MODULES.format(label))
+        if "hooks" in data:
+            reader.add_hooks(data["hooks"], from_plugin=label)
+        elif "modules" not in data:
+            reader.gap(PLUGIN_NO_WRAPPER.format(label))
+    manifest, unread = plugin_json(folder, ".claude-plugin", "plugin.json")
+    if unread:
+        reader.gap(PLUGIN_MANIFEST_UNREAD.format(label))
+    elif manifest is not None and manifest.get("hooks", "./hooks/hooks.json") != "./hooks/hooks.json":
+        reader.gap(PLUGIN_MANIFEST_HOOKS.format(label))
+    return reader.entries, sorted(reader.gaps)
+
+
 def without_trailing_slash(path):
     return path.rstrip("/") or "/"
 
@@ -315,8 +356,9 @@ LOCAL_COMMAND_SCOPE = {"sshHostCommands": "Claude Desktop reads `sshHostCommands
                        "processWrapper": "Claude Code uses `processWrapper` only in user or managed settings."}
 PROGRAM_SETTINGS = {"hooks", "disableAllHooks", "allowedHttpHookUrls", "enabledPlugins", *HELPER_USE, *WORKSPACE_COMMANDS,
                     *LOCAL_COMMAND_SCOPE}
-UNREAD_PLUGINS = ("Plugins your settings turn on can add hooks, MCP servers and other components, and stay-safe "
-                  "doesn't read plugin files yet. `.claude/settings.local.json`, managed settings and `--settings` "
+UNREAD_PLUGINS = ("Plugins your settings turn on can add hooks, MCP servers and other components. stay-safe reads a "
+                  "plugin's hooks only during discovery, and none of its other components. "
+                  "`.claude/settings.local.json`, managed settings and `--settings` "
                   "can also turn plugins on or off, and stay-safe doesn't read them.")
 PLUGIN_ID = re.compile(r"[A-Za-z0-9._-]+@[A-Za-z0-9._-]+")
 PLUGIN_WITHHELD = "a plugin whose name stay-safe withholds"
@@ -360,6 +402,16 @@ UNKNOWN_MARKETPLACE = (RECORD_LEAD + "{0} comes from a marketplace whose source 
 OUTSIDE_CACHE = (RECORD_LEAD + "the install folder for {0} isn't a plain folder inside {1}/plugins/cache, so stay-safe "
                  "read nothing from it, " + ONE_PLUGIN_TAIL + " Check the `installPath` of the plugin's record in "
                  "{1}/" + RECORD_FILE + ".")
+PLUGIN_HOOKS_UNREAD = ("stay-safe couldn't read the cached hooks file of {0}, so that plugin's hooks stay unchecked. "
+                       "It must be a regular file of at most 1 MiB that holds a JSON object, with no symbolic link on "
+                       "the way.")
+PLUGIN_NO_WRAPPER = "The cached hooks file of {0} has no top-level `hooks` key, so Claude Code won't load it."
+PLUGIN_MODULES = ("The cached hooks file of {0} has a `modules` key, so the plugin can run JavaScript inside Claude "
+                  "Code, and stay-safe doesn't read that code.")
+PLUGIN_MANIFEST_HOOKS = ("The cached manifest of {0} declares hooks, which Claude Code adds to the ones in "
+                         "`hooks/hooks.json`, and stay-safe doesn't read hooks declared there.")
+PLUGIN_MANIFEST_UNREAD = ("stay-safe couldn't read the cached manifest of {0}, so it can't tell whether the manifest "
+                          "declares more hooks.")
 PLUGIN_CACHE_SET = (RECORD_LEAD + "CLAUDE_CODE_PLUGIN_CACHE_DIR is set, so Claude Code keeps plugins in a folder "
                     "stay-safe doesn't read, " + RECORD_TAIL)
 PLUGINS_NOT_AN_OBJECT = ("enabledPlugins is not an object of plugin IDs, so stay-safe did not evaluate it. Make it an "
@@ -617,14 +669,16 @@ class SettingsReader(Reader):
             else:
                 self.gap("allowedHttpHookUrls is not a list of URL patterns; it was not evaluated.")
         self.commands(data)
-        if "hooks" not in data:
-            return
-        records = self.handlers(data["hooks"])
+        if "hooks" in data:
+            self.add_hooks(data["hooks"])
+
+    def add_hooks(self, value, **plugin):
+        records = self.handlers(value)
         for kind in KINDS:
             found = [record for record in records if record["kind"] == kind]
             if found:
                 name = ["hooks"] if kind == "command" else ["hooks", kind]
-                facts = {"kind": kind, "handlers": found, "project": self.scope == "project"}
+                facts = {"kind": kind, "handlers": found, "project": self.scope == "project", **plugin}
                 if kind in FACTS:
                     facts[FACTS[kind]] = False
                 self.add(name, "hook", [], facts)

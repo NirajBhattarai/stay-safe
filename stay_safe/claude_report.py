@@ -2,7 +2,7 @@ import os
 import re
 from pathlib import Path
 
-from .claude import (OUTSIDE_CACHE, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
+from .claude import (OUTSIDE_CACHE, read_plugin_hooks, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link
@@ -320,6 +320,22 @@ def match_installs(turned_on, records, home, label, origins):
     return list(dict.fromkeys(problems))
 
 
+def plugin_hooks(turned_on, entries):
+    found, gaps, files = [], [], {}
+    readable = [entry for entry in turned_on if entry["facts"].get("install_folder")]
+    for number, entry in enumerate(readable, 1):
+        source, plugin = f"plugin-{number}", entry["facts"]["plugin"]
+        hooks, missing = read_plugin_hooks(entry["facts"]["install_folder"], source, plugin)
+        found.extend(hooks)
+        gaps.extend(missing)
+        if hooks or missing:
+            files[source] = f"hooks/hooks.json (cached copy of {plugin_label(plugin).removeprefix('the plugin ').strip('`')})"
+    switches = [entry for entry in entries
+                if "disable_all_hooks" in entry["facts"] or entry["facts"].get("http_allowlist")]
+    gaps.extend(resolve([*switches, *found], True))
+    return found, gaps, files
+
+
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, discovered_files=None, cloud=False,
             plugin_home=None):
     entries, gaps, sources_read = [], list(gaps), []
@@ -347,6 +363,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         gaps = [gap for gap in gaps if gap.partition(": ")[2] not in (MISSING_MODE, MISSING_FILE_MODE)]
     gaps.extend(resolve(entries, discovered))
     turned_on = [entry for entry in entries if entry["facts"].get("plugin_on")]
+    plugin_files = {}
     if plugin_home is not None and turned_on:
         if os.environ.get("CLAUDE_CODE_PLUGIN_CACHE_DIR"):
             gaps.append(PLUGIN_CACHE_SET)
@@ -355,6 +372,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             gaps.extend(record_gaps)
             if records is not None:
                 gaps.extend(match_installs(turned_on, records, *plugin_home, marketplaces))
+                found, missing, plugin_files = plugin_hooks(turned_on, entries)
+                entries.extend(found)
+                gaps.extend(gap for gap in missing if gap not in gaps)
     risks = evaluate(entries)
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
@@ -373,6 +393,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         risk["configured_evidence"] = list(entry["observations"])
         if entry["kind"] == "hook":
             risk["explanation"] = hook_headline(risk["rule"], entry["facts"], cloud)
+            if "from_plugin" in entry["facts"]:
+                risk["advice"] = PLUGIN_ADVICE
         elif cloud and risk["rule"] == "configured_program":
             risk["explanation"] = (f"This project file specifies a command in `{entry['name']}`. "
                                    "Its use by the cloud runtime was not checked.")
@@ -424,6 +446,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                         break
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
+    if discovered_files is not None:
+        discovered_files.update(plugin_files)
     from .report import INCIDENT_STATUS, incident_links
     try:
         links = incident_links(revision=revision)
@@ -442,7 +466,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             "file_inspection": "incomplete" if gaps else "complete for supported fields", "sources_read": sources_read,
             "catalog": [{k: v for k, v in entry.items() if k != "facts"} for entry in entries],
             "_source_scopes": source_scopes,
-            "_hooks": {entry["id"]: {key: entry["facts"][key] for key in ("handlers", "allowlist", "project")}
+            "_hooks": {entry["id"]: {key: entry["facts"][key] for key in ("handlers", "allowlist", "project", "from_plugin")
+                                    if key in entry["facts"]}
                        for entry in entries if entry["kind"] == "hook"},
             "risks": risks, "incident_status": INCIDENT_STATUS,
             "incident_links": {i: links[i] for i in cited if links.get(i)}, "inspection_gaps": gaps}
@@ -510,7 +535,7 @@ EFFECT_ENTRIES = {"Stop": ("can keep Claude working when it would otherwise stop
 
 def effect_text(record, label, short):
     lead, undo = EFFECT_ENTRIES[record["event"]]
-    return f"**{label} {lead}.** If you want to stop this check from {undo}, delete {short}."
+    return f"**{label} {lead}.**", f"If you want to stop this check from {undo}, delete {short}."
 
 
 def where_to_edit(record, path):
@@ -528,7 +553,11 @@ def effect_entries(entry, hooks, files):
     for record in details["handlers"]:
         if effect(record, disabled):
             label = f"The `{record['event']}` hook at matcher group {record['group']}, hook {record['position']}"
-            lines += [f"  - {effect_text(record, label, 'that hook')}", "", f"    {where_to_edit(record, path)}"]
+            text, stop = effect_text(record, label, "that hook")
+            if "from_plugin" in details:
+                lines.append(f"  - {text} {PLUGIN_ADVICE}")
+            else:
+                lines += [f"  - {text} {stop}", "", f"    {where_to_edit(record, path)}"]
     return lines
 
 
@@ -550,7 +579,7 @@ def command_failure(value, exec_form):
     return scope + "usually continues to its normal permission checks if this hook fails or times out. " + shell + setting
 
 
-def hook_entry(record, label, short, path):
+def hook_entry(record, label, short, path, plugin=False):
     event, kind = record["event"], record["kind"]
     on = "" if f"`{event}`" in label else f" on `{event}`"
     if record["invalid"]:
@@ -564,8 +593,8 @@ def hook_entry(record, label, short, path):
                 outcomes.append(f"With an invalid value{qualifier}, stay-safe can't tell whether Claude Code runs it.")
         outcome = " ".join(outcomes)
         fixes = " and ".join(field_fix(field, event) for field in record["invalid"])
-        text = (f"**{label} has an invalid {field_names(record['invalid'])}.** {outcome} If you want this hook to run, "
-                f"{fixes}. If you want the hook gone, delete {short}.")
+        text = f"**{label} has an invalid {field_names(record['invalid'])}.** {outcome}"
+        stop = f"If you want this hook to run, {fixes}. If you want the hook gone, delete {short}."
     elif decides(record):
         lead, detail = CAN_DO[event]
         if kind == "command" and event == "PreToolUse":
@@ -577,24 +606,26 @@ def hook_entry(record, label, short, path):
         if kind == "http" and event == "PreToolUse" and record["on_failure"] in TIMEOUTS:
             detail += " " + TIMEOUTS[record["on_failure"]]
         text = f"**{label} {lead}.** {detail}"
-        if kind != "command" or event != "PreToolUse":
-            text += f" To stop this hook from running, delete {short}."
+        stop = "" if kind == "command" and event == "PreToolUse" else f"To stop this hook from running, delete {short}."
     elif effect(record, False):
-        text = effect_text(record, label, short)
-    elif record["background"]:
-        text = (f"**{label} runs in the background{on}.** It can't block, approve or rewrite the call. "
-                f"To stop it, delete {short}.")
-    elif record["if_state"] == "filters":
-        text = (f"**{label} runs{on} only for tool calls that match its `if` rule.** To stop it, delete {short}.")
-    elif kind == "http":
-        text = f"**{label} sends event data to a web address{on}.** To stop it, delete {short}."
+        text, stop = effect_text(record, label, short)
     else:
-        trigger = " when a session starts" if event == "SessionStart" else on
-        text = f"**{label} runs a command{trigger}.** To stop it, delete {short}."
-    return f"{text}\n\n{where_to_edit(record, path)}"
+        stop = f"To stop it, delete {short}."
+        if record["background"]:
+            text = f"**{label} runs in the background{on}.** It can't block, approve or rewrite the call."
+        elif record["if_state"] == "filters":
+            text = f"**{label} runs{on} only for tool calls that match its `if` rule.**"
+        elif kind == "http":
+            text = f"**{label} sends event data to a web address{on}.**"
+        else:
+            trigger = " when a session starts" if event == "SessionStart" else on
+            text = f"**{label} runs a command{trigger}.**"
+    if plugin:
+        return text
+    return " ".join(filter(None, [text, stop])) + f"\n\n{where_to_edit(record, path)}"
 
 
-def hook_entries(running, path):
+def hook_entries(running, path, plugin=False):
     single = len({(record["event"], record["group"]) for record in running}) == 1
     entries = []
     for record in running:
@@ -603,7 +634,9 @@ def hook_entries(running, path):
         else:
             label = f"The `{record['event']}` hook at matcher group {record['group']}, hook {record['position']}"
             short = "that hook"
-        entries.append(hook_entry(record, label, short, path))
+        entries.append(hook_entry(record, label, short, path, plugin))
+    if plugin:
+        return "\n\n".join(entries)
     return "*Change it, one hook at a time, using a text editor:*\n\n" + "\n\n".join(entries)
 
 
@@ -647,6 +680,10 @@ def command_decision(records):
     return f"{who} {PRETOOL_PERMISSION}", action, detail
 
 
+PLUGIN_ADVICE = ("Keep this plugin on if you trust what its hooks do. To stop them, set the plugin to `false` under "
+                 "`enabledPlugins` using a text editor.")
+
+
 def hook_trust(running, project, cloud, *, named=0):
     if project and not cloud:
         if all(not record["invalid"] for record in running):
@@ -667,16 +704,18 @@ def hook_headline(rule, facts, cloud):
     article = "a" if rule == "configured_program" else "an"
     count = f"{article} {hook_type}" if len(running) == 1 else f"{len(running)} {hook_type}s"
     invalid = any(record["invalid"] for record in running)
+    plugin = f"The cached hooks file of {facts['from_plugin']}" if "from_plugin" in facts else None
+    source = plugin or "This file's `hooks` setting"
     if invalid:
-        lead = f"This file configures {count}: {places}."
-    elif cloud:
+        lead = f"{plugin or 'This file'} configures {count}: {places}."
+    elif cloud and not plugin:
         action = "run" if rule == "configured_program" else "send event data to a web address through"
         lead = (f"In a standalone hosted session with one repository, Claude Code can {action} {count} "
                 f"in the cloud workspace: {places}.")
     elif rule == "configured_program":
-        lead = f"This file's `hooks` setting runs {count} on your computer: {places}."
+        lead = f"{source} runs {count} on your computer: {places}."
     else:
-        lead = f"This file's `hooks` setting has {count} set to send hook data to a web address: {places}."
+        lead = f"{source} has {count} set to send hook data to a web address: {places}."
     for record in records:
         if decides(record) and record["event"] == "PreToolUse":
             lead += f" {subject(record)} can also {PRETOOL_DECISION}"
@@ -916,8 +955,11 @@ def startup_advice(records):
 def hook_advice(rule, details, path):
     running = [record for record in details["handlers"] if runs(record)]
     places = [where(record) for record in running]
+    plugin = "from_plugin" in details
     if len(running) > 1 or any(record["invalid"] or decides(record) or effect(record, False) for record in running):
-        change = hook_entries(running, path)
+        change = hook_entries(running, path, plugin)
+    elif plugin:
+        change = ""
     elif len(places) == 1:
         change = f"*Change it:* in {path}, remove {places[0]} using a text editor."
     else:
@@ -985,6 +1027,9 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
                 named = sum(decides(record) for record in records) if permission else 0
                 trust = hook_trust(running, details["project"], cloud, named=named)
                 lead = f"**{title}**" + (f" {permission}" if permission else "") + trust
+                if "from_plugin" in details:
+                    held = "This hook is" if len(running) == 1 else "These hooks are"
+                    lead += f" {held} in the cached hooks file of {details['from_plugin']}."
             startup = [r for r in running if r["event"] == "SessionStart" and not r["invalid"]]
             if details["project"] and startup:
                 prefix = what + "\n\n" if decision or any(r["invalid"] for r in running) else ""
@@ -992,6 +1037,9 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
                 check += (" Preview the edit before saving. Remove only the chosen handler and leave the other hooks and "
                           "permissions in place. To undo, restore that handler in its original position. "
                           "Rerun stay-safe to check the result.")
+        if "from_plugin" in details:
+            return (title, f"{lead} {why}", FINDINGS[rule]["how"],
+                    "\n\n".join(filter(None, [f"*What to do:* {PLUGIN_ADVICE}", change])))
     elif rule == "configured_program":
         name = risk["entry"].partition(":")[2]
         title = f"`{name}`"
@@ -1078,10 +1126,15 @@ def flag_winner(source, entries):
     return None
 
 
+PLUGIN_OWN_GAPS = tuple(text.partition("{0}")[0] for text in (
+    PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD))
+
+
 def gap(text, files, entries, gaps):
     source, separator, message = text.partition(": ")
-    if not (separator and source.startswith("settings-")):
+    if not (separator and source.startswith(("settings-", "plugin-"))):
         source, message = None, text
+    plugin = source is not None and source.startswith("plugin-")
     lead_step = GIT_LOCAL_GAPS.get(message) or GAPS.get(message)
     if message.startswith(AUTO_MODE_GAP):
         lead, step = GAPS[AUTO_MODE_GAP]
@@ -1122,7 +1175,9 @@ def gap(text, files, entries, gaps):
         place = f"in `hooks.{event}`, matcher group {group}" + (f", hook{'s' if ' ' in hooks else ''} {hooks}" if hooks else "")
         step = matcher_step(event) if field == "matcher" else f"Set `{field}` to {FIELD_TABLE[field].expected}, or remove it."
         lead_step = (f"**Not checked: `{field}`.** `{field}` {place} {reason}",
-                     step + " Use a text editor.")
+                     "Review the `hooks` block yourself." if plugin else step + " Use a text editor.")
+    if plugin and message.startswith(PLUGIN_OWN_GAPS):
+        source = None
     lead, step = lead_step or (UNKNOWN[0].format(message), UNKNOWN[1])
     return f"{lead}\n\n*What to do:* {step}" + (f"\n\n*File `{files.get(source, source)}`*" if source else "")
 
@@ -1256,7 +1311,8 @@ def markdown(report, files=None):
         groups[entry["source"]] += effect_entries(entry, report.get("_hooks", {}), files)
     for source, entries in groups.items():
         where = f"`{files[source]}` (`{source}`)" if source in files else f"`{source}`, the file you passed with `--config`"
-        lines += [f"**Settings file {where}**", *entries, ""]
+        kind = "Plugin" if source.startswith("plugin-") else "Settings"
+        lines += [f"**{kind} file {where}**", *entries, ""]
     if not groups:
         lines += ["stay-safe found no settings to list.", ""]
     revision = report["provenance"]["source_revision"]

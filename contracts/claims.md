@@ -29,7 +29,8 @@
 [9](#name_a_plugin_only_when_its_id_is_safe-when-my-settings-turn-on-a-plugin-i-see-its-id-if-it-is-safe-to-show-and-see-that-stay-safe-withheld-it-if-not). Check which plugin names stay-safe shows\
 [10](#find_where_my_plugins_are_installed-when-my-settings-turn-on-a-plugin-i-see-whether-stay-safe-found-where-claude-code-installed-it). Check whether stay-safe found where Claude Code installed a plugin\
 [11](#use_only_this_projects_plugin_install-when-i-scan-a-project-i-see-stay-safe-use-only-the-plugin-install-that-applies-to-it). Check which plugin install stay-safe uses for a project\
-[12](#read_only_the_cached_plugin_copy-when-my-settings-turn-on-a-plugin-i-see-stay-safe-accept-only-an-install-folder-inside-the-claude-code-plugins-cache). Check which plugin install folder stay-safe accepts
+[12](#read_only_the_cached_plugin_copy-when-my-settings-turn-on-a-plugin-i-see-stay-safe-accept-only-an-install-folder-inside-the-claude-code-plugins-cache). Check which plugin install folder stay-safe accepts\
+[13](#see_the_hooks_a_plugin_adds-when-my-settings-turn-on-a-plugin-i-see-the-hooks-its-cached-hooks-file-adds). See the hooks a plugin adds
 
 ### Decide what to do next
 
@@ -613,6 +614,25 @@ Tests: [tests/read_only_the_cached_plugin_copy/](../tests/read_only_the_cached_p
 - When I turn on a plugin whose marketplace my settings add with a source stay-safe doesn't recognise, or in another shape, I see one gap for that plugin and stay-safe uses nothing from its folder. `test_cached_copy.py::test_an_unrecognised_marketplace_source_gives_one_gap`
 - When I turn on a plugin whose ID ends in `@synced`, `@inline` or `@skills-dir`, I see one gap that says stay-safe didn't read it. `test_cached_copy.py::test_an_id_that_is_not_a_marketplace_install_gives_one_gap`
 - When I view any report format, I see no path from inside my plugins folder. `test_cached_copy.py::test_no_format_shows_a_path_from_the_plugins_folder`
+
+## [see_the_hooks_a_plugin_adds] When my settings turn on a plugin, I see the hooks its cached hooks file adds.
+Issue: https://github.com/chalkbadger/stay-safe/issues/545
+Tests: [tests/see_the_hooks_a_plugin_adds/](../tests/see_the_hooks_a_plugin_adds/)
+
+### Claude Code: plugin hooks file
+
+- When I put the same hooks in a plugin and in my user settings, I see the same entries, and each finding has the same rule, setting and evidence. `test_plugin_hooks.py::test_each_hook_kind_gives_the_same_entries_and_findings_as_in_user_settings`
+- When I turn on a plugin with a command hook, I see a finding that names the cached hooks file and not the command. `test_plugin_hooks.py::test_a_plugin_command_hook_is_a_finding_that_names_the_cached_file_and_withholds_the_command`
+- When I turn on a plugin with no hooks file, I see no finding and no gap for it. `test_plugin_hooks.py::test_a_missing_hooks_file_gives_no_finding_and_no_gap`
+- When I turn on a plugin whose hooks file is invalid, too large or has no `hooks` key, I see one gap that says so. `test_plugin_hooks.py::test_each_unusable_hooks_file_gives_one_gap`
+- When I turn on a plugin whose hooks file or folder is a symbolic link, I see one gap and stay-safe reads nothing through the link. `test_plugin_hooks.py::test_a_symlinked_hooks_file_or_folder_is_not_read`
+- When I turn on a plugin whose manifest file or folder is a symbolic link, I see one gap and stay-safe reads nothing through the link. `test_plugin_hooks.py::test_a_symlinked_manifest_file_or_folder_is_not_read`
+- When I turn on a plugin whose manifest declares hooks or whose hooks file has `modules`, I see a gap for what stay-safe didn't read. A manifest `hooks` value of exactly `./hooks/hooks.json` names the file stay-safe already read and gives no gap. `test_plugin_hooks.py::test_manifest_hooks_and_modules_each_give_one_gap`
+- When I turn on a plugin with an invalid hook event, I see the same gap as for that event in my settings. `test_plugin_hooks.py::test_an_invalid_event_gives_the_same_gap_as_in_settings`
+- When my settings limit HTTP hook addresses and a plugin has an HTTP hook, its finding says the address match wasn't checked, as for a settings hook. `test_plugin_hooks.py::test_the_http_address_limit_applies_to_plugin_hooks`
+- When a plugin's hooks file has an invalid event, the Markdown gap names that plugin's hooks file. `test_plugin_hooks.py::test_a_plugin_hooks_gap_names_the_plugin_in_markdown`
+- When a plugin's ID is withheld, its hook finding, gaps and setup label say "a plugin whose name stay-safe withholds" and never show the ID. `test_plugin_hooks.py::test_a_withheld_plugin_id_stays_out_of_hook_text`
+- When I scan a plugin folder with other files in it, I see stay-safe open only its hooks file and manifest. `test_plugin_hooks.py::test_no_other_file_in_the_plugin_folder_is_opened`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
