@@ -340,3 +340,15 @@ def run_home(home, *args, cwd=None, **env):
     return subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args], cwd=cwd or home,
                           env={"HOME": str(home), "PYTHONPATH": str(ROOT), **env},
                           text=True, capture_output=True, timeout=10)
+
+
+def cached_installs(home, plugins):
+    cache = home / ".claude" / "plugins" / "cache"
+    for records in plugins.values():
+        for record in records if isinstance(records, list) else []:
+            path = record.get("installPath") if isinstance(record, dict) else None
+            if isinstance(path, str) and path.startswith("/seed-install-home/"):
+                folder = cache / path.lstrip("/")
+                folder.mkdir(parents=True, exist_ok=True)
+                record["installPath"] = str(folder)
+    return plugins
