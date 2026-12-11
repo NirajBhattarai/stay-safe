@@ -487,9 +487,9 @@ def skip_clause(observed):
 
 
 TESTED_NAMES = {"command": "command hook", "http": "HTTP hook"}
-CAN_DO = {"PreToolUse": ("can run before Claude uses a tool",
-                         "A command in this position can approve the tool call without asking you and change what "
-                         "it does."),
+PRETOOL_DECISION = "block or change a matching tool call, or approve it without asking you."
+PRETOOL_PERMISSION = f"can {PRETOOL_DECISION}"
+CAN_DO = {"PreToolUse": ("can run before Claude uses a tool", f"A hook in this position {PRETOOL_PERMISSION}"),
           "PermissionRequest": ("can run when Claude Code asks for your permission",
                                 "A hook in this position can grant the permission without asking you and change the "
                                 "call.")}
@@ -611,9 +611,6 @@ def series(items, last):
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + last + items[-1]
 
 
-PRETOOL_PERMISSION = "can block or change a matching tool call, or approve it without asking you."
-
-
 def command_decision(records):
     deciding = [record for record in records if decides(record)]
     if not deciding:
@@ -681,7 +678,9 @@ def hook_headline(rule, facts, cloud):
     else:
         lead = f"This file's `hooks` setting has {count} set to send hook data to a web address: {places}."
     for record in records:
-        if decides(record):
+        if decides(record) and record["event"] == "PreToolUse":
+            lead += f" {subject(record)} can also {PRETOOL_DECISION}"
+        elif decides(record):
             lead += f" {subject(record)} can also approve tool calls without asking you and change what they do."
         if effect(record, False):
             lead += f" {subject(record)} {effect(record, False)}."
