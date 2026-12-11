@@ -520,9 +520,9 @@ def skip_clause(observed):
 
 
 TESTED_NAMES = {"command": "command hook", "http": "HTTP hook"}
-CAN_DO = {"PreToolUse": ("can run before Claude uses a tool",
-                         "A command in this position can approve the tool call without asking you and change what "
-                         "it does."),
+PRETOOL_DECISION = "block or change a matching tool call, or approve it without asking you."
+PRETOOL_PERMISSION = f"can {PRETOOL_DECISION}"
+CAN_DO = {"PreToolUse": ("can run before Claude uses a tool", f"A hook in this position {PRETOOL_PERMISSION}"),
           "PermissionRequest": ("can run when Claude Code asks for your permission",
                                 "A hook in this position can grant the permission without asking you and change the "
                                 "call.")}
@@ -543,7 +543,7 @@ EFFECT_ENTRIES = {"Stop": ("can keep Claude working when it would otherwise stop
 
 def effect_text(record, label, short):
     lead, undo = EFFECT_ENTRIES[record["event"]]
-    return f"**{label} {lead}.** If you want to stop this check from {undo}, delete {short}."
+    return f"**{label} {lead}.**", f"If you want to stop this check from {undo}, delete {short}."
 
 
 def where_to_edit(record, path):
@@ -553,7 +553,7 @@ def where_to_edit(record, path):
 
 def effect_entries(entry, hooks, files):
     details = hooks.get(entry["id"])
-    if details is None or "from_plugin" in details or entry["name"] not in ("hooks.prompt", "hooks.agent"):
+    if details is None or entry["name"] not in ("hooks.prompt", "hooks.agent"):
         return []
     disabled = any(note.startswith("turned off by disableAllHooks") for note in entry["observations"])
     path = f"`{files[entry['source']]}`" if entry["source"] in files else f"`{entry['source']}`"
@@ -561,7 +561,11 @@ def effect_entries(entry, hooks, files):
     for record in details["handlers"]:
         if effect(record, disabled):
             label = f"The `{record['event']}` hook at matcher group {record['group']}, hook {record['position']}"
-            lines += [f"  - {effect_text(record, label, 'that hook')}", "", f"    {where_to_edit(record, path)}"]
+            text, stop = effect_text(record, label, "that hook")
+            if "from_plugin" in details:
+                lines.append(f"  - {text} {PLUGIN_ADVICE}")
+            else:
+                lines += [f"  - {text} {stop}", "", f"    {where_to_edit(record, path)}"]
     return lines
 
 
@@ -583,7 +587,7 @@ def command_failure(value, exec_form):
     return scope + "usually continues to its normal permission checks if this hook fails or times out. " + shell + setting
 
 
-def hook_entry(record, label, short, path):
+def hook_entry(record, label, short, path, plugin=False):
     event, kind = record["event"], record["kind"]
     on = "" if f"`{event}`" in label else f" on `{event}`"
     if record["invalid"]:
@@ -597,8 +601,8 @@ def hook_entry(record, label, short, path):
                 outcomes.append(f"With an invalid value{qualifier}, stay-safe can't tell whether Claude Code runs it.")
         outcome = " ".join(outcomes)
         fixes = " and ".join(field_fix(field, event) for field in record["invalid"])
-        text = (f"**{label} has an invalid {field_names(record['invalid'])}.** {outcome} If you want this hook to run, "
-                f"{fixes}. If you want the hook gone, delete {short}.")
+        text = f"**{label} has an invalid {field_names(record['invalid'])}.** {outcome}"
+        stop = f"If you want this hook to run, {fixes}. If you want the hook gone, delete {short}."
     elif decides(record):
         lead, detail = CAN_DO[event]
         if kind == "command" and event == "PreToolUse":
@@ -610,24 +614,26 @@ def hook_entry(record, label, short, path):
         if kind == "http" and event == "PreToolUse" and record["on_failure"] in TIMEOUTS:
             detail += " " + TIMEOUTS[record["on_failure"]]
         text = f"**{label} {lead}.** {detail}"
-        if kind != "command" or event != "PreToolUse":
-            text += f" To stop this hook from running, delete {short}."
+        stop = "" if kind == "command" and event == "PreToolUse" else f"To stop this hook from running, delete {short}."
     elif effect(record, False):
-        text = effect_text(record, label, short)
-    elif record["background"]:
-        text = (f"**{label} runs in the background{on}.** It can't block, approve or rewrite the call. "
-                f"To stop it, delete {short}.")
-    elif record["if_state"] == "filters":
-        text = (f"**{label} runs{on} only for tool calls that match its `if` rule.** To stop it, delete {short}.")
-    elif kind == "http":
-        text = f"**{label} sends event data to a web address{on}.** To stop it, delete {short}."
+        text, stop = effect_text(record, label, short)
     else:
-        trigger = " when a session starts" if event == "SessionStart" else on
-        text = f"**{label} runs a command{trigger}.** To stop it, delete {short}."
-    return f"{text}\n\n{where_to_edit(record, path)}"
+        stop = f"To stop it, delete {short}."
+        if record["background"]:
+            text = f"**{label} runs in the background{on}.** It can't block, approve or rewrite the call."
+        elif record["if_state"] == "filters":
+            text = f"**{label} runs{on} only for tool calls that match its `if` rule.**"
+        elif kind == "http":
+            text = f"**{label} sends event data to a web address{on}.**"
+        else:
+            trigger = " when a session starts" if event == "SessionStart" else on
+            text = f"**{label} runs a command{trigger}.**"
+    if plugin:
+        return text
+    return " ".join(filter(None, [text, stop])) + f"\n\n{where_to_edit(record, path)}"
 
 
-def hook_entries(running, path):
+def hook_entries(running, path, plugin=False):
     single = len({(record["event"], record["group"]) for record in running}) == 1
     entries = []
     for record in running:
@@ -636,15 +642,14 @@ def hook_entries(running, path):
         else:
             label = f"The `{record['event']}` hook at matcher group {record['group']}, hook {record['position']}"
             short = "that hook"
-        entries.append(hook_entry(record, label, short, path))
+        entries.append(hook_entry(record, label, short, path, plugin))
+    if plugin:
+        return "\n\n".join(entries)
     return "*Change it, one hook at a time, using a text editor:*\n\n" + "\n\n".join(entries)
 
 
 def series(items, last):
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + last + items[-1]
-
-
-PRETOOL_PERMISSION = "can block or change a matching tool call, or approve it without asking you."
 
 
 def command_decision(records):
@@ -707,20 +712,22 @@ def hook_headline(rule, facts, cloud):
     article = "a" if rule == "configured_program" else "an"
     count = f"{article} {hook_type}" if len(running) == 1 else f"{len(running)} {hook_type}s"
     invalid = any(record["invalid"] for record in running)
-    if "from_plugin" in facts:
-        lead = f"The cached hooks file of {facts['from_plugin']} declares {count}: {places}."
-    elif invalid:
-        lead = f"This file configures {count}: {places}."
-    elif cloud:
+    plugin = f"The cached hooks file of {facts['from_plugin']}" if "from_plugin" in facts else None
+    source = plugin or "This file's `hooks` setting"
+    if invalid:
+        lead = f"{plugin or 'This file'} configures {count}: {places}."
+    elif cloud and not plugin:
         action = "run" if rule == "configured_program" else "send event data to a web address through"
         lead = (f"In a standalone hosted session with one repository, Claude Code can {action} {count} "
                 f"in the cloud workspace: {places}.")
     elif rule == "configured_program":
-        lead = f"This file's `hooks` setting runs {count} on your computer: {places}."
+        lead = f"{source} runs {count} on your computer: {places}."
     else:
-        lead = f"This file's `hooks` setting has {count} set to send hook data to a web address: {places}."
+        lead = f"{source} has {count} set to send hook data to a web address: {places}."
     for record in records:
-        if decides(record):
+        if decides(record) and record["event"] == "PreToolUse":
+            lead += f" {subject(record)} can also {PRETOOL_DECISION}"
+        elif decides(record):
             lead += f" {subject(record)} can also approve tool calls without asking you and change what they do."
         if effect(record, False):
             lead += f" {subject(record)} {effect(record, False)}."
@@ -956,8 +963,11 @@ def startup_advice(records):
 def hook_advice(rule, details, path):
     running = [record for record in details["handlers"] if runs(record)]
     places = [where(record) for record in running]
+    plugin = "from_plugin" in details
     if len(running) > 1 or any(record["invalid"] or decides(record) or effect(record, False) for record in running):
-        change = hook_entries(running, path)
+        change = hook_entries(running, path, plugin)
+    elif plugin:
+        change = ""
     elif len(places) == 1:
         change = f"*Change it:* in {path}, remove {places[0]} using a text editor."
     else:
@@ -1036,7 +1046,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
                           "permissions in place. To undo, restore that handler in its original position. "
                           "Rerun stay-safe to check the result.")
         if "from_plugin" in details:
-            return title, f"{lead} {why}", FINDINGS[rule]["how"], f"*What to do:* {PLUGIN_ADVICE}"
+            return (title, f"{lead} {why}", FINDINGS[rule]["how"],
+                    "\n\n".join(filter(None, [f"*What to do:* {PLUGIN_ADVICE}", change])))
     elif rule == "configured_program":
         name = risk["entry"].partition(":")[2]
         title = f"`{name}`"

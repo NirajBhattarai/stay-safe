@@ -75,6 +75,16 @@ class PluginHookTests(PluginHookCase):
         self.assertEqual({rule for rule, _, _ in findings(report, "plugin-1")},
                          {"configured_program", "network_access"})
 
+        def leads(data, source, label):
+            return sorted((r["rule"], r["explanation"].replace(label, "SOURCE")) for r in data["risks"]
+                          if r["entry"].startswith(source))
+
+        self.assertEqual(leads(report, "plugin-1", f"The cached hooks file of {LABEL}"),
+                         leads(direct, "settings-1", "This file's `hooks` setting"))
+        self.assertEqual([lead.partition(":")[0] for _, lead in leads(direct, "settings-1", "This file's `hooks` setting")],
+                         ["SOURCE runs a command hook on your computer",
+                          "SOURCE has an HTTP hook set to send hook data to a web address"])
+
         def capability(home, folder):
             shown = run_home(home, "--agent", "claude", "--format", "markdown", cwd=folder).stdout
             line = next(line for line in shown.splitlines() if line.startswith("**Hook 1 can"))
@@ -89,7 +99,8 @@ class PluginHookTests(PluginHookCase):
         run, report, gaps = self.scan(home, folder)
         risk, = report["risks"]
         self.assertTrue(risk["explanation"].startswith(
-            f"The cached hooks file of {LABEL} declares a command hook: on `PreToolUse` (matcher group 1, hook 1)."))
+            f"The cached hooks file of {LABEL} runs a command hook on your computer: on `PreToolUse` (matcher group 1, "
+            "hook 1)."))
         markdown = run_home(home, "--agent", "claude", "--format", "markdown", cwd=folder).stdout
         self.assertIn("**Plugin file `hooks/hooks.json (cached copy of convex@seed-market)` (`plugin-1`)**", markdown)
         self.assertIn(f"This hook is in the cached hooks file of {LABEL}.", markdown)
@@ -100,6 +111,46 @@ class PluginHookTests(PluginHookCase):
                 self.assertNotIn(private, shown.stdout + shown.stderr)
         self.assertNotIn("delete that hook", markdown)
         self.assertNotIn("delete hook", markdown)
+
+    def test_a_plugin_agent_hook_keeps_its_capability_sentence_in_markdown(self):
+        stop = {"Stop": [{"hooks": [{"type": "agent", "prompt": "seed-agent"}]}]}
+        home, folder, _ = self.case("agent-plugin", hooks={"hooks": stop})
+        home2, folder2, _ = self.case("agent-settings", user={"enabledPlugins": {}, "hooks": stop})
+        plugin = run_home(home, "--agent", "claude", "--format", "markdown", cwd=folder).stdout
+        settings = run_home(home2, "--agent", "claude", "--format", "markdown", cwd=folder2).stdout
+        sentence = "**The `Stop` hook at matcher group 1, hook 1 can keep Claude working when it would otherwise stop.**"
+        self.assertIn(f"{sentence} If you want to stop this check from sending Claude back to work, delete that hook.",
+                      settings)
+        self.assertIn("**Where to edit:**", settings)
+        self.assertIn(f"{sentence} Keep this plugin on if you trust what its hooks do. To stop them, set the plugin to "
+                      "`false` under `enabledPlugins` using a text editor.", plugin)
+        self.assertNotIn("delete that hook", plugin)
+        self.assertNotIn("**Where to edit:**", plugin)
+
+    def test_a_plugin_pretool_command_finding_explains_it_as_settings_do_in_markdown(self):
+        pretool = {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "seed-command"}]}]}
+        home, folder, _ = self.case("pretool-plugin", hooks={"hooks": pretool})
+        home2, folder2, _ = self.case("pretool-settings", user={"enabledPlugins": {}, "hooks": pretool})
+
+        def paragraphs(home, folder):
+            shown = run_home(home, "--agent", "claude", "--format", "markdown", cwd=folder).stdout
+            block = shown.split("### Claude Code finding 1", 1)[1].split("\n## ", 1)[0]
+            return [part.strip() for part in block.split("\n\n") if part.strip()]
+
+        plugin, settings = paragraphs(home, folder), paragraphs(home2, folder2)
+        failure = ("**Hook 1 can run before Claude uses a tool.** Outside Code Mode, Claude Code 2.1.295 or later "
+                   "usually continues to its normal permission checks if this hook fails or times out. With "
+                   "`onFailure` unset, some Windows shell hooks block instead when Git Bash is missing. "
+                   '`"onFailure": "block"` stops the call instead.')
+        self.assertIn(failure, settings)
+        self.assertIn(failure, plugin)
+        self.assertFalse([part for part in plugin if part.startswith(("**Where to edit:**", "*Check:*", "*Change it"))])
+        settings_only = ("*What to do:*", "*Change it", "**Where to edit:**", "*Check:*")
+        expected = [part.replace(" If that command", f" This hook is in the cached hooks file of {LABEL}. If that command")
+                    .replace("`settings-1:hooks`", "`plugin-1:hooks`")
+                    for part in settings if not part.startswith(settings_only)]
+        self.assertEqual([part for part in plugin if not part.startswith("*What to do:*")], expected)
+        self.assertTrue(plugin[plugin.index(failure) - 1].startswith("*What to do:* Keep this plugin on"))
 
     def test_a_missing_hooks_file_gives_no_finding_and_no_gap(self):
         home, folder, _ = self.case("none")
@@ -114,6 +165,21 @@ class PluginHookTests(PluginHookCase):
                 home, folder, _ = self.case(name, hooks=content)
                 run, report, gaps = self.scan(home, folder)
                 self.assertEqual((run.returncode, report["risks"], gaps), (2, [], [gap]))
+
+    def test_a_hooks_file_that_is_not_a_regular_file_is_not_read(self):
+        home, folder, install = self.case("fifo")
+        (install / "hooks").mkdir()
+        fifo = install / "hooks" / "hooks.json"
+        os.mkfifo(fifo)
+        reader = os.open(fifo, os.O_RDONLY | os.O_NONBLOCK)
+        writer = os.open(fifo, os.O_WRONLY | os.O_NONBLOCK)
+        try:
+            os.write(writer, json.dumps({"hooks": {"PreToolUse": HOOKS["PreToolUse"]}}).encode())
+            run, report, gaps = self.scan(home, folder)
+        finally:
+            os.close(writer)
+            os.close(reader)
+        self.assertEqual((report["risks"], gaps), ([], [FILE_UNREAD]))
 
     def test_a_symlinked_hooks_file_or_folder_is_not_read(self):
         for name in ("file", "folder"):
@@ -222,7 +288,7 @@ class PluginHookTests(PluginHookCase):
         run, report, gaps = self.scan(home, folder)
         risk, = [r for r in report["risks"] if r["entry"].startswith("plugin-1")]
         withheld = "a plugin whose name stay-safe withholds"
-        self.assertIn(f"The cached hooks file of {withheld} declares", risk["explanation"])
+        self.assertIn(f"The cached hooks file of {withheld} runs a command hook on your computer", risk["explanation"])
         self.assertIn(f"plugin-1: The cached manifest of {withheld} declares hooks", " ".join(gaps))
         markdown = run_home(home, "--agent", "claude", "--format", "markdown", cwd=folder).stdout
         self.assertIn(f"`hooks/hooks.json (cached copy of {withheld})` (`plugin-1`)", markdown)

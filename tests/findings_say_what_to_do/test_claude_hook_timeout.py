@@ -27,8 +27,8 @@ class HttpHookTimeoutTests(ConfigCase):
                 finding, = items(section(run.stdout, "Claude Code findings").split("\n\n", 1)[1])
                 entry = next(part for part in finding.split("\n\n") if part.startswith("**Hook 1"))
                 self.assertEqual(entry, (
-                    "**Hook 1 can run before Claude uses a tool.** A command in this position can approve the tool "
-                    f"call without asking you and change what it does. {sentence} "
+                    "**Hook 1 can run before Claude uses a tool.** A hook in this position can block or change a "
+                    f"matching tool call, or approve it without asking you. {sentence} "
                     "To stop this hook from running, delete hook 1."))
                 self.assertNotIn(other, run.stdout)
                 self.assertNotIn("private-gate", run.stdout + run.stderr)
