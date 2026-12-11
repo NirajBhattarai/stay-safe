@@ -512,9 +512,9 @@ def skip_clause(observed):
 
 
 TESTED_NAMES = {"command": "command hook", "http": "HTTP hook"}
-CAN_DO = {"PreToolUse": ("can run before Claude uses a tool",
-                         "A command in this position can approve the tool call without asking you and change what "
-                         "it does."),
+PRETOOL_DECISION = "block or change a matching tool call, or approve it without asking you."
+PRETOOL_PERMISSION = f"can {PRETOOL_DECISION}"
+CAN_DO = {"PreToolUse": ("can run before Claude uses a tool", f"A hook in this position {PRETOOL_PERMISSION}"),
           "PermissionRequest": ("can run when Claude Code asks for your permission",
                                 "A hook in this position can grant the permission without asking you and change the "
                                 "call.")}
@@ -636,9 +636,6 @@ def series(items, last):
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + last + items[-1]
 
 
-PRETOOL_PERMISSION = "can block or change a matching tool call, or approve it without asking you."
-
-
 def command_decision(records):
     deciding = [record for record in records if decides(record)]
     if not deciding:
@@ -712,7 +709,9 @@ def hook_headline(rule, facts, cloud):
     else:
         lead = f"This file's `hooks` setting has {count} set to send hook data to a web address: {places}."
     for record in records:
-        if decides(record):
+        if decides(record) and record["event"] == "PreToolUse":
+            lead += f" {subject(record)} can also {PRETOOL_DECISION}"
+        elif decides(record):
             lead += f" {subject(record)} can also approve tool calls without asking you and change what they do."
         if effect(record, False):
             lead += f" {subject(record)} {effect(record, False)}."
@@ -898,6 +897,12 @@ def sandbox_mode_change(source, entries, gaps, discovered_files, project_unread)
     if enabled == "invalid":
         field = "sandbox" if f"{broken}: sandbox must be a table." in gaps else "sandbox.enabled"
         place = discovered_files[broken] if discovered_files else "this file"
+        valid = [other for other in sources if sandbox_setting("enabled", (other,), entries, gaps)[0] != "invalid"]
+        if found := whole_bash_deny(valid, entries):
+            return (f" stay-safe can't read {field} in {place}. Rule {found[1]} in permissions.deny in "
+                    f"{discovered_files[found[0]]} still denies all of Bash. If that rule applies after you switch to "
+                    f"default, it keeps Bash blocked, including sandboxed commands. Correct {field} in {place} using a "
+                    f"text editor and run stay-safe again.{override_check}")
         return (f" stay-safe can't read {field} in {place}, so it can't tell whether eligible sandboxed Bash commands "
                 f"could still run without a prompt after you switch to default. Correct {field} in {place} using a "
                 f"text editor and run stay-safe again.{override_check}")
