@@ -2,7 +2,7 @@ import os
 import re
 from pathlib import Path
 
-from .claude import (OUTSIDE_CACHE, read_plugin_hooks, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
+from .claude import (OUTSIDE_CACHE, read_plugin_hooks, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link
@@ -1000,8 +1000,6 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
                 "*What to do:* Run `claude --version`. If the session uses bypass, change the setting or startup "
                 "flag that selects it for that version. Keep bypass only for work you intend to run unattended "
                 "with access you control.")
-    if details is not None and "from_plugin" in details:
-        return title, f"{lead} {why}", FINDINGS[rule]["how"], f"*What to do:* {what}"
     if details is not None:
         what, change, check, why = hook_advice(rule, details, path)
         if rule == "configured_program":
@@ -1013,6 +1011,9 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
                 named = sum(decides(record) for record in records) if permission else 0
                 trust = hook_trust(running, details["project"], cloud, named=named)
                 lead = f"**{title}**" + (f" {permission}" if permission else "") + trust
+                if "from_plugin" in details:
+                    held = "This hook is" if len(running) == 1 else "These hooks are"
+                    lead += f" {held} in the cached hooks file of {details['from_plugin']}."
             startup = [r for r in running if r["event"] == "SessionStart" and not r["invalid"]]
             if details["project"] and startup:
                 prefix = what + "\n\n" if decision or any(r["invalid"] for r in running) else ""
@@ -1020,6 +1021,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
                 check += (" Preview the edit before saving. Remove only the chosen handler and leave the other hooks and "
                           "permissions in place. To undo, restore that handler in its original position. "
                           "Rerun stay-safe to check the result.")
+        if "from_plugin" in details:
+            return title, f"{lead} {why}", FINDINGS[rule]["how"], f"*What to do:* {PLUGIN_ADVICE}"
     elif rule == "configured_program":
         name = risk["entry"].partition(":")[2]
         title = f"`{name}`"
@@ -1106,10 +1109,15 @@ def flag_winner(source, entries):
     return None
 
 
+PLUGIN_OWN_GAPS = tuple(text.partition("{0}")[0] for text in (
+    PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD))
+
+
 def gap(text, files, entries, gaps):
     source, separator, message = text.partition(": ")
-    if not (separator and source.startswith("settings-")):
+    if not (separator and source.startswith(("settings-", "plugin-"))):
         source, message = None, text
+    plugin = source is not None and source.startswith("plugin-")
     lead_step = GIT_LOCAL_GAPS.get(message) or GAPS.get(message)
     if message.startswith(AUTO_MODE_GAP):
         lead, step = GAPS[AUTO_MODE_GAP]
@@ -1150,7 +1158,9 @@ def gap(text, files, entries, gaps):
         place = f"in `hooks.{event}`, matcher group {group}" + (f", hook{'s' if ' ' in hooks else ''} {hooks}" if hooks else "")
         step = matcher_step(event) if field == "matcher" else f"Set `{field}` to {FIELD_TABLE[field].expected}, or remove it."
         lead_step = (f"**Not checked: `{field}`.** `{field}` {place} {reason}",
-                     step + " Use a text editor.")
+                     "Review the `hooks` block yourself." if plugin else step + " Use a text editor.")
+    if plugin and message.startswith(PLUGIN_OWN_GAPS):
+        source = None
     lead, step = lead_step or (UNKNOWN[0].format(message), UNKNOWN[1])
     return f"{lead}\n\n*What to do:* {step}" + (f"\n\n*File `{files.get(source, source)}`*" if source else "")
 
