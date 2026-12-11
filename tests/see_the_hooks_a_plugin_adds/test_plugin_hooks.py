@@ -29,15 +29,15 @@ MANIFEST_UNREAD = ("plugin-1: stay-safe couldn't read the cached manifest of " +
 
 
 class PluginHookCase(ConfigCase):
-    def case(self, name, hooks=None, manifest=None, user=None):
+    def case(self, name, hooks=None, manifest=None, user=None, plugin=PLUGIN):
         root = self.root / name
         root.mkdir()
-        home = agent_home(root, claude=json.dumps({**BASE, "enabledPlugins": {PLUGIN: True}, **(user or {})}))
+        home = agent_home(root, claude=json.dumps({**BASE, "enabledPlugins": {plugin: True}, **(user or {})}))
         plugins = home / ".claude" / "plugins"
         install = plugins / "cache" / "seed-market" / "convex" / "1.0.0"
         install.mkdir(parents=True)
         (plugins / "installed_plugins.json").write_text(
-            json.dumps({"plugins": {PLUGIN: [{"scope": "user", "installPath": str(install)}]}}), encoding="utf-8")
+            json.dumps({"plugins": {plugin: [{"scope": "user", "installPath": str(install)}]}}), encoding="utf-8")
         for relative, content in (("hooks/hooks.json", hooks), (".claude-plugin/plugin.json", manifest)):
             if content is not None:
                 (install / relative).parent.mkdir()
@@ -75,6 +75,15 @@ class PluginHookTests(PluginHookCase):
         self.assertEqual({rule for rule, _, _ in findings(report, "plugin-1")},
                          {"configured_program", "network_access"})
 
+        def capability(home, folder):
+            shown = run_home(home, "--agent", "claude", "--format", "markdown", cwd=folder).stdout
+            line = next(line for line in shown.splitlines() if line.startswith("**Hook 1 can"))
+            return line.partition(" If that command")[0]
+
+        settings = capability(home2, folder2)
+        self.assertIn("Before the tool runs, the hook receives its name and arguments.", settings)
+        self.assertEqual(capability(home, folder), f"{settings} This hook is in the cached hooks file of {LABEL}.")
+
     def test_a_plugin_command_hook_is_a_finding_that_names_the_cached_file_and_withholds_the_command(self):
         home, folder, install = self.case("command", hooks={"hooks": {"PreToolUse": HOOKS["PreToolUse"]}})
         run, report, gaps = self.scan(home, folder)
@@ -83,6 +92,8 @@ class PluginHookTests(PluginHookCase):
             f"The cached hooks file of {LABEL} declares a command hook: on `PreToolUse` (matcher group 1, hook 1)."))
         markdown = run_home(home, "--agent", "claude", "--format", "markdown", cwd=folder).stdout
         self.assertIn("**Plugin file `hooks/hooks.json (cached copy of convex@seed-market)` (`plugin-1`)**", markdown)
+        self.assertIn(f"This hook is in the cached hooks file of {LABEL}.", markdown)
+        self.assertIn("set the plugin to `false` under `enabledPlugins`", markdown)
         for arguments in ((), ("--format", "markdown"), ("--format", "json"), ("--format", "sarif")):
             shown = run_home(home, *arguments, cwd=folder)
             for private in ("seed-command", "seed-script", str(install)):
@@ -119,10 +130,29 @@ class PluginHookTests(PluginHookCase):
                 run, report, gaps = self.scan(home, folder)
                 self.assertEqual((report["risks"], gaps), ([], [FILE_UNREAD]))
 
+    def test_a_symlinked_manifest_file_or_folder_is_not_read(self):
+        for name in ("file", "folder"):
+            with self.subTest(name=name):
+                home, folder, install = self.case(f"manifest-link-{name}", hooks={"hooks": {}})
+                outside = self.root / f"manifest-outside-{name}"
+                outside.mkdir()
+                (outside / "plugin.json").write_text(json.dumps({"hooks": {}}), encoding="utf-8")
+                if name == "folder":
+                    (install / ".claude-plugin").symlink_to(outside)
+                else:
+                    (install / ".claude-plugin").mkdir()
+                    (install / ".claude-plugin" / "plugin.json").symlink_to(outside / "plugin.json")
+                run, report, gaps = self.scan(home, folder)
+                self.assertEqual(gaps, [MANIFEST_UNREAD])
+
     def test_manifest_hooks_and_modules_each_give_one_gap(self):
         for name, hooks, manifest, expected in (
             ("neither", {"hooks": {}}, {"name": "convex"}, []),
             ("manifest", {"hooks": {}}, {"hooks": {}}, [MANIFEST]),
+            ("standard path", {"hooks": {}}, {"hooks": "./hooks/hooks.json"}, []),
+            ("other path", {"hooks": {}}, {"hooks": "./config/extra-hooks.json"}, [MANIFEST]),
+            ("path without dot", {"hooks": {}}, {"hooks": "hooks/hooks.json"}, [MANIFEST]),
+            ("standard path in a list", {"hooks": {}}, {"hooks": ["./hooks/hooks.json"]}, [MANIFEST]),
             ("modules", {"hooks": {}, "modules": []}, None, [MODULES]),
             ("modules only", {"modules": []}, None, [MODULES]),
             ("bad manifest", None, "{bad", [MANIFEST_UNREAD]),
@@ -162,3 +192,42 @@ class PluginHookTests(PluginHookCase):
                 os.chdir(previous)
         self.assertEqual(sorted(path.relative_to(install).as_posix() for path in opened if install in path.parents),
                          [".claude-plugin/plugin.json", "hooks/hooks.json"])
+
+    def test_the_http_address_limit_applies_to_plugin_hooks(self):
+        http = {"PostToolUse": HOOKS["PostToolUse"]}
+        limit = {"allowedHttpHookUrls": ["https://other.example/*"]}
+        home, folder, _ = self.case("limit-plugin", hooks={"hooks": http}, user=limit)
+        home2, folder2, _ = self.case("limit-settings", user={"enabledPlugins": {}, "hooks": http, **limit})
+        sentence = ("`allowedHttpHookUrls` is set, so Claude Code sends only if the address matches it; stay-safe "
+                    "didn't check whether it does.")
+        for data, source in ((self.scan(home, folder)[1], "plugin-1"), (self.scan(home2, folder2)[1], "settings-1")):
+            with self.subTest(source=source):
+                risk, = [r for r in data["risks"] if r["entry"].startswith(source)]
+                self.assertEqual(risk["rule"], "network_access")
+                self.assertIn(sentence, risk["explanation"])
+
+    def test_a_plugin_hooks_gap_names_the_plugin_in_markdown(self):
+        home, folder, _ = self.case("gap-markdown", hooks={"hooks": {"NotAnEvent": []}})
+        for arguments in (("--format", "markdown"), ()):
+            with self.subTest(arguments=arguments):
+                shown = run_home(home, "--agent", "claude", *arguments, cwd=folder).stdout
+                self.assertIn("Not checked: a hook event.", shown)
+                self.assertIn("hooks/hooks.json (cached copy of convex@seed-market)", shown.split("Not checked: a hook event.", 1)[1])
+                self.assertNotIn("plugin-1:", shown)
+
+    def test_a_withheld_plugin_id_stays_out_of_hook_text(self):
+        plugin = "seed-private@seed-market@x"
+        hooks = {"hooks": {"NotAnEvent": [], "PreToolUse": HOOKS["PreToolUse"]}}
+        home, folder, _ = self.case("withheld", hooks=hooks, manifest={"hooks": {}}, plugin=plugin)
+        run, report, gaps = self.scan(home, folder)
+        risk, = [r for r in report["risks"] if r["entry"].startswith("plugin-1")]
+        withheld = "a plugin whose name stay-safe withholds"
+        self.assertIn(f"The cached hooks file of {withheld} declares", risk["explanation"])
+        self.assertIn(f"plugin-1: The cached manifest of {withheld} declares hooks", " ".join(gaps))
+        markdown = run_home(home, "--agent", "claude", "--format", "markdown", cwd=folder).stdout
+        self.assertIn(f"`hooks/hooks.json (cached copy of {withheld})` (`plugin-1`)", markdown)
+        self.assertIn(f"This hook is in the cached hooks file of {withheld}.", markdown)
+        for arguments in ((), ("--format", "markdown"), ("--format", "json"), ("--format", "sarif")):
+            with self.subTest(arguments=arguments):
+                shown = run_home(home, "--agent", "claude", *arguments, cwd=folder)
+                self.assertNotIn("seed-private", shown.stdout + shown.stderr)

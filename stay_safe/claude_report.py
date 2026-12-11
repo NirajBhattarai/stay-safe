@@ -2,7 +2,7 @@ import os
 import re
 from pathlib import Path
 
-from .claude import (OUTSIDE_CACHE, read_plugin_hooks, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
+from .claude import (OUTSIDE_CACHE, read_plugin_hooks, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link
@@ -48,6 +48,7 @@ LOCAL_GIT = {(place, status): local_git_message(place, status)
 GIT_LOCAL_GAPS = dict(LOCAL_GIT.values())
 LOCAL_LOCATION_GAP = ("The location of .claude/settings.local.json could not be checked. "
                       "Repository metadata or the settings folder was inaccessible or invalid.")
+LOCAL_GAPS = {PROJECT_LOCAL_GAP, LOCAL_LOCATION_GAP, *ROOT_LOCAL_GAPS.values(), *GIT_LOCAL_GAPS}
 MCP_JSON_GAP = (".mcp.json is present and was not inspected. It can make Claude Code start programs or connect to "
                 "servers. claude -p can do that without asking, even in a folder you never trusted.")
 SCOPE = [
@@ -294,7 +295,7 @@ WORDS = {"default": "`default` (asks before most actions)", "manual": "`manual` 
          COLON_TEXT: "Claude Code reads its `:*` as text"}
 
 
-def match_installs(turned_on, records, home, label, local):
+def match_installs(turned_on, records, home, label, origins):
     try:
         folder = without_trailing_slash(str(Path(".").resolve(strict=True)))
     except OSError:
@@ -303,10 +304,10 @@ def match_installs(turned_on, records, home, label, local):
     for entry in turned_on:
         plugin = entry["facts"]["plugin"]
         found = records.get(plugin, [])
-        if problem := unread_origin(plugin, local):
-            problems.append(problem)
-            continue
         if found is None:
+            continue
+        if problem := unread_origin(plugin, origins):
+            problems.append(problem)
             continue
         record, problem = project_record(found, folder, plugin, f"{label}/{RECORD_FILE}")
         entry["facts"]["install_record"] = record
@@ -350,7 +351,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     provenance = identify(hashes=hashes)
     repo_locations = {}
     competing_rules = {}
-    marketplaces = set()
+    marketplaces = {}
     for index, path in enumerate(paths, 1):
         source = f"settings-{index}"
         selected = (repo_files or {}).get(path)
@@ -406,8 +407,16 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         else:
             risk["explanation"] = headline(risk, entry["facts"])
         if entry["kind"] == "allow rule":
+            elsewhere = None
+            if (discovered_files and source_scopes.get(entry["source"]) == "project"
+                    and entry["observations"][0] == "tool: Bash" and not blocked_allowance(risk)):
+                elsewhere = whole_bash_deny([other for other in discovered_files if other != entry["source"]], by_id)
+            if elsewhere:
+                risk["configured_evidence"].append(
+                    f"blocked by deny rule {elsewhere[1]} in {discovered_files[elsewhere[0]]}")
             risk["explanation"] = deny_headline(risk)
-            risk["explanation"] += competing_rule_note(entry["source"], competing_rules, discovered, blocked_allowance(risk))
+            risk["explanation"] += competing_rule_note(entry["source"], competing_rules, discovered,
+                                                       blocked_allowance(risk), elsewhere[0] if elsewhere else None)
         if risk["rule"] == "commands_without_prompts":
             source = entry["source"]
             if source_scopes.get(source) == "project":
@@ -416,10 +425,16 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                 risk["explanation"] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
         elif entry["kind"] == "allow rule" and CREDENTIAL_NOTE not in risk["configured_evidence"]:
             blocked = blocked_allowance(risk)
-            if blocked:
+            other_file = blocked_elsewhere(risk)
+            if blocked or other_file:
                 number = entry["name"].rsplit(".", 1)[1]
-                risk["advice"] = (f"Leave `{blocked[2]}` in `permissions.deny` to keep it blocked. You can "
-                                  f"remove rule {number} from `permissions.allow` without lifting the block.")
+                if blocked:
+                    kept = f"Leave `{blocked[2]}` in `permissions.deny` to keep it blocked."
+                    block = "the block"
+                else:
+                    kept = f"Leave rule {other_file[1]} in `permissions.deny` in `{other_file[2]}` to keep Bash blocked."
+                    block = "that block"
+                risk["advice"] = f"{kept} You can remove rule {number} from `permissions.allow` without lifting {block}."
                 if COLON_TEXT in risk["configured_evidence"]:
                     risk["advice"] += " " + COLON_EDIT
             elif scope(risk) == "broad: every command":
@@ -452,6 +467,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         gaps.append(GAP)
     return {**({"_repo_locations": repo_locations} if repo_locations else {}),
             "format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": list(CLOUD_SCOPE if cloud else SCOPE),
+            "_sandbox_off": sandbox_off_sources(discovered_files, by_id, gaps, sources_read),
             "_cloud": cloud,
             "file_inspection": "incomplete" if gaps else "complete for supported fields", "sources_read": sources_read,
             "catalog": [{k: v for k, v in entry.items() if k != "facts"} for entry in entries],
@@ -554,6 +570,17 @@ def field_fix(field, event):
     return step[0].lower() + step[1:].removesuffix(".")
 
 
+def command_failure(value, exec_form):
+    setting = '`"onFailure": "block"` stops the call instead.'
+    scope = "Outside Code Mode, Claude Code 2.1.295 or later "
+    if value == "block":
+        return scope + "blocks the matching call if this hook fails or times out."
+    if value == "continue":
+        return scope + "continues to its normal permission checks if this hook fails or times out. " + setting
+    shell = "" if exec_form else "With `onFailure` unset, some Windows shell hooks block instead when Git Bash is missing. "
+    return scope + "usually continues to its normal permission checks if this hook fails or times out. " + shell + setting
+
+
 def hook_entry(record, label, short, path):
     event, kind = record["event"], record["kind"]
     on = "" if f"`{event}`" in label else f" on `{event}`"
@@ -572,11 +599,17 @@ def hook_entry(record, label, short, path):
                 f"{fixes}. If you want the hook gone, delete {short}.")
     elif decides(record):
         lead, detail = CAN_DO[event]
-        if kind == "command" and record["if_state"] == "filters":
+        if kind == "command" and event == "PreToolUse":
+            detail = command_failure(record["on_failure"], record["exec"])
+            if record["if_state"] == "filters":
+                detail = "It runs only for tool calls that match its `if` rule. " + detail
+        elif kind == "command" and record["if_state"] == "filters":
             detail += " It runs only for tool calls that match its `if` rule."
         if kind == "http" and event == "PreToolUse" and record["on_failure"] in TIMEOUTS:
             detail += " " + TIMEOUTS[record["on_failure"]]
-        text = f"**{label} {lead}.** {detail} To stop this hook from running, delete {short}."
+        text = f"**{label} {lead}.** {detail}"
+        if kind != "command" or event != "PreToolUse":
+            text += f" To stop this hook from running, delete {short}."
     elif effect(record, False):
         text = effect_text(record, label, short)
     elif record["background"]:
@@ -609,10 +642,14 @@ def series(items, last):
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + last + items[-1]
 
 
+PRETOOL_PERMISSION = "can block or change a matching tool call, or approve it without asking you."
+
+
 def command_decision(records):
     deciding = [record for record in records if decides(record)]
     if not deciding:
         return None
+    pretool = [record for record in deciding if record["event"] == "PreToolUse"]
     if len(deciding) == 1:
         record = deciding[0]
         position, group, event = record["position"], record["group"], record["event"]
@@ -620,21 +657,40 @@ def command_decision(records):
         if sum(other["position"] == position for other in records) > 1:
             who += f" in group {group} under `hooks.{event}`"
         group_name = "the first group" if group == 1 else f"group {group}"
-        action = (f"If you don’t want hook {position} to make that decision, remove hook {position} "
+        choice = "this program reviewing those calls" if pretool else f"hook {position} to make that decision"
+        action = (f"If you don’t want {choice}, remove hook {position} "
                   f"from {group_name} under `hooks.{event}`.")
     else:
         who = "Two hooks" if len(deciding) == 2 else f"{len(deciding)} hooks"
-        action = "Remove any hook you don’t want making that decision. Each entry below shows where to edit."
-    return f"{who} can change a matching tool call or approve it without asking you.", action
+        action = ("If you don’t want a program reviewing those calls, remove only its hook. Each entry below shows where to edit."
+                  if pretool else "Remove any hook you don’t want making that decision. Each entry below shows where to edit.")
+    shared = f"{who} can change a matching tool call or approve it without asking you."
+    if not pretool:
+        return shared, action, ""
+    where = "check the program named in `command` and any rules it uses."
+    if len(pretool) != len(deciding):
+        which, check = ("a", "that hook is") if len(pretool) == 1 else ("each", "each of those hooks is")
+        return (shared, action,
+                f"Before the tool runs, {which} matching `PreToolUse` hook receives the tool name and arguments "
+                f"and can also block the call. To see what {check} set up to do, {where}")
+    others = any(runs(record) and not decides(record) for record in records)
+    subject = ("the hook receives" if len(pretool) == 1 else
+               "each matching `PreToolUse` hook receives" if others else "each matching hook receives")
+    check = "this hook is" if len(pretool) == 1 else "each of those hooks is" if others else "each hook is"
+    detail = f"Before the tool runs, {subject} its name and arguments. To see what {check} set up to do, {where}"
+    return f"{who} {PRETOOL_PERMISSION}", action, detail
 
 
 PLUGIN_ADVICE = ("Keep this plugin on if you trust what its hooks do. To stop them, set the plugin to `false` under "
                  "`enabledPlugins` using a text editor.")
 
 
-def hook_trust(running, project, cloud):
+def hook_trust(running, project, cloud, *, named=0):
     if project and not cloud:
         if all(not record["invalid"] for record in running):
+            if named:
+                return TRUST.format("this hook" if len(running) == 1 else
+                                    "these hooks" if len(running) == named else "every hook in this file")
             return TRUST.format("it" if len(running) == 1 else "them")
         if any(not record["invalid"] for record in running):
             return TRUST.format("valid hooks")
@@ -672,7 +728,7 @@ def hook_headline(rule, facts, cloud):
             for observed, fields in invalid_field_groups(record):
                 lead += f" {subject(record)} has an invalid {field_names(fields)}{skip_clause(observed)}."
             continue
-        if record["background"]:
+        if record["background"] and runs(record):
             lead += f" {subject(record)} runs in the background, so it can't block, approve or rewrite the call."
         if record["if_state"] == "filters":
             lead += f" {subject(record)} runs only for tool calls that match its `if` rule."
@@ -725,6 +781,7 @@ def headline(risk, facts):
 
 
 BLOCKED = re.compile(r"blocked by deny rule (\d+) \(`(.+)`\)")
+BLOCKED_ELSEWHERE = re.compile(r"blocked by deny rule (\d+) in (.+)")
 SCOPED_DENY = re.compile(r"deny rules? ([\d, ]+) present")
 DENIED_USE = {"Bash": "matching Bash commands", "WebFetch": "matching web fetches"}
 
@@ -733,10 +790,25 @@ def blocked_allowance(risk):
     return next((match for note in risk["configured_evidence"] if (match := BLOCKED.fullmatch(note))), None)
 
 
+def blocked_elsewhere(risk):
+    return next((match for note in risk["configured_evidence"] if (match := BLOCKED_ELSEWHERE.fullmatch(note))), None)
+
+
+def whole_bash_deny(sources, entries):
+    for source in sources:
+        for entry in entries.values():
+            if entry["source"] == source and entry["kind"] == "deny rule" and "tool: Bash" in entry["observations"]:
+                return source, entry["name"].rsplit(".", 1)[1]
+    return None
+
+
 def deny_headline(risk):
     observations = risk["configured_evidence"]
     lead = risk["explanation"]
     tool = observations[0].removeprefix("tool: ")
+    if found := blocked_elsewhere(risk):
+        return lead.replace(HEADLINES[risk["rule"], None if scope(risk) == COLON_TEXT else scope(risk)],
+                            f"Rule {found[1]} in permissions.deny in {found[2]} blocks Claude Code from using Bash.")
     if UNCERTAIN_BASH_DENY in observations:
         lead += " The scope of a Bash deny rule in this file was not checked."
     for note in observations:
@@ -759,7 +831,7 @@ def deny_headline(risk):
     return lead
 
 
-def competing_rule_note(source, competing_rules, discovered, blocked):
+def competing_rule_note(source, competing_rules, discovered, blocked, blocker=None):
     effects = {"deny": "block this action", "ask": "require approval"}
     notes = []
     for other, (file_scope, kinds) in competing_rules.items():
@@ -771,6 +843,10 @@ def competing_rule_note(source, competing_rules, discovered, blocked):
                 continue
             subject = "This file also has"
         elif discovered:
+            if other == blocker:
+                kinds = [key for key in kinds if key != "deny"]
+                if not kinds:
+                    continue
             subject = f"Your {file_scope} settings ({other}) have" if file_scope else f"{other} has"
         else:
             continue
@@ -789,6 +865,18 @@ def sandbox_setting(name, sources, entries, gaps):
                 or f"{source}: sandbox must be a table." in gaps):
             return "invalid", source
     return "unset", None
+
+
+def sandbox_off_sources(discovered_files, entries, gaps, sources_read):
+    if discovered_files:
+        if any(source not in sources_read for source in discovered_files):
+            return []
+        if any(gap in LOCAL_GAPS for gap in gaps):
+            return []
+        enabled, _ = sandbox_setting("enabled", discovered_files, entries, gaps)
+        return ["These settings leave"] if enabled in ("false", "false (default)") else []
+    return [f"`{source}` leaves" for source in sources_read
+            if sandbox_setting("enabled", [source], entries, gaps)[0] == "false"]
 
 
 def bash_allowance_advice(source, entries, gaps, discovered_files, project_unread):
@@ -823,11 +911,10 @@ def sandbox_mode_change(source, entries, gaps, discovered_files, project_unread)
         return ""
     auto, origin = sandbox_setting("autoAllowBashIfSandboxed", sources, entries, gaps)
     if auto in ("true", "unset"):
-        for entry in entries.values():
-            if entry["source"] == source and entry["kind"] == "deny rule" and "tool: Bash" in entry["observations"]:
-                number = entry["name"].rsplit(".", 1)[1]
-                return (f" If the settings checked apply after the mode change, rule {number} in permissions.deny "
-                        f"keeps Bash blocked, including sandboxed commands.{override_check}")
+        if found := whole_bash_deny([source, *(other for other in sources if other != source)], entries):
+            where = "" if found[0] == source else f" in {discovered_files[found[0]]}"
+            return (f" If the settings checked apply after the mode change, rule {found[1]} in permissions.deny{where} "
+                    f"keeps Bash blocked, including sandboxed commands.{override_check}")
     if auto == "unset":
         subject = "The settings checked omit" if len(sources) > 1 else "This file omits"
         return (f" {subject} sandbox.autoAllowBashIfSandboxed. If the settings checked apply, switching to default "
@@ -919,8 +1006,6 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
                 "*What to do:* Run `claude --version`. If the session uses bypass, change the setting or startup "
                 "flag that selects it for that version. Keep bypass only for work you intend to run unattended "
                 "with access you control.")
-    if details is not None and "from_plugin" in details:
-        return title, f"{lead} {why}", FINDINGS[rule]["how"], f"*What to do:* {what}"
     if details is not None:
         what, change, check, why = hook_advice(rule, details, path)
         if rule == "configured_program":
@@ -928,8 +1013,13 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
             decision = command_decision(records)
             running = [record for record in records if runs(record)]
             if decision:
-                title, what = decision
-                lead = f"**{title}**" + hook_trust(running, details["project"], cloud)
+                title, what, permission = decision
+                named = sum(decides(record) for record in records) if permission else 0
+                trust = hook_trust(running, details["project"], cloud, named=named)
+                lead = f"**{title}**" + (f" {permission}" if permission else "") + trust
+                if "from_plugin" in details:
+                    held = "This hook is" if len(running) == 1 else "These hooks are"
+                    lead += f" {held} in the cached hooks file of {details['from_plugin']}."
             startup = [r for r in running if r["event"] == "SessionStart" and not r["invalid"]]
             if details["project"] and startup:
                 prefix = what + "\n\n" if decision or any(r["invalid"] for r in running) else ""
@@ -937,6 +1027,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
                 check += (" Preview the edit before saving. Remove only the chosen handler and leave the other hooks and "
                           "permissions in place. To undo, restore that handler in its original position. "
                           "Rerun stay-safe to check the result.")
+        if "from_plugin" in details:
+            return title, f"{lead} {why}", FINDINGS[rule]["how"], f"*What to do:* {PLUGIN_ADVICE}"
     elif rule == "configured_program":
         name = risk["entry"].partition(":")[2]
         title = f"`{name}`"
@@ -1006,6 +1098,9 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
             effect = "cannot permit WebFetch calls" if rule == "network_access" else "has no effect"
             why = (f"Claude Code checks deny rules before allow rules, so this allow rule {effect} while "
                    f"rule {blocked[1]} of `permissions.deny` stays.")
+        elif blocked_elsewhere(risk):
+            what = risk["advice"]
+            why = "Claude Code checks deny rules before allow rules, so this allow rule has no effect while that deny rule stays."
         elif "advice" in risk:
             what = risk["advice"]
     return (title, f"{lead} {why}", FINDINGS[rule]["how"],
@@ -1020,10 +1115,15 @@ def flag_winner(source, entries):
     return None
 
 
+PLUGIN_OWN_GAPS = tuple(text.partition("{0}")[0] for text in (
+    PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD))
+
+
 def gap(text, files, entries, gaps):
     source, separator, message = text.partition(": ")
-    if not (separator and source.startswith("settings-")):
+    if not (separator and source.startswith(("settings-", "plugin-"))):
         source, message = None, text
+    plugin = source is not None and source.startswith("plugin-")
     lead_step = GIT_LOCAL_GAPS.get(message) or GAPS.get(message)
     if message.startswith(AUTO_MODE_GAP):
         lead, step = GAPS[AUTO_MODE_GAP]
@@ -1044,7 +1144,7 @@ def gap(text, files, entries, gaps):
         diagnosis = re.sub(r"\b(sshHostCommands|sshConfigs|id|name|command)\b", r"`\1`", diagnosis)
         lead_step = (f"**{diagnosis}.**", repair)
     elif message in (MISSING_MODE, MISSING_FILE_MODE) and files and (
-            any(g in GIT_LOCAL_GAPS or g in (PROJECT_LOCAL_GAP, LOCAL_LOCATION_GAP, *ROOT_LOCAL_GAPS.values()) for g in gaps)
+            any(g in LOCAL_GAPS for g in gaps)
             or any(entry["name"] == "permissions.defaultMode" for entry in entries.values())):
         lead_step = (GAPS[message][0], CHECK_MODE)
     if lead_step is None and message.startswith("Settings outside reader coverage were not evaluated: "):
@@ -1064,7 +1164,9 @@ def gap(text, files, entries, gaps):
         place = f"in `hooks.{event}`, matcher group {group}" + (f", hook{'s' if ' ' in hooks else ''} {hooks}" if hooks else "")
         step = matcher_step(event) if field == "matcher" else f"Set `{field}` to {FIELD_TABLE[field].expected}, or remove it."
         lead_step = (f"**Not checked: `{field}`.** `{field}` {place} {reason}",
-                     step + " Use a text editor.")
+                     "Review the `hooks` block yourself." if plugin else step + " Use a text editor.")
+    if plugin and message.startswith(PLUGIN_OWN_GAPS):
+        source = None
     lead, step = lead_step or (UNKNOWN[0].format(message), UNKNOWN[1])
     return f"{lead}\n\n*What to do:* {step}" + (f"\n\n*File `{files.get(source, source)}`*" if source else "")
 
@@ -1130,6 +1232,9 @@ def markdown(report, files=None):
     sources = report["sources_read"]
     lines = [f"# {HARNESS} configuration diagnostic", "",
              f"{count(len(risks), 'finding', 'findings')}, {count(len(gaps), 'thing', 'things')} not checked.", ""]
+    for subject in report.get("_sandbox_off", []):
+        lines += [f"{subject} the Bash sandbox off. If a command runs, this sandbox won't limit which files it can change. "
+                  "To enable the Bash sandbox, set `sandbox.enabled` to `true`.", ""]
     if sources:
         names = ", ".join(f"`{files.get(s) or s}`" for s in sources)
         lines += [f"stay-safe read your Claude Code settings ({names}). This report describes what "
