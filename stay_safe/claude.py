@@ -560,7 +560,7 @@ class SettingsReader(Reader):
                 observations.append(f"program: {first}")
             if ":*" in pattern:
                 observations.append(COLON_TEXT)
-            if approval_credential(spec):
+            if approval_credential(pattern):
                 observations.append(CREDENTIAL_NOTE)
             self.add(keys, "allow rule", [*observations, *self.overrides("Bash")], {"saved_approval": True})
         elif found[1] == "WebFetch":
@@ -909,7 +909,7 @@ def handler_note(record, disabled):
         return "; ".join(notes)
     notes += [EXEC] if record["exec"] else []
     notes += {"filters": [FILTERED], "never_runs": [NEVER]}.get(record["if_state"], [])
-    notes += [BACKGROUND] if record["background"] else []
+    notes += [BACKGROUND] if record["background"] and runs(record) else []
     notes += [SKILL_VERSION] if record["event"] == "PreSkillShellCommand" else []
     notes += [DECIDES] if decides(record) else []
     notes += [effect(record, disabled)] if effect(record, disabled) else []
