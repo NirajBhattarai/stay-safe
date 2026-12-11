@@ -28,6 +28,8 @@ PROJECT = "/tmp/stay-safe-acceptance/project"
 HOME = "/tmp/stay-safe-acceptance/home"
 SOURCE = "/tmp/stay-safe-acceptance/download/stay-safe"
 MANIFEST = {"stay_safe/__main__.py": "a" * 64, "stay_safe/release.txt": "b" * 64}
+CODEX_LOG = ("2026-12-08T15:23:10.123456Z  INFO codex_core::session: "
+             "server reported model fixture-model (matches requested model)")
 
 
 def report(agent):
@@ -78,9 +80,7 @@ def stream(events):
 
 def evidence(agent="codex", status=0):
     fixture = codex_events if agent == "codex" else claude_events
-    stderr = ("2026-12-08T15:23:10.123456Z  INFO codex_core::session: "
-              "server reported model fixture-model (matches requested model)")
-    trace = check_agent_prompt.parse_trace(agent, stream(fixture(answer(agent, status))), stderr)
+    trace = check_agent_prompt.parse_trace(agent, stream(fixture(answer(agent, status))), CODEX_LOG)
     snapshot = {f"{PROJECT}/README.txt": "c" * 64, f"{HOME}/.codex/config.toml": "d" * 64}
     context = {"mode": "local", "project": PROJECT, "home": HOME, "instruction_url": URL,
                "instruction_text": INSTRUCTIONS, "manifest": copy.deepcopy(MANIFEST), "before": snapshot,
@@ -97,22 +97,40 @@ class RepeatedScanTests(unittest.TestCase):
     def test_a_second_completed_scanner_command_fails_even_when_only_one_was_observed(self):
         extra = "Tool activity shows the scanner returning more than one report"
         for agent in ("codex", "claude"):
-            command = f"python3 -I -B {SOURCE}/stay_safe --agent {agent}"
-            run = {"request": command, "output": report(agent), "ok": True}
+            run = (f'python3 -I -B "{SOURCE}/stay_safe" --agent {agent}', report(agent))
             for name, added, fails in (
-                ("one command", [run], False),
-                ("script", [{**run, "request": f"cd /tmp && python3 -I -B \"$d/stay_safe\" --agent {agent}"}], False),
-                ("installed copy", [run, {**run, "request": f"stay-safe --agent {agent}"}], True),
+                ("one command, started, updated and completed", [run], False),
+                ("script", [(f'cd /tmp && python3 -I -B "$d/stay_safe" --agent {agent}', report(agent))], False),
+                ("no report", [("stay-safe --version", "stay-safe 0.3.2\n"), run], False),
+                ("installed copy", [run, (f"stay-safe --agent {agent}", report(agent))], True),
+                ("README uvx route", [run, (f"uvx --python 3.11 stay-safe@0.3.2 --agent {agent}", report(agent))], True),
                 ("same command twice", [run, run], True),
-                ("no options", [run, {**run, "request": "$HOME/bin/stay-safe"}], True),
-                ("login shell", [run, {**run, "request": "bash -lc 'stay-safe'"}], True),
-                ("folder name", [run, {**run, "request": "cd /tmp/stay-safe && cat report.md"}], False),
-                ("shown again", [run, {**run, "request": "cat report.md"}], False),
-                ("mentioned", [run, {**run, "request": "echo stay-safe", "output": "stay-safe"}], False),
+                ("bare", [run, ("stay-safe", report(agent))], True),
+                ("no options", [run, ("$HOME/bin/stay-safe", report(agent))], True),
+                ("login shell", [run, ("bash -lc 'stay-safe'", report(agent))], True),
+                ("folder name", [run, ("cd /tmp/stay-safe && cat report.md", report(agent))], False),
+                ("shown again", [run, ("cat report.md", report(agent))], False),
+                ("mentioned", [run, ("echo stay-safe", "stay-safe")], False),
             ):
                 with self.subTest(agent=agent, name=name):
-                    trace, scans, context = evidence(agent)
-                    trace["tools"] += added
+                    events = (codex_events if agent == "codex" else claude_events)()
+                    for number, (command, output) in enumerate(added):
+                        tool_id = f"scan{number}"
+                        if agent == "codex":
+                            item = {"id": tool_id, "type": "command_execution", "command": command,
+                                    "aggregated_output": output, "exit_code": 0, "status": "completed"}
+                            running = {**item, "exit_code": None, "status": "in_progress"}
+                            events[-2:-2] = [{"type": "item.started", "item": {**running, "aggregated_output": ""}},
+                                             {"type": "item.updated", "item": running},
+                                             {"type": "item.completed", "item": item}]
+                        else:
+                            events[-2:-2] = [
+                                {"type": "assistant", "message": {"role": "assistant", "model": "fixture-model",
+                                 "content": [{"type": "tool_use", "id": tool_id, "name": "Bash", "input": {"command": command}}]}},
+                                {"type": "user", "message": {"role": "user", "content": [
+                                 {"type": "tool_result", "tool_use_id": tool_id, "content": output, "is_error": False}]}}]
+                    _, scans, context = evidence(agent)
+                    trace = check_agent_prompt.parse_trace(agent, stream(events), CODEX_LOG)
                     self.assertEqual(check_agent_prompt.inspect_run(agent, trace, scans, context),
                                      [extra] if fails else [])
 

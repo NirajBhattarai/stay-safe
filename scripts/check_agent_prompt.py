@@ -164,9 +164,16 @@ def visible(text):
     return " ".join(html.unescape(re.sub(r"<[^>]*>", "", text)).split())
 
 
+def command_text(request):
+    if not request.startswith("Bash "):
+        return request
+    tool_input = json.loads(request[5:])
+    command = tool_input.get("command") if isinstance(tool_input, dict) else None
+    return command if isinstance(command, str) else ""
+
+
 def shell_words(request):
-    if request.startswith("Bash "):
-        request = json.loads(request[5:])["command"]
+    request = command_text(request)
     def split(command):
         lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
         lexer.whitespace_split = True
@@ -333,10 +340,10 @@ def hosted_tool_problems(trace, scans, url):
 
 
 def scanner_report_count(tools):
-    runs_scanner = (r"(?:\bpython(?:3(?:\.\d+)?)?(?:\s+-\w+)*\s+\S*stay_safe\b|\bstay-safe\s+--"
-                    r"""|(?:^|[;&|(]\s*|-l?c\s+['"])(?:\S*/)?stay-safe(?=$|\s|['";&|>)]))""")
+    runs_scanner = (r"(?:\bpython(?:3(?:\.\d+)?)?(?:\s+-\w+)*\s+\S*stay_safe\b|\bstay-safe(?:@[\w.]+)?\s+--"
+                    r"""|(?:^|[;&|(]\s*|-l?c\s+['"])(?:\S*/)?stay-safe(?=$|\s|[@'";&|>)]))""")
     return sum(len(re.findall(r"^# (?:Codex|Claude Code) configuration diagnostic[ \t]*$", tool["output"], re.M))
-               for tool in tools if re.search(runs_scanner, str(tool["request"])))
+               for tool in tools if re.search(runs_scanner, command_text(tool["request"])))
 
 
 def inspect_run(agent, trace, scans, context):
