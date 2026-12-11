@@ -3,8 +3,7 @@ import json
 from tests.support import run_home
 from tests.see_the_hooks_a_plugin_adds.test_plugin_hooks import HOOKS, LABEL, MODULES, PLUGIN, PluginHookCase
 
-OTHERS = ("Claude Code plugins: `disableAllHooks` turns off plugin hooks, but not a plugin's MCP servers, skills or "
-          "agents, which stay-safe doesn't read.")
+OTHERS = "Claude Code plugins: `disableAllHooks` turns off plugin hooks but not a plugin's other parts."
 MODULES_OFF = ("plugin-1: The cached hooks file of " + LABEL + " has a `modules` key, whose JavaScript "
                "`disableAllHooks` in settings-1 turns off. .claude/settings.local.json, managed settings and --settings "
                "were not read and could turn it back on, and stay-safe doesn't read that code.")
@@ -43,7 +42,7 @@ class PluginSwitchTests(PluginHookCase):
                     self.assertIn(SETTINGS_FILES[decider], markdown)
                 self.assertEqual("cached hooks file of " + LABEL in markdown, decider is None)
                 self.assertEqual("can set it back to `false`" in markdown, decider is not None)
-                self.assertEqual("MCP servers, skills or agents" in markdown, decider is not None)
+                self.assertEqual("turns off plugin hooks but not a plugin's other parts" in markdown, decider is not None)
 
     def test_the_plugin_switch_in_the_project_file_decides_whether_hooks_are_read(self):
         for name, user, project, read in (("project-off", True, False, False), ("project-on", False, True, True)):

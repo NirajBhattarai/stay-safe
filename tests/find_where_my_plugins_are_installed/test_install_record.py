@@ -32,10 +32,12 @@ BAD_ENTRIES = ("Claude Code plugins: {0} has {1} that don't match the expected s
 CACHE = ("Claude Code plugins: CLAUDE_CODE_PLUGIN_CACHE_DIR is set, so Claude Code keeps plugins in a folder stay-safe "
          "doesn't read, " + TAIL)
 FILE = "~/.claude/plugins/installed_plugins.json"
-UNREAD_PLUGINS = ("settings-1: Plugins your settings turn on can add hooks, MCP servers and other components. "
-                  "stay-safe reads a plugin's hooks only during discovery, and none of its other components. "
-                  "`.claude/settings.local.json`, managed settings and `--settings` can also turn plugins on or off, "
-                  "and stay-safe doesn't read them.")
+SWITCHES = ("`.claude/settings.local.json`, managed settings and `--settings` can also turn plugins on or off, and "
+            "stay-safe doesn't read them.")
+PARTS = "settings-1: Plugins your settings turn on can add hooks, MCP servers and other components. "
+UNREAD_PLUGINS = PARTS + SWITCHES
+UNREAD_PLUGINS_EXPLICIT = (PARTS + "stay-safe reads a plugin's hooks only during discovery, and none of its other "
+                           "components. " + SWITCHES)
 
 
 class InstallRecordTests(ConfigCase):
@@ -257,4 +259,4 @@ class InstallRecordTests(ConfigCase):
         home, folder = self.case("explicit", record=RECORD)
         path = self.config(json.dumps(SETTINGS), "chosen.json")
         run, report = self.scan(home, folder, "--agent", "claude", "--config", str(path))
-        self.assertEqual(without_plugin_parts_notes(report["inspection_gaps"]), [UNREAD_PLUGINS])
+        self.assertEqual(report["inspection_gaps"], [UNREAD_PLUGINS_EXPLICIT])

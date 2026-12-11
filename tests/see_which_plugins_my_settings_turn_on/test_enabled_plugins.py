@@ -7,10 +7,8 @@ USER = {"permissions": {"defaultMode": "default"}}
 W = "a plugin whose name stay-safe withholds"
 PRIVATE = "seed-private-plugin@seed-private-market@seed-x"
 OTHER = "seed-other-plugin@seed-other-market@seed-x"
-PARTS = (f"Claude Code plugins: stay-safe looks only at the hooks of {W}. It didn't read that plugin's MCP servers, "
-         "skills, agents, monitors, commands or output styles.")
+PARTS = f"Claude Code plugins: stay-safe reads no more than the hooks of {W}. It didn't read anything else in that plugin."
 UNREAD_PLUGINS = ("{}: Plugins your settings turn on can add hooks, MCP servers and other components. "
-                  "stay-safe reads a plugin's hooks only during discovery, and none of its other components. "
                   "`.claude/settings.local.json`, managed settings and `--settings` can also turn plugins on or off, "
                   "and stay-safe doesn't read them.")
 NOT_AN_OBJECT = ("{}: enabledPlugins is not an object of plugin IDs, so stay-safe did not evaluate it. Make it an "
@@ -45,7 +43,7 @@ class EnabledPluginTests(ClaudeHookReportCase):
         self.assertEqual(self.result(run, report), (0, "", "Claude Code", [], []))
         self.assertEqual(self.plugins(report), {})
 
-    def test_a_turned_on_plugin_is_an_entry_with_one_gap_and_its_id_stays_out_of_every_format(self):
+    def test_a_turned_on_plugin_is_an_entry_with_two_gaps_and_its_id_stays_out_of_every_format(self):
         home, folder = self.case("on", {"enabledPlugins": {PRIVATE: True}})
         run, report = self.run_json(home, folder)
         self.assertEqual(self.result(run, report),

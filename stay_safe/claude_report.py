@@ -321,12 +321,11 @@ def match_installs(turned_on, records, home, label, origins):
     return list(dict.fromkeys(problems))
 
 
-PLUGIN_PARTS_STILL_LOAD = ("Claude Code plugins: `disableAllHooks` turns off plugin hooks, but not a plugin's MCP "
-                           "servers, skills or agents, which stay-safe doesn't read.")
+PLUGIN_PARTS_STILL_LOAD = "Claude Code plugins: `disableAllHooks` turns off plugin hooks but not a plugin's other parts."
 
 
-PLUGIN_OTHER_PARTS = ("Claude Code plugins: stay-safe looks only at the hooks of {0}. It didn't read that plugin's MCP "
-                      "servers, skills, agents, monitors, commands or output styles.")
+PLUGIN_OTHER_PARTS = ("Claude Code plugins: stay-safe reads no more than the hooks of {0}. "
+                      "It didn't read anything else in that plugin.")
 
 
 def plugin_advice(plugin, label, file):
@@ -388,7 +387,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     if discovered and any(entry["name"] == "permissions.defaultMode" and
                           entry["observations"][0] not in ("auto", "bypassPermissions") for entry in entries):
         gaps = [gap for gap in gaps if gap.partition(": ")[2] not in (MISSING_MODE, MISSING_FILE_MODE)]
-    gaps.extend(resolve(entries, discovered))
+    gaps.extend(resolve(entries, discovered, local=plugin_home is not None))
     turned_on = [entry for entry in entries if entry["facts"].get("plugin_on")]
     if plugin_home is not None:
         gaps.extend(dict.fromkeys(PLUGIN_OTHER_PARTS.format(plugin_label(entry["facts"]["plugin"]))

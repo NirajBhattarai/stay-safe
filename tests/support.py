@@ -355,4 +355,4 @@ def cached_installs(home, plugins):
 
 
 def without_plugin_parts_notes(gaps):
-    return [gap for gap in gaps if not gap.startswith("Claude Code plugins: stay-safe looks only at the hooks of ")]
+    return [gap for gap in gaps if not gap.startswith("Claude Code plugins: stay-safe reads no more than the hooks of ")]
