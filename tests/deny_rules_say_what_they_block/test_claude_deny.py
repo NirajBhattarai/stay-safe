@@ -1,6 +1,6 @@
 import json
 
-from tests.support import ConfigCase, ReportRuns, section
+from tests.support import ConfigCase, ReportRuns, agent_home, run_home, section
 
 BROAD = "This file has an allow rule for every Bash command."
 DENY_GAP = ("settings-1: permissions.deny contains rules that can take precedence over allow. "
@@ -227,3 +227,110 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
         self.assertIn("eligible sandboxed Bash commands can still run without a prompt", control)
         for note in (blocked, control):
             self.assertIn(note, section(md.stdout, "Claude Code findings"))
+
+    def discover(self, name, user, project, code=0):
+        root = self.root / name
+        root.mkdir()
+        home = agent_home(root, claude=json.dumps(user))
+        folder = root / "repo"
+        (folder / ".claude").mkdir(parents=True)
+        (folder / ".claude" / "settings.json").write_text(json.dumps(project), encoding="utf-8")
+        data = run_home(home, "--agent", "claude", "--format", "json", cwd=folder)
+        markdown = run_home(home, "--agent", "claude", "--format", "markdown", cwd=folder)
+        self.assertEqual((data.returncode, markdown.returncode), (code, code), data.stderr)
+        report = json.loads(data.stdout)
+        return report, {risk["rule"]: risk for risk in report["risks"]}, markdown.stdout
+
+    def test_a_project_bash_deny_blocks_the_mode_advice_and_leaves_the_user_allowance(self):
+        user = {"permissions": {"defaultMode": "bypassPermissions", "allow": ["Bash"]},
+                "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True}}
+        for deny in ("Bash", "Bash(*)"):
+            with self.subTest(deny=deny):
+                report, risks, md = self.discover(deny.strip("(*)") + str(len(deny)), user,
+                                                  {"permissions": {"deny": ["WebFetch", deny]}})
+                mode = (" If the settings checked apply after the mode change, rule 2 in permissions.deny in "
+                        ".claude/settings.json keeps Bash blocked, including sandboxed commands. Check "
+                        ".claude/settings.local.json, --settings and managed settings for overrides.")
+                self.assertTrue(risks["commands_without_prompts"]["explanation"].endswith(mode))
+                self.assertIn(mode + "**", md)
+                allowance = risks["saved_approval"]
+                self.assertTrue(allowance["explanation"].startswith(BROAD + " Your project settings"))
+                self.assertIn("eligible sandboxed Bash commands can still run without asking", allowance["advice"])
+                self.assertNotIn("in .claude/settings.json", " ".join(allowance["configured_evidence"]))
+                for output in (section(md, "Claude Code findings"), json.dumps(report["risks"])):
+                    self.assertNotIn("without a prompt", output)
+                    self.assertNotIn("blocks Claude Code from using Bash", output)
+                    self.assertNotIn("without lifting", output)
+
+    def test_without_a_project_whole_bash_deny_the_sandbox_warning_stays(self):
+        user = {"permissions": {"defaultMode": "bypassPermissions", "allow": ["Bash"]},
+                "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True}}
+        for name, deny, code in (("none", [], 0), ("scoped", ["Bash(rm *)"], 2), ("other", ["WebFetch"], 0)):
+            with self.subTest(name=name):
+                report, risks, md = self.discover(name, user, {"permissions": {"deny": deny}}, code)
+                self.assertIn("eligible sandboxed Bash commands can still run without asking",
+                              risks["saved_approval"]["advice"])
+                self.assertIn("eligible sandboxed Bash commands can still run without a prompt",
+                              risks["commands_without_prompts"]["explanation"])
+                self.assertNotIn("blocks Claude Code from using Bash", risks["saved_approval"]["explanation"])
+
+    def test_a_user_bash_deny_blocks_a_project_allowance(self):
+        report, risks, md = self.discover("project-allow", {"permissions": {"defaultMode": "default", "deny": ["Bash"]}},
+                                          {"permissions": {"allow": ["Bash(npm test)"]}})
+        block = "Rule 1 in permissions.deny in ~/.claude/settings.json blocks Claude Code from using Bash."
+        advice = ("Leave rule 1 in `permissions.deny` in `~/.claude/settings.json` to keep Bash blocked. "
+                  "You can remove rule 1 from `permissions.allow` without lifting that block.")
+        self.assertEqual(risks["saved_approval"]["explanation"], block)
+        self.assertEqual(risks["saved_approval"]["advice"], advice)
+        findings = section(md, "Claude Code findings")
+        self.assertIn(f"**{block}** Claude Code checks deny rules before allow rules, so this allow rule has "
+                      "no effect while that deny rule stays.", findings)
+        self.assertIn(f"*What to do:* {advice}", findings)
+
+    def test_a_bash_deny_in_the_other_file_leaves_a_webfetch_allowance_unchanged(self):
+        wildcard = {"permissions": {"defaultMode": "default", "allow": ["WebFetch(domain:*)"]}}
+        deny = {"permissions": {"defaultMode": "default", "deny": ["Bash"]}}
+        for name, user, project in (("user-deny", deny, wildcard), ("project-deny", wildcard, deny)):
+            with self.subTest(name=name):
+                report, risks, md = self.discover(name, user, project)
+                self.assertTrue(risks["network_access"]["explanation"].startswith(
+                    "This wildcard covers every WebFetch domain from Claude Code v2.1.172. From v2.1.186 it also "
+                    "adds every host to the sandbox network allowlist."))
+                for output in (section(md, "Claude Code findings"), json.dumps(report["risks"])):
+                    self.assertNotIn("blocks Claude Code from using Bash", output)
+                    self.assertNotIn("without lifting", output)
+
+    def test_an_invalid_sandbox_keeps_the_other_files_bash_deny_visible(self):
+        mode = {"defaultMode": "bypassPermissions"}
+        deny = {"permissions": {"deny": ["WebFetch", "Bash"]}}
+        for name, field, bad in (("enabled", "sandbox.enabled", {"enabled": "bad"}), ("table", "sandbox", "bad")):
+            for direction, user, project, broken, denier, gap in (
+                    ("user-deny", {"permissions": {**mode, **deny["permissions"]}}, {"sandbox": bad},
+                     ".claude/settings.json", "~/.claude/settings.json", "settings-2: "),
+                    ("project-deny", {"permissions": mode, "sandbox": bad}, deny,
+                     "~/.claude/settings.json", ".claude/settings.json", "settings-1: ")):
+                with self.subTest(name=name, direction=direction):
+                    report, risks, md = self.discover(f"{name}-{direction}", user, project, 2)
+                    lead = risks["commands_without_prompts"]["explanation"]
+                    self.assertIn(f" stay-safe can't read {field} in {broken}. Rule 2 in permissions.deny in "
+                                  f"{denier} still denies all of Bash. If that rule applies after you switch "
+                                  f"to default, it keeps Bash blocked, including sandboxed commands. Correct {field} "
+                                  f"in {broken} using a text editor and run stay-safe again.", lead)
+                    self.assertNotIn("can't tell whether eligible", lead)
+                    self.assertIn(lead, md)
+                    self.assertTrue(any(found.startswith(gap) and "sandbox" in found
+                                        for found in report["inspection_gaps"]))
+
+    def test_a_deny_in_the_file_with_the_invalid_sandbox_leaves_the_result_uncertain(self):
+        permissions = {"defaultMode": "bypassPermissions", "deny": ["Bash"]}
+        for name, user, project in (
+                ("same-file", {"permissions": permissions, "sandbox": {"enabled": "bad"}}, {}),
+                ("both-enabled", {"permissions": permissions, "sandbox": {"enabled": "bad"}},
+                 {"sandbox": {"enabled": "bad"}}),
+                ("both-table", {"permissions": permissions, "sandbox": "bad"}, {"sandbox": {"enabled": "bad"}})):
+            with self.subTest(name=name):
+                report, risks, md = self.discover(name, user, project, 2)
+                lead = risks["commands_without_prompts"]["explanation"]
+                self.assertIn("can't tell whether eligible sandboxed Bash commands", lead)
+                self.assertNotIn("keeps Bash blocked", lead)
+                self.assertIn(lead, md)

@@ -3,6 +3,7 @@ import json
 import os
 import re
 import stat
+from pathlib import Path
 
 from .codex import MAX_BYTES, Reader, exclude_account_files, open_input
 from .codex_rules import PROGRAMS
@@ -153,6 +154,51 @@ def project_record(records, folder, plugin, where):
     return None, (RECORD_SEVERAL if applicable else RECORD_ELSEWHERE).format(label, where)
 
 
+def marketplace_origins(data):
+    if "extraKnownMarketplaces" not in data:
+        return {}
+    value = data["extraKnownMarketplaces"]
+    if not isinstance(value, dict):
+        return {None: "unknown"}
+    found = {}
+    for name, entry in value.items():
+        source = entry.get("source") if isinstance(entry, dict) else None
+        kind = source.get("source") if isinstance(source, dict) else None
+        if kind in ("directory", "file"):
+            found[name] = "local"
+        elif kind not in CACHED_SOURCES:
+            found[name] = "unknown"
+    return found
+
+
+def unread_origin(plugin, origins):
+    marketplace = plugin.rpartition("@")[2]
+    if marketplace in UNCACHED_SUFFIXES:
+        return NOT_FROM_A_MARKETPLACE.format(plugin_label(plugin), marketplace)
+    origin = origins.get(marketplace, origins.get(None))
+    if origin == "local":
+        return LOCAL_MARKETPLACE.format(plugin_label(plugin))
+    if origin == "unknown":
+        return UNKNOWN_MARKETPLACE.format(plugin_label(plugin))
+    return None
+
+
+def cached_folder(install_path, home):
+    current = home.absolute() / "plugins"
+    path = Path(install_path)
+    try:
+        parts = path.relative_to(current / "cache").parts
+        if not parts or ".." in parts:
+            return None
+        for part in ("", "cache", *parts):
+            current = current / part
+            if not stat.S_ISDIR(current.lstat().st_mode):
+                return None
+    except (OSError, ValueError):
+        return None
+    return current
+
+
 def without_trailing_slash(path):
     return path.rstrip("/") or "/"
 
@@ -300,6 +346,20 @@ RECORD_SEVERAL = (RECORD_LEAD + "stay-safe found more than one install record of
                   "tell which copy Claude Code loads, " + ONE_PLUGIN_TAIL + " Check the plugin's records in {1}.")
 RECORD_UNPLACED = (RECORD_LEAD + "stay-safe can't tell whether every install record of {0} applies to this project: "
                    "{1}. It used none of them, " + ONE_PLUGIN_TAIL + " Check the plugin's records in {2}.")
+UNCACHED_SUFFIXES = ("synced", "inline", "skills-dir")
+CACHED_SOURCES = ("github", "git", "url", "npm", "settings")
+NOT_FROM_A_MARKETPLACE = (RECORD_LEAD + "{0} has an ID ending in `@{1}`, which isn't a marketplace install, so "
+                          "stay-safe didn't read it, " + ONE_PLUGIN_TAIL)
+LOCAL_MARKETPLACE = (RECORD_LEAD + "{0} comes from a marketplace that your settings add from a folder or file on your "
+                     "computer. Claude Code may load that plugin from there, so stay-safe didn't read its hooks. Check "
+                     "the hooks in that folder yourself.")
+UNKNOWN_MARKETPLACE = (RECORD_LEAD + "{0} comes from a marketplace whose source in your settings' "
+                       "`extraKnownMarketplaces` stay-safe doesn't recognise, so it can't tell where Claude Code loads "
+                       "that plugin from and read nothing from it, " + ONE_PLUGIN_TAIL + " Check that marketplace's "
+                       "`source`.")
+OUTSIDE_CACHE = (RECORD_LEAD + "the install folder for {0} isn't a plain folder inside {1}/plugins/cache, so stay-safe "
+                 "read nothing from it, " + ONE_PLUGIN_TAIL + " Check the `installPath` of the plugin's record in "
+                 "{1}/" + RECORD_FILE + ".")
 PLUGIN_CACHE_SET = (RECORD_LEAD + "CLAUDE_CODE_PLUGIN_CACHE_DIR is set, so Claude Code keeps plugins in a folder "
                     "stay-safe doesn't read, " + RECORD_TAIL)
 PLUGINS_NOT_AN_OBJECT = ("enabledPlugins is not an object of plugin IDs, so stay-safe did not evaluate it. Make it an "
@@ -387,6 +447,7 @@ CLOUD_MODES = {"acceptEdits", "plan", "default", "auto"}
 class SettingsReader(Reader):
     scope = None
     cloud = False
+    marketplaces = {}
 
     def read(self, data):
         self.permissions(data.get("permissions", {}))
@@ -530,6 +591,7 @@ class SettingsReader(Reader):
             self.gap("permissions.allow contains rules for tools outside reader coverage; they were not evaluated.")
 
     def plugins(self, data):
+        self.marketplaces = marketplace_origins(data)
         if "enabledPlugins" not in data:
             return
         value = data["enabledPlugins"]
@@ -953,7 +1015,8 @@ def resolve(entries, discovered):
 
 
 @exclude_account_files
-def read_file(path, source, *, discovered=False, sources_read=None, scope=None, location=None, competing_rules=None, cloud=False):
+def read_file(path, source, *, discovered=False, sources_read=None, scope=None, location=None, competing_rules=None, cloud=False,
+              marketplaces=None):
     reader = SettingsReader(source)
     reader.scope = scope
     reader.cloud = cloud
@@ -997,4 +1060,8 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
     result = reader.read(data)
     if competing_rules is not None and reader.competing_kinds:
         competing_rules[source] = (scope, reader.competing_kinds)
+    if marketplaces is not None:
+        for name, origin in reader.marketplaces.items():
+            if marketplaces.get(name) != "local":
+                marketplaces[name] = origin
     return result

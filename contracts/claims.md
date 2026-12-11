@@ -28,7 +28,8 @@
 [8](#see_which_plugins_my_settings_turn_on-when-i-turn-on-a-plugin-in-my-user-or-project-settings-i-see-which-plugins-are-on-and-which-file-decides). See which Claude Code plugins your settings turn on\
 [9](#name_a_plugin_only_when_its_id_is_safe-when-my-settings-turn-on-a-plugin-i-see-its-id-if-it-is-safe-to-show-and-see-that-stay-safe-withheld-it-if-not). Check which plugin names stay-safe shows\
 [10](#find_where_my_plugins_are_installed-when-my-settings-turn-on-a-plugin-i-see-whether-stay-safe-found-where-claude-code-installed-it). Check whether stay-safe found where Claude Code installed a plugin\
-[11](#use_only_this_projects_plugin_install-when-i-scan-a-project-i-see-stay-safe-use-only-the-plugin-install-that-applies-to-it). Check which plugin install stay-safe uses for a project
+[11](#use_only_this_projects_plugin_install-when-i-scan-a-project-i-see-stay-safe-use-only-the-plugin-install-that-applies-to-it). Check which plugin install stay-safe uses for a project\
+[12](#read_only_the_cached_plugin_copy-when-my-settings-turn-on-a-plugin-i-see-stay-safe-accept-only-an-install-folder-inside-the-claude-code-plugins-cache). Check which plugin install folder stay-safe accepts
 
 ### Decide what to do next
 
@@ -519,6 +520,12 @@ Tests: [tests/deny_rules_say_what_they_block/](../tests/deny_rules_say_what_they
 - When I put the same scoped rule in both lists, I see that its matches were not checked. `test_claude_deny.py::test_scoped_rules_do_not_promise_that_other_calls_are_allowed`
 - When I block WebFetch and allow its domain wildcard, I still see that from v2.1.186 the wildcard adds every host to the sandbox network allowlist. `test_claude_deny.py::test_a_tool_wide_webfetch_deny_preserves_the_wildcard_sandbox_warning`
 - When I change permission mode in a file that denies Bash, I see that the whole-tool deny still blocks sandboxed commands. `test_claude_deny.py::test_changing_permission_mode_leaves_the_same_file_whole_bash_deny_in_place`
+- When my project file denies `Bash` or `Bash(*)` as its second rule and my user file selects bypass mode with sandbox auto-approval, the mode-change advice names rule 2 in `.claude/settings.json` and does not say sandboxed Bash commands can still run without a prompt. My user file's Bash allowance keeps its own finding, which still applies outside this project. `test_claude_deny.py::test_a_project_bash_deny_blocks_the_mode_advice_and_leaves_the_user_allowance`
+- When I allow Bash in a project file and deny it in my user file, I see the user rule that blocks it and that it is the rule to keep. `test_claude_deny.py::test_a_user_bash_deny_blocks_a_project_allowance`
+- When I deny only some Bash commands or another tool in the other file, I still see the sandbox auto-approval warning. `test_claude_deny.py::test_without_a_project_whole_bash_deny_the_sandbox_warning_stays`
+- When one of my discovered files denies `Bash` and the other allows every WebFetch domain, I still see that the wildcard adds every host to the sandbox network allowlist. `test_claude_deny.py::test_a_bash_deny_in_the_other_file_leaves_a_webfetch_allowance_unchanged`
+- When I have an invalid `sandbox` setting in one discovered file and a whole-tool Bash deny in the other, I see which field to correct and that the deny rule keeps Bash blocked if it applies. `test_claude_deny.py::test_an_invalid_sandbox_keeps_the_other_files_bash_deny_visible`
+- When I deny Bash in a file whose `sandbox` or `sandbox.enabled` value is invalid, I see the result left uncertain, even when the other file's value is also invalid. `test_claude_deny.py::test_a_deny_in_the_file_with_the_invalid_sandbox_leaves_the_result_uncertain`
 - When I select two files separately, I see that a Bash deny in one file leaves the other's mode-change advice unchanged. `test_claude_deny.py::test_a_whole_bash_deny_in_one_selected_snapshot_does_not_change_another_mode_finding`
 - When I block Bash in a file that requests sandbox auto-approval, I see the same edit to keep the block in Markdown and JSON. `test_claude_deny.py::test_a_whole_bash_deny_takes_precedence_over_sandbox_approval_advice`
 - When I deny `WebFetch` or another tool in a file that allows every Bash command, I see the Bash finding without a deny note. `test_claude_deny.py::test_a_deny_rule_for_another_tool_leaves_the_bash_allowance_unchanged`
@@ -560,14 +567,14 @@ Tests: [tests/find_where_my_plugins_are_installed/](../tests/find_where_my_plugi
 
 ### Claude Code: plugin install record
 
-- When I turn on a plugin and `plugins/installed_plugins.json` is a valid install record, I see no new gap and none of its install paths. `test_install_record.py::test_a_valid_record_adds_no_gap_and_keeps_every_private_path_out`
+- When I turn on a plugin and `plugins/installed_plugins.json` is a valid install record whose install folder is inside the plugins cache, I see no new gap and none of its install paths. `test_install_record.py::test_a_valid_record_adds_no_gap_and_keeps_every_private_path_out`
 - When I turn on a plugin and the install record is missing, not valid JSON, or doesn't have the expected shape, I see one gap that names the file, says the plugins' hooks stay unchecked and says how to repair it. `test_install_record.py::test_each_way_the_record_can_fail_gives_exactly_one_gap`
 - When I turn on a plugin and the install record is larger than 1 MiB, I see one gap and stay-safe doesn't read the file. `test_install_record.py::test_a_record_larger_than_one_mebibyte_is_not_read`
 - When I turn on a plugin and the install record is a folder or a file my user can't read, I see one gap that says stay-safe couldn't read it. `test_install_record.py::test_an_unreadable_record_and_a_folder_in_its_place_give_one_gap`
 - When I turn on a plugin and the install record is a symbolic link, I see one gap and stay-safe never opens the link or reads its target. `test_install_record.py::test_a_symlinked_record_is_never_opened_and_its_target_is_never_read`
 - When I turn on plugins and some entries in the install record have the wrong shape, I see one gap that counts them, and stay-safe keeps the plugins with valid records. `test_install_record.py::test_a_plugin_with_a_bad_record_is_one_gap_and_the_other_plugins_still_count`
 - When I turn on a plugin and a record in its list is missing `scope` or `installPath`, I see one gap for that entry. `test_install_record.py::test_a_record_with_a_wrong_shape_inside_a_list_is_one_bad_entry`
-- When I turn on a plugin whose records include a project record for this folder and a local record for another, I see no gap. `test_install_record.py::test_a_project_record_with_a_project_path_is_valid`
+- When I turn on a plugin whose records include a project record for this folder, with its install folder inside the plugins cache, and a local record for another, I see no gap. `test_install_record.py::test_a_project_record_with_a_project_path_is_valid`
 - When I turn on no plugin, or a project file turns every plugin off, I see no install record gap and stay-safe never opens the file. `test_install_record.py::test_no_plugin_turned_on_means_the_record_is_never_opened_and_adds_no_gap`
 - When I turn on a plugin in a project file, I see the install record checked. `test_install_record.py::test_a_project_file_that_turns_a_plugin_on_triggers_the_read`
 - When I set `CLAUDE_CONFIG_DIR`, I see stay-safe read the install record in that folder and name it as `$CLAUDE_CONFIG_DIR`. `test_install_record.py::test_claude_config_dir_chooses_the_folder_and_the_label`
@@ -592,6 +599,20 @@ Tests: [tests/use_only_this_projects_plugin_install/](../tests/use_only_this_pro
 - When I scan from a folder that no longer exists, I see no project record matched to it. `test_project_record.py::test_an_unavailable_current_folder_matches_no_project_record`
 - When I turn on a plugin whose install record entry has the wrong shape, I see only the gap about that entry. `test_project_record.py::test_a_plugin_with_a_bad_entry_gets_only_the_bad_entry_gap`
 - When I scan a project that has an install gap, I see exit status 2 and no project path or install path in any report format. `test_project_record.py::test_a_scan_with_a_gap_exits_incomplete_and_no_format_shows_a_project_path`
+
+## [read_only_the_cached_plugin_copy] When my settings turn on a plugin, I see stay-safe accept only an install folder inside the Claude Code plugins cache.
+Issue: https://github.com/chalkbadger/stay-safe/issues/544
+Tests: [tests/read_only_the_cached_plugin_copy/](../tests/read_only_the_cached_plugin_copy/)
+
+### Claude Code: cached plugin copy
+
+- When I turn on a plugin installed inside the plugins cache, I see no gap about its folder. `test_cached_copy.py::test_a_folder_inside_the_cache_is_accepted`
+- When I turn on a plugin whose install folder is outside the cache, missing, not a folder or reached through `..` or a symbolic link, I see one gap and stay-safe uses nothing from it. `test_cached_copy.py::test_a_folder_outside_the_cache_gives_one_gap_and_is_not_used`
+- When I turn on a plugin and the plugins folder or the cache folder itself is a symbolic link, I see one gap and stay-safe uses nothing from it. `test_cached_copy.py::test_a_symlinked_cache_folder_is_not_used`
+- When I turn on a plugin from a marketplace that my user or project settings add from a folder or file, I see one gap that says Claude Code may load it from there, even when the other settings file doesn't mention that marketplace. `test_cached_copy.py::test_a_marketplace_added_from_a_folder_or_file_gives_one_gap`
+- When I turn on a plugin whose marketplace my settings add with a source stay-safe doesn't recognise, or in another shape, I see one gap for that plugin and stay-safe uses nothing from its folder. `test_cached_copy.py::test_an_unrecognised_marketplace_source_gives_one_gap`
+- When I turn on a plugin whose ID ends in `@synced`, `@inline` or `@skills-dir`, I see one gap that says stay-safe didn't read it. `test_cached_copy.py::test_an_id_that_is_not_a_marketplace_install_gives_one_gap`
+- When I view any report format, I see no path from inside my plugins folder. `test_cached_copy.py::test_no_format_shows_a_path_from_the_plugins_folder`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
@@ -655,7 +676,7 @@ Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 - When I discover sandbox auto-approval in another settings file, I see which setting can still let eligible Bash commands run without a prompt after I leave bypass mode. `test_claude_advice.py::test_discovery_names_the_sandbox_setting_that_survives_a_bypass_mode_edit`
 - When I read the advice for leaving auto mode, I see whether eligible sandboxed Bash commands can still run without a prompt. `test_claude_advice.py::test_auto_mode_advice_identifies_bash_auto_approval_that_survives_the_edit`
 - When I leave auto or bypass mode, I can tell from either JSON or Markdown which sandbox settings were checked and where an override could change the result. `test_claude_advice.py::test_auto_and_bypass_sandbox_advice_use_the_checked_files_in_json_and_markdown`
-- When I switch my user settings out of bypass mode and my project's `sandbox` or `sandbox.enabled` has an invalid value, I see that stay-safe can't tell whether eligible sandboxed Bash commands could still run without a prompt, and which file and setting to correct before I run it again. `test_claude_advice.py::test_an_unreadable_project_sandbox_leaves_the_bash_approval_question_open`
+- When I switch my user settings out of bypass mode and my project's `sandbox` or `sandbox.enabled` has an invalid value, and no other discovered file denies all of Bash, I see that stay-safe can't tell whether eligible sandboxed Bash commands could still run without a prompt, and which file and setting to correct before I run it again. `test_claude_advice.py::test_an_unreadable_project_sandbox_leaves_the_bash_approval_question_open`
 - When I leave auto or bypass mode and stay-safe cannot inspect the shared project settings, I know to check that file before choosing where to change sandbox approval. `test_claude_advice.py::test_an_uninspected_shared_file_changes_where_to_check_sandbox_approval_first`
 - When I discover a project file that requests bypass, I see which versions can honor it and where to check what selects the session mode. `test_claude_advice.py::test_project_bypass_advice_checks_the_version_and_applicable_mode_source`
 

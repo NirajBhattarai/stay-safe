@@ -1,7 +1,7 @@
 import json
 
 from tests.agent_selection_support import ClaudeHookReportCase
-from tests.support import agent_home, closing_line, run_home
+from tests.support import agent_home, cached_installs, closing_line, run_home
 
 USER = {"permissions": {"defaultMode": "default"}}
 W = "a plugin whose name stay-safe withholds"
@@ -22,8 +22,8 @@ class EnabledPluginTests(ClaudeHookReportCase):
         root.mkdir()
         home = agent_home(root, claude=json.dumps({**USER, **user}))
         (home / ".claude" / "plugins").mkdir()
-        installed = {plugin: [{"scope": "user", "installPath": "/seed-install"}] for plugin in (PRIVATE, OTHER)}
-        (home / ".claude" / "plugins" / "installed_plugins.json").write_text(json.dumps({"plugins": installed}),
+        installed = {plugin: [{"scope": "user", "installPath": "/seed-install-home/a"}] for plugin in (PRIVATE, OTHER)}
+        (home / ".claude" / "plugins" / "installed_plugins.json").write_text(json.dumps({"plugins": cached_installs(home, installed)}),
                                                                               encoding="utf-8")
         folder = root / "repo"
         folder.mkdir()
