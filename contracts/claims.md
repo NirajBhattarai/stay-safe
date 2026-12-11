@@ -495,6 +495,7 @@ Tests: [tests/check_saved_credentials/](../tests/check_saved_credentials/)
 - When I save a MySQL or curl password option, I see the warning on the line that carries the password value. `test_saved_credentials.py::test_mysql_and_curl_password_options_require_a_literal_in_the_right_command`
 - When I scan similarly named options, assignments and headers, I see the saved approvals without a credential warning. `test_saved_credentials.py::test_nearby_words_are_not_treated_as_literal_credentials`
 - When I select a rules file or let stay-safe find it, I see the flagged line in each report without its private command or value. `test_saved_credentials.py::test_reports_identify_the_matching_line_without_disclosing_its_command_or_value`
+- When I save a `git grep` or `grep` search pattern, or a `curl` user agent, that is an option name such as `--password` or `-u`, I see no credential warning for that line. `test_saved_credentials.py::test_an_option_name_given_as_another_options_value_is_not_a_password`
 - When I change the saved password to a variable reference, I still see the ordinary approval with no credential warning or assurance that the file is secret-free. `test_saved_credentials.py::test_unrecognized_values_leave_the_ordinary_saved_approval_visible`
 
 ## [deny_rules_say_what_they_block] When a Claude Code deny rule covers an allowed tool, I see what it blocks and which rule to keep.
