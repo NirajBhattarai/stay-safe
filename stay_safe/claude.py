@@ -318,6 +318,7 @@ HEADS = {"command": [COMMAND], "http": [HTTP, ADDRESS], "prompt": ["prompt hook;
 KINDS = ("command", "http", "prompt", "agent", "mcp_tool")
 FACTS = {"command": "configured_program", "http": "network_access"}
 DECIDES = "can approve or change tool calls"
+PRE_TOOL_DECIDES = "can block, change or approve tool calls"
 EXEC = "exec form; arguments withheld"
 FILTERED = "runs only for matching tool calls; if rule withheld"
 NEVER = "never runs: if is set on an event without tool calls"
@@ -325,6 +326,7 @@ BACKGROUND = "runs in the background; can't approve or block"
 BLOCKS = "can block the call or let it continue"
 READS = "can read and search files"
 NORMAL_FLOW = "leaves the decision to the normal flow"
+CAPABILITIES = {FILTERED, BACKGROUND, DECIDES, PRE_TOOL_DECIDES, BLOCKS, READS, NORMAL_FLOW}
 UNSUPPORTED = "{} isn't supported on {}, so Claude Code skips it"
 SKILL_VERSION = "needs Claude Code v2.1.332 or later"
 SKILL_BLOCK = "Claude Code can't run it and blocks each injected shell command it matches"
@@ -861,12 +863,11 @@ def handler_note(record, disabled):
         if not supported(record):
             notes.append(UNSUPPORTED.format(HEADS[record["kind"]][0].split(";")[0], record["event"]))
         return "; ".join(notes)
-    when = "if enabled: " if disabled else ""
     notes += [EXEC] if record["exec"] else []
-    notes += {"filters": [when + FILTERED], "never_runs": [NEVER]}.get(record["if_state"], [])
-    notes += [when + BACKGROUND] if record["background"] and runs(record) else []
+    notes += {"filters": [FILTERED], "never_runs": [NEVER]}.get(record["if_state"], [])
+    notes += [BACKGROUND] if record["background"] and runs(record) else []
     notes += [SKILL_VERSION] if record["event"] == "PreSkillShellCommand" else []
-    notes += [when + DECIDES] if decides(record) else []
+    notes += [PRE_TOOL_DECIDES if record["event"] == "PreToolUse" else DECIDES] if decides(record) else []
     notes += [effect(record, disabled)] if effect(record, disabled) else []
     if not supported(record):
         notes.append(UNSUPPORTED.format(HEADS[record["kind"]][0].split(";")[0], record["event"]))
@@ -874,11 +875,14 @@ def handler_note(record, disabled):
             notes.append(SKILL_BLOCK)
     if record["kind"] in ("prompt", "agent"):
         if record["event"] == "PermissionRequest" and supported(record):
-            notes.append(when + NORMAL_FLOW)
+            notes.append(NORMAL_FLOW)
         elif record["event"] == "PreToolUse":
-            notes.append(when + BLOCKS)
+            notes.append(BLOCKS)
         if record["kind"] == "agent" and runs(record):
-            notes.append(when + READS)
+            notes.append(READS)
+    first = next((index for index, note in enumerate(notes) if note in CAPABILITIES), None)
+    if disabled and first is not None:
+        notes[first] = "if enabled: " + notes[first]
     return "; ".join(notes)
 
 

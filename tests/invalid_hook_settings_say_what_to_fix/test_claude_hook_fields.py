@@ -8,7 +8,7 @@ TESTED = ("In our test, Claude Code skipped a command or HTTP hook with such a v
 MATCHER_SKIPPED = ("In our test, Claude Code skipped a `SessionStart` matcher group whose `matcher` was a "
                    "number or a list, so none of its hooks ran")
 INVALID_MATCH = "invalid `matcher`"
-APPROVES = "can approve or change tool calls"
+APPROVES = "can block, change or approve tool calls"
 
 
 TOOLS = ("tool calls", ["Bash", "Edit", "Write", "mcp__"])
