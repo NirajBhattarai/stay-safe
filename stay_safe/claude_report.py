@@ -545,7 +545,7 @@ def where_to_edit(record, path):
 
 def effect_entries(entry, hooks, files):
     details = hooks.get(entry["id"])
-    if details is None or "from_plugin" in details or entry["name"] not in ("hooks.prompt", "hooks.agent"):
+    if details is None or entry["name"] not in ("hooks.prompt", "hooks.agent"):
         return []
     disabled = any(note.startswith("turned off by disableAllHooks") for note in entry["observations"])
     path = f"`{files[entry['source']]}`" if entry["source"] in files else f"`{entry['source']}`"
@@ -553,7 +553,9 @@ def effect_entries(entry, hooks, files):
     for record in details["handlers"]:
         if effect(record, disabled):
             label = f"The `{record['event']}` hook at matcher group {record['group']}, hook {record['position']}"
-            lines += [f"  - {effect_text(record, label, 'that hook')}", "", f"    {where_to_edit(record, path)}"]
+            lines.append(f"  - {effect_text(record, label, 'that hook')}")
+            if "from_plugin" not in details:
+                lines += ["", f"    {where_to_edit(record, path)}"]
     return lines
 
 
@@ -696,18 +698,18 @@ def hook_headline(rule, facts, cloud):
     article = "a" if rule == "configured_program" else "an"
     count = f"{article} {hook_type}" if len(running) == 1 else f"{len(running)} {hook_type}s"
     invalid = any(record["invalid"] for record in running)
-    if "from_plugin" in facts:
-        lead = f"The cached hooks file of {facts['from_plugin']} declares {count}: {places}."
-    elif invalid:
-        lead = f"This file configures {count}: {places}."
-    elif cloud:
+    plugin = f"The cached hooks file of {facts['from_plugin']}" if "from_plugin" in facts else None
+    source = plugin or "This file's `hooks` setting"
+    if invalid:
+        lead = f"{plugin or 'This file'} configures {count}: {places}."
+    elif cloud and not plugin:
         action = "run" if rule == "configured_program" else "send event data to a web address through"
         lead = (f"In a standalone hosted session with one repository, Claude Code can {action} {count} "
                 f"in the cloud workspace: {places}.")
     elif rule == "configured_program":
-        lead = f"This file's `hooks` setting runs {count} on your computer: {places}."
+        lead = f"{source} runs {count} on your computer: {places}."
     else:
-        lead = f"This file's `hooks` setting has {count} set to send hook data to a web address: {places}."
+        lead = f"{source} has {count} set to send hook data to a web address: {places}."
     for record in records:
         if decides(record) and record["event"] == "PreToolUse":
             lead += f" {subject(record)} can also {PRETOOL_DECISION}"
