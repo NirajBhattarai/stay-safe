@@ -147,6 +147,10 @@ class PluginHookTests(ConfigCase):
         for name, hooks, manifest, expected in (
             ("neither", {"hooks": {}}, {"name": "convex"}, []),
             ("manifest", {"hooks": {}}, {"hooks": {}}, [MANIFEST]),
+            ("standard path", {"hooks": {}}, {"hooks": "./hooks/hooks.json"}, []),
+            ("other path", {"hooks": {}}, {"hooks": "./config/extra-hooks.json"}, [MANIFEST]),
+            ("path without dot", {"hooks": {}}, {"hooks": "hooks/hooks.json"}, [MANIFEST]),
+            ("standard path in a list", {"hooks": {}}, {"hooks": ["./hooks/hooks.json"]}, [MANIFEST]),
             ("modules", {"hooks": {}, "modules": []}, None, [MODULES]),
             ("modules only", {"modules": []}, None, [MODULES]),
             ("bad manifest", None, "{bad", [MANIFEST_UNREAD]),

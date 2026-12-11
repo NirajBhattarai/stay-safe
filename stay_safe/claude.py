@@ -235,7 +235,7 @@ def read_plugin_hooks(folder, source, plugin):
     manifest, unread = plugin_json(folder, ".claude-plugin", "plugin.json")
     if unread:
         reader.gap(PLUGIN_MANIFEST_UNREAD.format(label))
-    elif manifest is not None and "hooks" in manifest:
+    elif manifest is not None and manifest.get("hooks", "./hooks/hooks.json") != "./hooks/hooks.json":
         reader.gap(PLUGIN_MANIFEST_HOOKS.format(label))
     return reader.entries, sorted(reader.gaps)
 
