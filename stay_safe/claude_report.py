@@ -295,7 +295,7 @@ WORDS = {"default": "`default` (asks before most actions)", "manual": "`manual` 
          COLON_TEXT: "Claude Code reads its `:*` as text"}
 
 
-def match_installs(turned_on, records, home, label, local):
+def match_installs(turned_on, records, home, label, origins):
     try:
         folder = without_trailing_slash(str(Path(".").resolve(strict=True)))
     except OSError:
@@ -304,10 +304,10 @@ def match_installs(turned_on, records, home, label, local):
     for entry in turned_on:
         plugin = entry["facts"]["plugin"]
         found = records.get(plugin, [])
-        if problem := unread_origin(plugin, local):
-            problems.append(problem)
-            continue
         if found is None:
+            continue
+        if problem := unread_origin(plugin, origins):
+            problems.append(problem)
             continue
         record, problem = project_record(found, folder, plugin, f"{label}/{RECORD_FILE}")
         entry["facts"]["install_record"] = record
@@ -329,7 +329,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     provenance = identify(hashes=hashes)
     repo_locations = {}
     competing_rules = {}
-    marketplaces = set()
+    marketplaces = {}
     for index, path in enumerate(paths, 1):
         source = f"settings-{index}"
         selected = (repo_files or {}).get(path)
