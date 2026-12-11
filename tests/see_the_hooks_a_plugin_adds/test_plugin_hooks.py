@@ -28,7 +28,7 @@ MANIFEST_UNREAD = ("plugin-1: stay-safe couldn't read the cached manifest of " +
                    "the manifest declares more hooks.")
 
 
-class PluginHookTests(ConfigCase):
+class PluginHookCase(ConfigCase):
     def case(self, name, hooks=None, manifest=None, user=None, plugin=PLUGIN):
         root = self.root / name
         root.mkdir()
@@ -52,6 +52,8 @@ class PluginHookTests(ConfigCase):
         report = json.loads(run.stdout)
         return run, report, [gap for gap in report["inspection_gaps"] if gap.startswith("plugin-")]
 
+
+class PluginHookTests(PluginHookCase):
     def test_each_hook_kind_gives_the_same_entries_and_findings_as_in_user_settings(self):
         home, folder, install = self.case("plugin", hooks={"hooks": HOOKS})
         run, report, gaps = self.scan(home, folder)

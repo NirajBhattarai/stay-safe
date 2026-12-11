@@ -320,12 +320,18 @@ def match_installs(turned_on, records, home, label, origins):
     return list(dict.fromkeys(problems))
 
 
+PLUGIN_PARTS_STILL_LOAD = ("Claude Code plugins: `disableAllHooks` turns off plugin hooks, but not a plugin's MCP "
+                           "servers, skills or agents, which stay-safe doesn't read.")
+
+
 def plugin_hooks(turned_on, entries):
     found, gaps, files = [], [], {}
     readable = [entry for entry in turned_on if entry["facts"].get("install_folder")]
+    flags = [entry for entry in entries if "disable_all_hooks" in entry["facts"]]
+    off = flags[-1]["source"] if flags and flags[-1]["facts"]["disable_all_hooks"] is True else None
     for number, entry in enumerate(readable, 1):
         source, plugin = f"plugin-{number}", entry["facts"]["plugin"]
-        hooks, missing = read_plugin_hooks(entry["facts"]["install_folder"], source, plugin)
+        hooks, missing = read_plugin_hooks(entry["facts"]["install_folder"], source, plugin, off)
         found.extend(hooks)
         gaps.extend(missing)
         if hooks or missing:
@@ -333,6 +339,8 @@ def plugin_hooks(turned_on, entries):
     switches = [entry for entry in entries
                 if "disable_all_hooks" in entry["facts"] or entry["facts"].get("http_allowlist")]
     gaps.extend(resolve([*switches, *found], True))
+    if off and found:
+        gaps.append(PLUGIN_PARTS_STILL_LOAD)
     return found, gaps, files
 
 
