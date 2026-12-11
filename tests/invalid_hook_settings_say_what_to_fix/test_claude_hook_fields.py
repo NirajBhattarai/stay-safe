@@ -8,7 +8,7 @@ TESTED = ("In our test, Claude Code skipped a command or HTTP hook with such a v
 MATCHER_SKIPPED = ("In our test, Claude Code skipped a `SessionStart` matcher group whose `matcher` was a "
                    "number or a list, so none of its hooks ran")
 INVALID_MATCH = "invalid `matcher`"
-APPROVES = "can approve or change tool calls"
+APPROVES = "can block, change or approve tool calls"
 
 
 TOOLS = ("tool calls", ["Bash", "Edit", "Write", "mcp__"])
@@ -173,8 +173,8 @@ class ClaudeHookFieldTests(ConfigCase):
         notes = [note for note in self.notes(report) if note.startswith("PreToolUse")]
         self.assertEqual([SKIPPED in note for note in notes], [True, True, False])
         self.assertEqual([APPROVES in note for note in notes], [False, False, True])
-        self.assertIn("The `PreToolUse` hook at matcher group 1, hook 3 can also approve", report["risks"][0]["explanation"])
-        self.assertNotIn("hook 1 can also approve", report["risks"][0]["explanation"])
+        self.assertIn("The `PreToolUse` hook at matcher group 1, hook 3 can also block", report["risks"][0]["explanation"])
+        self.assertNotIn("hook 1 can also block", report["risks"][0]["explanation"])
 
     def test_a_malformed_matcher_marks_each_child_invalid_and_drops_its_approval_claim(self):
         hooks = [self.command(), {"type": "http", "url": "https://seed.example/x"}]
@@ -250,7 +250,7 @@ class ClaudeHookFieldTests(ConfigCase):
                 self.assertIn("Claude Code documents no matcher for this event", markdown)
                 self.assertIn("Remove `matcher`, because Claude Code documents none for this event.", markdown)
                 self.assertNotIn("tool calls", markdown)
-                self.assertNotIn("Bash", markdown)
+                self.assertNotIn("Bash", markdown.split("## Claude Code findings", 1)[1])
                 run, report = self.run_hooks(f"none-json-{event}", hooks)
                 self.assertEqual(len(self.gaps(report)), 1)
                 self.assertTrue(any(INVALID_MATCH in note for note in self.notes(report)))
@@ -330,11 +330,12 @@ class ClaudeHookFieldTests(ConfigCase):
             "field. If you want the hook gone, delete hook 1.\n\n"
             "**Where to edit:** `~/.claude/settings.json`, under `hooks.PreToolUse`, matcher group 1, hook 1."
             "\n\n"
-            "**Hook 2 can run before Claude uses a tool.** A command in this position can approve the tool call without "
-            "asking you and change what it does. To stop this hook from running, delete hook 2.\n\n"
+            "**Hook 2 can run before Claude uses a tool.** Outside Code Mode, Claude Code 2.1.295 or later usually continues "
+            "to its normal permission checks if this hook fails or times out. With `onFailure` unset, some Windows "
+            'shell hooks block instead when Git Bash is missing. `"onFailure": "block"` stops the call instead.\n\n'
             "**Where to edit:** `~/.claude/settings.json`, under `hooks.PreToolUse`, matcher group 1, hook 2.",
             markdown)
         headline = markdown.split("### Claude Code finding 1", 1)[1].split("\n\n", 2)[1]
-        self.assertIn("**Hook 2 can change a matching tool call or approve it without asking you.**", headline)
-        self.assertNotIn("Hook 1 can change", headline)
+        self.assertIn("**Hook 2 can block or change a matching tool call, or approve it without asking you.**", headline)
+        self.assertNotIn("Hook 1 can block or change", headline)
         self.assertNotIn("seed", markdown)

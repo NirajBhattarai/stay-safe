@@ -26,14 +26,14 @@ def record(scope="user", name="a", **extra):
 
 
 class ProjectRecordTests(ConfigCase):
-    def case(self, name, records, settings=SETTINGS):
+    def case(self, name, records, settings=SETTINGS, plugin=PLUGIN):
         root = self.root / name
         root.mkdir()
         home = agent_home(root, claude=json.dumps(settings))
         for folder in ("seed-project-a", "seed-project-b"):
             (root / folder).mkdir()
         a, b = (os.path.realpath(root / folder) for folder in ("seed-project-a", "seed-project-b"))
-        plugins = {PLUGIN: records(a, b)}
+        plugins = {plugin: records(a, b)}
         (home / ".claude" / "plugins").mkdir()
         cached_installs(home, plugins)
         (home / ".claude" / "plugins" / "installed_plugins.json").write_text(json.dumps({"plugins": plugins}),
@@ -152,15 +152,20 @@ class ProjectRecordTests(ConfigCase):
         entries = [{"facts": {"plugin": PLUGIN}}]
         found = {PLUGIN: [record("project", projectPath="/seed-project")]}
         with patch("stay_safe.claude_report.Path.resolve", side_effect=FileNotFoundError):
-            problems = claude_report.match_installs(entries, found, self.root, "~/.claude", set())
+            problems = claude_report.match_installs(entries, found, self.root, "~/.claude", {})
         self.assertEqual(problems, [NONE.format(LABEL)])
         self.assertIsNone(entries[0]["facts"]["install_record"])
 
     def test_a_plugin_with_a_bad_entry_gets_only_the_bad_entry_gap(self):
-        home, a, b = self.case("bad-entry", lambda a, b: "not a list")
-        gaps = self.gaps(home, b)
-        self.assertEqual(len(gaps), 1)
-        self.assertIn("1 plugin entry that don't match", gaps[0])
+        local = {"extraKnownMarketplaces": {"seed-market": {"source": {"source": "directory", "path": "/seed-private"}}}}
+        for plugin, extra, entry in ((PLUGIN, {}, "not a list"), ("thing@synced", {}, ["not-an-object"]),
+                                     ("convex@seed-market", local, ["not-an-object"])):
+            with self.subTest(plugin=plugin, entry=entry):
+                settings = {**SETTINGS, "enabledPlugins": {plugin: True}, **extra}
+                home, a, b = self.case(f"bad-entry-{plugin}", lambda a, b: entry, settings, plugin)
+                gaps = self.gaps(home, b)
+                self.assertEqual(len(gaps), 1, gaps)
+                self.assertIn("1 plugin entry that don't match", gaps[0])
 
     def test_a_scan_with_a_gap_exits_incomplete_and_no_format_shows_a_project_path(self):
         home, a, b = self.case("private", lambda a, b: [record("project", projectPath=a)])

@@ -39,6 +39,6 @@ class PluginAdviceTests(PluginHookCase):
                     self.assertEqual(risk["advice"], advice)
                     self.assertIn(f"*What to do:* {advice}", markdown)
                     self.assertEqual(risk["explanation"].endswith(TRUST), place == "project")
-                    self.assertEqual(TRUST.strip() in markdown, place == "project")
+                    self.assertEqual(TRUST.strip().replace("runs it", "runs this hook") in markdown, place == "project")
                     self.assertNotIn("ask Claude Code", markdown)
                     self.assertNotIn("seed-private", markdown + json.dumps(risk))
