@@ -1,7 +1,8 @@
 import os
 import re
+from pathlib import Path
 
-from .claude import (PLUGIN_CACHE_SET, install_records, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
+from .claude import (PLUGIN_CACHE_SET, RECORD_FILE, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link
@@ -293,6 +294,23 @@ WORDS = {"default": "`default` (asks before most actions)", "manual": "`manual` 
          COLON_TEXT: "Claude Code reads its `:*` as text"}
 
 
+def match_installs(turned_on, records, label):
+    try:
+        folder = without_trailing_slash(str(Path(".").resolve(strict=True)))
+    except OSError:
+        folder = None
+    problems = []
+    for entry in turned_on:
+        plugin = entry["facts"]["plugin"]
+        found = records.get(plugin, [])
+        if found is None:
+            continue
+        entry["facts"]["install_record"], problem = project_record(found, folder, plugin, f"{label}/{RECORD_FILE}")
+        if problem:
+            problems.append(problem)
+    return list(dict.fromkeys(problems))
+
+
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, discovered_files=None, cloud=False,
             plugin_home=None):
     entries, gaps, sources_read = [], list(gaps), []
@@ -324,8 +342,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         else:
             records, record_gaps = install_records(*plugin_home)
             gaps.extend(record_gaps)
-            for entry in turned_on:
-                entry["facts"]["install_records"] = records.get(entry["facts"]["plugin"], [])
+            if records is not None:
+                gaps.extend(match_installs(turned_on, records, plugin_home[1]))
     risks = evaluate(entries)
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
@@ -495,15 +513,15 @@ def field_fix(field, event):
     return step[0].lower() + step[1:].removesuffix(".")
 
 
-def command_failure(value):
-    setting = 'Set `"onFailure": "block"` on this hook if the check must succeed before the call goes ahead.'
+def command_failure(value, exec_form):
+    setting = '`"onFailure": "block"` stops the call instead.'
     scope = "Outside Code Mode, Claude Code 2.1.295 or later "
     if value == "block":
         return scope + "blocks the matching call if this hook fails or times out."
     if value == "continue":
         return scope + "continues to its normal permission checks if this hook fails or times out. " + setting
-    return (scope + "usually continues to its normal permission checks if this hook fails or times out. "
-            "With `onFailure` unset, some Windows shell hooks block instead when Git Bash is missing. " + setting)
+    shell = "" if exec_form else "With `onFailure` unset, some Windows shell hooks block instead when Git Bash is missing. "
+    return scope + "usually continues to its normal permission checks if this hook fails or times out. " + shell + setting
 
 
 def hook_entry(record, label, short, path):
@@ -525,7 +543,7 @@ def hook_entry(record, label, short, path):
     elif decides(record):
         lead, detail = CAN_DO[event]
         if kind == "command" and event == "PreToolUse":
-            detail = command_failure(record["on_failure"])
+            detail = command_failure(record["on_failure"], record["exec"])
             if record["if_state"] == "filters":
                 detail = "It runs only for tool calls that match its `if` rule. " + detail
         elif kind == "command" and record["if_state"] == "filters":

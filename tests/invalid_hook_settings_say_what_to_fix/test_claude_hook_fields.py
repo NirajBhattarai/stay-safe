@@ -332,8 +332,7 @@ class ClaudeHookFieldTests(ConfigCase):
             "\n\n"
             "**Hook 2 can run before Claude uses a tool.** Outside Code Mode, Claude Code 2.1.295 or later usually continues "
             "to its normal permission checks if this hook fails or times out. With `onFailure` unset, some Windows "
-            'shell hooks block instead when Git Bash is missing. Set `"onFailure": "block"` on this hook if the '
-            "check must succeed before the call goes ahead.\n\n"
+            'shell hooks block instead when Git Bash is missing. `"onFailure": "block"` stops the call instead.\n\n'
             "**Where to edit:** `~/.claude/settings.json`, under `hooks.PreToolUse`, matcher group 1, hook 2.",
             markdown)
         headline = markdown.split("### Claude Code finding 1", 1)[1].split("\n\n", 2)[1]
