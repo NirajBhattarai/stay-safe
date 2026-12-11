@@ -88,8 +88,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
     def test_a_tool_wide_webfetch_deny_preserves_the_wildcard_sandbox_warning(self):
         _, (lead,), md = self.scan({"allow": ["WebFetch(domain:*)"], "deny": ["WebFetch"]})
         self.assertTrue(lead.startswith("This file blocks Claude Code from using WebFetch."))
-        self.assertIn("v2.1.186", lead)
-        self.assertIn("host to the sandbox network allowlist", lead)
+        self.assertRegex(lead, r"From v2\.1\.186 it (?:also )?adds every host to the sandbox network allowlist\.")
         details = section(md, "Claude Code findings")
         self.assertIn(lead, details)
         self.assertNotIn("has no effect", details)

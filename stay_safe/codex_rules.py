@@ -11,11 +11,23 @@ CREDENTIAL_ASSIGNMENT = re.compile(r"(?=[A-Z_])(?:[A-Z0-9_]*_)?(?:TOKEN|SECRET)"
 UNCHECKED_RULE_LINES = 'Rules contain lines that are not inspected.'
 PROGRAMS = ('git', 'gh', 'npm', 'npx', 'pnpm', 'yarn', 'node', 'python', 'python3', 'pip', 'pip3', 'uv', 'cargo',
             'go', 'make', 'docker', 'kubectl', 'curl', 'wget', 'ssh', 'bash', 'sh', 'rm', 'mv', 'cp', 'chmod')
+VALUE_OPTIONS = {("git", "grep"): ("-e",), ("grep",): ("-e", "--regexp"), ("curl",): ("-A", "--user-agent")}
+
+
+def takes_next_word(words, index):
+    command = tuple(words[:2]) if words[:2] == ["git", "grep"] else (words[0],)
+    return words[index] in VALUE_OPTIONS.get(command, ())
 
 
 def has_saved_credential(words):
     program = words[0]
+    data = False
     for index, word in enumerate(words):
+        if data:
+            data = False
+            if word.startswith("-") and "=" not in word:
+                continue
+        data = program is not None and takes_next_word(words, index)
         if word == "--":
             program = None
         header, colon, body = word.partition(":")
