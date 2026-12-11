@@ -19,18 +19,28 @@ class StartupHookChoicesTests(ConfigCase):
         self.assertEqual(self.settings.read_bytes(), before)
         return run.stdout
 
-    def test_removing_either_startup_hook_preserves_the_other_and_can_be_undone(self):
+    def two_startup_hooks(self):
         hooks = [{"type": "command", "command": name} for name in ("true", "pwd")]
         settings = {"hooks": {"SessionStart": [{"hooks": hooks}]}, "permissions": {"allow": ["WebFetch"]}}
-        original = json.dumps(settings)
-        self.settings.write_text(original)
-        before = self.report()
+        self.settings.write_text(json.dumps(settings))
+        return hooks, settings, self.report()
+
+    def test_the_overview_pairs_each_startup_purpose_with_its_hook_number(self):
+        before = self.two_startup_hooks()[2]
         overview = before.split("## Claude Code findings", 1)[0]
         self.assertIn("on `SessionStart` (matcher group 1, hook 1, success-only placeholder in a POSIX shell) and on "
                       "`SessionStart` (matcher group 1, hook 2, working directory for Claude in a POSIX shell)",
                       overview)
-        self.assertEqual(re.findall(r"To undo,[^.]*\.", before),
-                         ["To undo, restore that handler in its original position."])
+
+    def test_undo_restores_only_the_removed_handler(self):
+        before = self.two_startup_hooks()[2]
+        self.assertEqual(before.count("Remove only the chosen handler and leave the other hooks and permissions in place. "
+                                      "To undo, restore that handler in its original position. "
+                                      "Rerun stay-safe to check the result."), 1)
+
+    def test_removing_either_startup_hook_preserves_the_other_and_can_be_undone(self):
+        hooks, settings, before = self.two_startup_hooks()
+        original = json.dumps(settings)
         actions = ("returns success without printing anything", "prints the working directory")
         for index, action in enumerate(actions):
             with self.subTest(action=action):
@@ -42,7 +52,6 @@ class StartupHookChoicesTests(ConfigCase):
                 position, group, event = target.groups()
                 self.assertIn(f"**Where to edit:** `.claude/settings.json`, under `hooks.{event}`, "
                               f"matcher group {group}, hook {position}.", before)
-                self.assertIn("leave the other hooks and permissions in place", before)
                 edited = json.loads(original)
                 items = edited["hooks"][event][int(group) - 1]["hooks"]
                 removed = items.pop(int(position) - 1)
@@ -57,7 +66,6 @@ class StartupHookChoicesTests(ConfigCase):
                 items.insert(int(position) - 1, removed)
                 self.settings.write_text(json.dumps(edited))
                 self.assertEqual(self.report(), before)
-        self.assertIn("original position", before)
 
     def test_removing_one_of_two_directory_hooks_only_stops_that_hook_from_supplying_the_directory(self):
         hooks = [{"type": "command", "command": "pwd"} for _ in range(2)]

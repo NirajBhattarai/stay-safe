@@ -654,7 +654,9 @@ Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 
 ### Claude Code: Hooks
 
+- When I have a `true` and a `pwd` startup hook side by side, I see each purpose beside its own matcher group and hook number in the overview. `test_startup_hook_choices.py::test_the_overview_pairs_each_startup_purpose_with_its_hook_number`
 - When I remove one of two standard startup commands, I see the other command and WebFetch remain in the report. `test_startup_hook_choices.py::test_removing_either_startup_hook_preserves_the_other_and_can_be_undone`
+- When I read how to undo removing a startup hook, I see `To undo, restore that handler in its original position.` between the instruction to remove only that handler and the instruction to rerun stay-safe. `test_startup_hook_choices.py::test_undo_restores_only_the_removed_handler`
 - When I remove one of two directory hooks, I see that only the selected hook stops supplying the directory. `test_startup_hook_choices.py::test_removing_one_of_two_directory_hooks_only_stops_that_hook_from_supplying_the_directory`
 - When I turn off a project startup hook, I see no recommendation to remove it. `test_startup_hook_choices.py::test_other_commands_and_disabled_hooks_do_not_get_a_placeholder_or_directory_recommendation`
 - When I scan a startup hook alongside a hook that needs a separate decision or repair, I still see what removing the startup command would change. `test_startup_hook_choices.py::test_a_neighbor_requiring_its_own_advice_preserves_the_startup_decision`
