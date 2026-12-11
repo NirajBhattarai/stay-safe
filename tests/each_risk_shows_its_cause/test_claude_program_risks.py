@@ -23,8 +23,8 @@ NEVER = "never runs: if is set on an event without tool calls"
 DISABLED = "turned off by disableAllHooks in this file"
 TOOL_LEAD = ("This file's `hooks` setting runs a command hook on your computer: on `PreToolUse` (matcher group 1, "
              "hook 1).")
-APPROVES = (" The `PreToolUse` hook at matcher group 1, hook 1 can also approve tool calls without asking you and "
-            "change what they do.")
+APPROVES = (" The `PreToolUse` hook at matcher group 1, hook 1 can also block or change a matching tool call, or "
+            "approve it without asking you.")
 
 
 class ClaudeProgramRiskTests(ClaudeHookReportCase):
@@ -425,18 +425,28 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         user_hook = {"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "seed"}]}]}}
         cases = [(f"own-{flag}", {}, {"disableAllHooks": flag, "hooks": tool}, expected, flag) for flag in (True, False)]
         cases += [(f"user-{flag}", user_hook, {"disableAllHooks": flag}, expected[:1], flag) for flag in (True, False)]
+        stop = {"Stop": [{"hooks": [{"type": "agent", "prompt": "seed"}]}]}
+        cases.append(("stop-agent", {}, {"disableAllHooks": True, "hooks": stop},
+                      [("Stop", 1, "can read and search files")], True))
+        blocks = ("The `PreToolUse` hook at matcher group 1, hook 5 can also block or change a matching tool call, "
+                  "or approve it without asking you.")
         for name, user, project, lines, disabled in cases:
             with self.subTest(case=name):
                 home, folder = self.case(name, user, project)
                 run, report = self.run_json(home, folder)
                 markdown = run_home(home, "--format", "markdown", cwd=folder).stdout
                 notes = [note for entry in report["catalog"] if entry["name"].startswith("hooks")
-                         for note in entry["observations"] if note.startswith(("PreToolUse:", "PermissionRequest:"))]
+                         for note in entry["observations"]
+                         if note.startswith(("PreToolUse:", "PermissionRequest:", "Stop:"))]
                 prefix = "if enabled: " if disabled else ""
                 self.assertEqual(sorted(notes), sorted(f"{event}: matcher group 1, hook {number}; {prefix}{text}"
                                                        for event, number, text in lines))
                 for note in notes:
                     self.assertIn(note, markdown)
                 self.assertEqual(bool(report["risks"]), not disabled)
+                if name == "own-False":
+                    http, = [risk for risk in report["risks"] if risk["rule"] == "network_access"]
+                    self.assertIn(blocks, http["explanation"])
+                    self.assertIn(blocks, markdown)
                 self.assertEqual(any(UNREAD in gap for gap in report["inspection_gaps"]), disabled)
                 self.assertNotIn("seed", run.stdout + markdown)
