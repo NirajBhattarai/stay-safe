@@ -61,10 +61,11 @@ class PluginReadTests(ConfigCase):
         (project / ".claude" / "settings.json").write_text("{}", encoding="utf-8")
 
         record = self.root / "record.json"
-        cache = tempfile.TemporaryDirectory()  # keeps Python's own bytecode reads out of the fixture
-        self.addCleanup(cache.cleanup)
+        bytecode_outside_fixture = tempfile.TemporaryDirectory()
+        self.addCleanup(bytecode_outside_fixture.cleanup)
         run = subprocess.run([sys.executable, "-B", "-c", SCAN, str(record)], cwd=project,
-                             env={"HOME": str(home), "PYTHONPATH": str(ROOT), "PYTHONPYCACHEPREFIX": cache.name},
+                             env={"HOME": str(home), "PYTHONPATH": str(ROOT),
+                                  "PYTHONPYCACHEPREFIX": bytecode_outside_fixture.name},
                              capture_output=True, text=True, timeout=10)
         self.assertTrue(record.exists(), run.stderr)
         seen = json.loads(record.read_text(encoding="utf-8"))
