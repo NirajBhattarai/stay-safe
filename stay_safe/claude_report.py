@@ -370,7 +370,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             risk["explanation"] = headline(risk, entry["facts"])
         if entry["kind"] == "allow rule":
             elsewhere = None
-            if discovered_files and entry["observations"][0] == "tool: Bash" and not blocked_allowance(risk):
+            if (discovered_files and source_scopes.get(entry["source"]) == "project"
+                    and entry["observations"][0] == "tool: Bash" and not blocked_allowance(risk)):
                 elsewhere = whole_bash_deny([other for other in discovered_files if other != entry["source"]], by_id)
             if elsewhere:
                 risk["configured_evidence"].append(
