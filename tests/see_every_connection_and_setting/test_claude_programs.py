@@ -10,6 +10,7 @@ from tests.support import closing_line, ConfigCase, agent_home, run_home
 
 HOOK = {"SessionStart": [{"hooks": [{"type": "command", "command": "seed-hook-command --token sk-seed"}]}]}
 DECIDES = "can approve or change tool calls"
+PRE_TOOL_DECIDES = "can block, change or approve tool calls"
 EFFECTS = {"Stop": "can block stopping and keep Claude working", "SubagentStop": "can block the subagent from stopping",
            "TeammateIdle": "can keep the teammate working", "TaskCompleted": "can keep the task open",
            "TaskCreated": "can cancel the task"}
@@ -43,7 +44,7 @@ class ClaudeProgramSettingsTests(ConfigCase):
                 entries, gaps = self.read({"permissions": {"defaultMode": "default"}, "hooks": hooks})
                 line = f"{event}: matcher group 1, hook 1"
                 if event in ("PreToolUse", "PermissionRequest"):
-                    line += f"; {DECIDES}"
+                    line += f"; {PRE_TOOL_DECIDES if event == 'PreToolUse' else DECIDES}"
                 if event in EFFECTS:
                     line += f"; {EFFECTS[event]}"
                 self.assertEqual(self.hooks(entries), {"hooks": (["command withheld", line], True)})
@@ -81,7 +82,7 @@ class ClaudeProgramSettingsTests(ConfigCase):
         self.assertEqual(self.hooks(entries), {
             "hooks": (["command withheld", f"SessionStart: matcher group 1, hook 1; {NEVER}",
                        "PreToolUse: matcher group 1, hook 1; exec form; arguments withheld; runs only for matching "
-                       f"tool calls; if rule withheld; {DECIDES}"], True),
+                       f"tool calls; if rule withheld; {PRE_TOOL_DECIDES}"], True),
             "hooks.mcp_tool": ([MCP, f"Stop: matcher group 1, hook 1; {NEVER}"], None)})
         self.assertEqual(gaps, [f"settings-1: {UNKNOWN}"])
         self.assertNotIn("Sesssion", json.dumps([entries, gaps]))
@@ -98,8 +99,8 @@ class ClaudeProgramSettingsTests(ConfigCase):
                  "Stop": [{"hooks": [{"type": "mcp_tool", "server": "seed", "tool": "seed-tool"}]}]}
         entries, gaps = self.read({"permissions": {"defaultMode": "default"}, "hooks": hooks}, "project")
         self.assertEqual(self.hooks(entries), {
-            "hooks.http": (["HTTP hook", "address withheld", f"PreToolUse: matcher group 1, hook 1; {DECIDES}",
-                            f"PreToolUse: matcher group 1, hook 2; {DECIDES}", "project settings"], True),
+            "hooks.http": (["HTTP hook", "address withheld", f"PreToolUse: matcher group 1, hook 1; {PRE_TOOL_DECIDES}",
+                            f"PreToolUse: matcher group 1, hook 2; {PRE_TOOL_DECIDES}", "project settings"], True),
             "hooks.mcp_tool": ([MCP, "Stop: matcher group 1, hook 1", "project settings"], None)})
         self.assertEqual(gaps, [])
         self.assertNotIn("seed", json.dumps([entries, gaps]))

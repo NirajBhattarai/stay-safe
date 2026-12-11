@@ -3,6 +3,7 @@ import json
 import os
 import re
 import stat
+from pathlib import Path
 
 from .codex import MAX_BYTES, Reader, exclude_account_files, open_input
 from .codex_rules import PROGRAMS
@@ -126,9 +127,121 @@ def plugin_label(plugin):
 
 def install_record_valid(record):
     return (isinstance(record, dict) and isinstance(record.get("scope"), str)
-            and isinstance(record.get("installPath"), str) and bool(record["installPath"])
-            and (record["scope"] != "project" or (isinstance(record.get("projectPath"), str)
-                                                  and bool(record["projectPath"]))))
+            and isinstance(record.get("installPath"), str) and bool(record["installPath"]))
+
+
+def unplaced_record(record):
+    scope = record["scope"]
+    if scope == "user":
+        return None
+    if scope in ("project", "local"):
+        path = record.get("projectPath")
+        return None if isinstance(path, str) and path else f"a record has scope `{scope}` and no `projectPath`"
+    if scope in ("managed", "synced"):
+        return f"a record has scope `{scope}`"
+    return "a record has a scope stay-safe doesn't recognize"
+
+
+def project_record(records, folder, plugin, where):
+    label = plugin_label(plugin)
+    unplaced = list(dict.fromkeys(filter(None, map(unplaced_record, records))))
+    if unplaced:
+        return None, RECORD_UNPLACED.format(label, " and ".join(unplaced), where)
+    applicable = [record for record in records if record["scope"] == "user"
+                  or folder is not None and without_trailing_slash(record["projectPath"]) == folder]
+    if len(applicable) == 1:
+        return applicable[0], None
+    return None, (RECORD_SEVERAL if applicable else RECORD_ELSEWHERE).format(label, where)
+
+
+def marketplace_origins(data):
+    if "extraKnownMarketplaces" not in data:
+        return {}
+    value = data["extraKnownMarketplaces"]
+    if not isinstance(value, dict):
+        return {None: "unknown"}
+    found = {}
+    for name, entry in value.items():
+        source = entry.get("source") if isinstance(entry, dict) else None
+        kind = source.get("source") if isinstance(source, dict) else None
+        if kind in ("directory", "file"):
+            found[name] = "local"
+        elif kind not in CACHED_SOURCES:
+            found[name] = "unknown"
+    return found
+
+
+def unread_origin(plugin, origins):
+    marketplace = plugin.rpartition("@")[2]
+    if marketplace in UNCACHED_SUFFIXES:
+        return NOT_FROM_A_MARKETPLACE.format(plugin_label(plugin), marketplace)
+    origin = origins.get(marketplace, origins.get(None))
+    if origin == "local":
+        return LOCAL_MARKETPLACE.format(plugin_label(plugin))
+    if origin == "unknown":
+        return UNKNOWN_MARKETPLACE.format(plugin_label(plugin))
+    return None
+
+
+def cached_folder(install_path, home):
+    current = home.absolute() / "plugins"
+    path = Path(install_path)
+    try:
+        parts = path.relative_to(current / "cache").parts
+        if not parts or ".." in parts:
+            return None
+        for part in ("", "cache", *parts):
+            current = current / part
+            if not stat.S_ISDIR(current.lstat().st_mode):
+                return None
+    except (OSError, ValueError):
+        return None
+    return current
+
+
+def plugin_json(folder, directory, name):
+    try:
+        parent = folder / directory
+        if not stat.S_ISDIR(parent.lstat().st_mode):
+            return None, True
+        descriptor = open_input(parent / name)
+        with os.fdopen(descriptor, "rb") as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                return None, True
+            content = stream.read(MAX_BYTES + 1)
+        if len(content) > MAX_BYTES:
+            return None, True
+        data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
+    except (FileNotFoundError, NotADirectoryError):
+        return None, False
+    except (OSError, ValueError, RecursionError):
+        return None, True
+    return (data, False) if isinstance(data, dict) else (None, True)
+
+
+def read_plugin_hooks(folder, source, plugin, off=None):
+    reader = SettingsReader(source)
+    label = plugin_label(plugin)
+    data, unread = plugin_json(folder, "hooks", "hooks.json")
+    if unread:
+        reader.gap(PLUGIN_HOOKS_UNREAD.format(label))
+    elif data is not None:
+        if "modules" in data:
+            reader.gap(PLUGIN_MODULES_OFF.format(label, off) if off else PLUGIN_MODULES.format(label))
+        if "hooks" in data:
+            reader.add_hooks(data["hooks"], from_plugin=label)
+        elif "modules" not in data:
+            reader.gap(PLUGIN_NO_WRAPPER.format(label))
+    manifest, unread = plugin_json(folder, ".claude-plugin", "plugin.json")
+    if unread:
+        reader.gap(PLUGIN_MANIFEST_UNREAD.format(label))
+    elif manifest is not None and manifest.get("hooks", "./hooks/hooks.json") != "./hooks/hooks.json":
+        reader.gap(PLUGIN_MANIFEST_HOOKS.format(label))
+    return reader.entries, sorted(reader.gaps)
+
+
+def without_trailing_slash(path):
+    return path.rstrip("/") or "/"
 
 
 def install_records(home, label):
@@ -139,23 +252,23 @@ def install_records(home, label):
         descriptor = open_input(home / RECORD_FILE)
         with os.fdopen(descriptor, "rb") as stream:
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-                return {}, [RECORD_UNREADABLE.format(where)]
+                return None, [RECORD_UNREADABLE.format(where)]
             content = stream.read(MAX_BYTES + 1)
     except (FileNotFoundError, NotADirectoryError):
-        return {}, [RECORD_MISSING.format(where)]
+        return None, [RECORD_MISSING.format(where)]
     except OSError as error:
-        return {}, [(RECORD_SYMLINK if error.errno == errno.ELOOP else RECORD_UNREADABLE).format(where)]
+        return None, [(RECORD_SYMLINK if error.errno == errno.ELOOP else RECORD_UNREADABLE).format(where)]
     if len(content) > MAX_BYTES:
-        return {}, [RECORD_LARGE.format(where)]
+        return None, [RECORD_LARGE.format(where)]
     try:
         data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
     except (ValueError, RecursionError):
-        return {}, [RECORD_NOT_JSON.format(where)]
+        return None, [RECORD_NOT_JSON.format(where)]
     if not isinstance(data, dict) or not isinstance(data.get("plugins"), dict):
-        return {}, [RECORD_SHAPE.format(where)]
-    records = {plugin: found for plugin, found in data["plugins"].items()
-               if isinstance(found, list) and all(install_record_valid(record) for record in found)}
-    bad = len(data["plugins"]) - len(records)
+        return None, [RECORD_SHAPE.format(where)]
+    records = {plugin: found if isinstance(found, list) and all(map(install_record_valid, found)) else None
+               for plugin, found in data["plugins"].items()}
+    bad = list(records.values()).count(None)
     if bad:
         return records, [RECORD_BAD_ENTRIES.format(where, "1 plugin entry" if bad == 1 else f"{bad} plugin entries",
                                                    "it" if bad == 1 else "them")]
@@ -243,9 +356,12 @@ LOCAL_COMMAND_SCOPE = {"sshHostCommands": "Claude Desktop reads `sshHostCommands
                        "processWrapper": "Claude Code uses `processWrapper` only in user or managed settings."}
 PROGRAM_SETTINGS = {"hooks", "disableAllHooks", "allowedHttpHookUrls", "enabledPlugins", *HELPER_USE, *WORKSPACE_COMMANDS,
                     *LOCAL_COMMAND_SCOPE}
-UNREAD_PLUGINS = ("Plugins your settings turn on can add hooks, MCP servers and other components, and stay-safe "
-                  "doesn't read plugin files yet. `.claude/settings.local.json`, managed settings and `--settings` "
-                  "can also turn plugins on or off, and stay-safe doesn't read them.")
+PLUGIN_PARTS = "Plugins your settings turn on can add hooks, MCP servers and other components. "
+PLUGIN_SWITCHES = ("`.claude/settings.local.json`, managed settings and `--settings` "
+                   "can also turn plugins on or off, and stay-safe doesn't read them.")
+UNREAD_PLUGINS = (PLUGIN_PARTS + "stay-safe reads a plugin's hooks only during discovery, and none of its other "
+                  "components. " + PLUGIN_SWITCHES)
+UNREAD_PLUGINS_LOCAL = PLUGIN_PARTS + PLUGIN_SWITCHES
 PLUGIN_ID = re.compile(r"[A-Za-z0-9._-]+@[A-Za-z0-9._-]+")
 PLUGIN_WITHHELD = "a plugin whose name stay-safe withholds"
 RECORD_FILE = "plugins/installed_plugins.json"
@@ -263,11 +379,44 @@ RECORD_LARGE = (RECORD_LEAD + "{0} is larger than 1 MiB, so stay-safe didn't rea
 RECORD_NOT_JSON = (RECORD_LEAD + "{0} isn't valid JSON, so stay-safe can't tell where the plugins your settings turn "
                    "on are installed, " + RECORD_TAIL + " Fix the file's JSON syntax.")
 RECORD_SHAPE = (RECORD_LEAD + "{0} doesn't have the shape stay-safe expects: an object whose `plugins` field maps each "
-                "plugin ID to a list of records with `scope` and `installPath`, and `projectPath` for project scope. "
+                "plugin ID to a list of records with `scope` and `installPath`. "
                 "stay-safe didn't evaluate it, " + RECORD_TAIL)
 RECORD_BAD_ENTRIES = (RECORD_LEAD + "{0} has {1} that don't match the expected shape, so stay-safe ignored {2}. Each "
-                      "plugin ID must map to a list of records with `scope` and `installPath`, and `projectPath` for "
-                      "project scope.")
+                      "plugin ID must map to a list of records with `scope` and `installPath`.")
+ONE_PLUGIN_TAIL = "and that plugin's hooks stay unchecked."
+RECORD_ELSEWHERE = (RECORD_LEAD + "stay-safe found no install of {0} for this project, " + ONE_PLUGIN_TAIL +
+                    " Check {1} for a record of it with scope `user`, or with this folder as its `projectPath`.")
+RECORD_SEVERAL = (RECORD_LEAD + "stay-safe found more than one install record of {0} for this project, so it can't "
+                  "tell which copy Claude Code loads, " + ONE_PLUGIN_TAIL + " Check the plugin's records in {1}.")
+RECORD_UNPLACED = (RECORD_LEAD + "stay-safe can't tell whether every install record of {0} applies to this project: "
+                   "{1}. It used none of them, " + ONE_PLUGIN_TAIL + " Check the plugin's records in {2}.")
+UNCACHED_SUFFIXES = ("synced", "inline", "skills-dir")
+CACHED_SOURCES = ("github", "git", "url", "npm", "settings")
+NOT_FROM_A_MARKETPLACE = (RECORD_LEAD + "{0} has an ID ending in `@{1}`, which isn't a marketplace install, so "
+                          "stay-safe didn't read it, " + ONE_PLUGIN_TAIL)
+LOCAL_MARKETPLACE = (RECORD_LEAD + "{0} comes from a marketplace that your settings add from a folder or file on your "
+                     "computer. Claude Code may load that plugin from there, so stay-safe didn't read its hooks. Check "
+                     "the hooks in that folder yourself.")
+UNKNOWN_MARKETPLACE = (RECORD_LEAD + "{0} comes from a marketplace whose source in your settings' "
+                       "`extraKnownMarketplaces` stay-safe doesn't recognise, so it can't tell where Claude Code loads "
+                       "that plugin from and read nothing from it, " + ONE_PLUGIN_TAIL + " Check that marketplace's "
+                       "`source`.")
+OUTSIDE_CACHE = (RECORD_LEAD + "the install folder for {0} isn't a plain folder inside {1}/plugins/cache, so stay-safe "
+                 "read nothing from it, " + ONE_PLUGIN_TAIL + " Check the `installPath` of the plugin's record in "
+                 "{1}/" + RECORD_FILE + ".")
+PLUGIN_HOOKS_UNREAD = ("stay-safe couldn't read the cached hooks file of {0}, so that plugin's hooks stay unchecked. "
+                       "It must be a regular file of at most 1 MiB that holds a JSON object, with no symbolic link on "
+                       "the way.")
+PLUGIN_NO_WRAPPER = "The cached hooks file of {0} has no top-level `hooks` key, so Claude Code won't load it."
+PLUGIN_MODULES = ("The cached hooks file of {0} has a `modules` key, so the plugin can run JavaScript inside Claude "
+                  "Code, and stay-safe doesn't read that code.")
+PLUGIN_MODULES_OFF = ("The cached hooks file of {0} has a `modules` key, whose JavaScript `disableAllHooks` in {1} turns "
+                      "off. .claude/settings.local.json, managed settings and --settings were not read and could turn "
+                      "it back on, and stay-safe doesn't read that code.")
+PLUGIN_MANIFEST_HOOKS = ("The cached manifest of {0} declares hooks, which Claude Code adds to the ones in "
+                         "`hooks/hooks.json`, and stay-safe doesn't read hooks declared there.")
+PLUGIN_MANIFEST_UNREAD = ("stay-safe couldn't read the cached manifest of {0}, so it can't tell whether the manifest "
+                          "declares more hooks.")
 PLUGIN_CACHE_SET = (RECORD_LEAD + "CLAUDE_CODE_PLUGIN_CACHE_DIR is set, so Claude Code keeps plugins in a folder "
                     "stay-safe doesn't read, " + RECORD_TAIL)
 PLUGINS_NOT_AN_OBJECT = ("enabledPlugins is not an object of plugin IDs, so stay-safe did not evaluate it. Make it an "
@@ -286,6 +435,7 @@ HEADS = {"command": [COMMAND], "http": [HTTP, ADDRESS], "prompt": ["prompt hook;
 KINDS = ("command", "http", "prompt", "agent", "mcp_tool")
 FACTS = {"command": "configured_program", "http": "network_access"}
 DECIDES = "can approve or change tool calls"
+PRE_TOOL_DECIDES = "can block, change or approve tool calls"
 EXEC = "exec form; arguments withheld"
 FILTERED = "runs only for matching tool calls; if rule withheld"
 NEVER = "never runs: if is set on an event without tool calls"
@@ -293,6 +443,7 @@ BACKGROUND = "runs in the background; can't approve or block"
 BLOCKS = "can block the call or let it continue"
 READS = "can read and search files"
 NORMAL_FLOW = "leaves the decision to the normal flow"
+CAPABILITIES = {FILTERED, BACKGROUND, DECIDES, PRE_TOOL_DECIDES, BLOCKS, READS, NORMAL_FLOW}
 UNSUPPORTED = "{} isn't supported on {}, so Claude Code skips it"
 SKILL_VERSION = "needs Claude Code v2.1.332 or later"
 SKILL_BLOCK = "Claude Code can't run it and blocks each injected shell command it matches"
@@ -353,6 +504,7 @@ CLOUD_MODES = {"acceptEdits", "plan", "default", "auto"}
 class SettingsReader(Reader):
     scope = None
     cloud = False
+    marketplaces = {}
 
     def read(self, data):
         self.permissions(data.get("permissions", {}))
@@ -483,7 +635,7 @@ class SettingsReader(Reader):
                 observations.append(f"program: {first}")
             if ":*" in pattern:
                 observations.append(COLON_TEXT)
-            if approval_credential(spec):
+            if approval_credential(pattern):
                 observations.append(CREDENTIAL_NOTE)
             self.add(keys, "allow rule", [*observations, *self.overrides("Bash")], {"saved_approval": True})
         elif found[1] == "WebFetch":
@@ -496,6 +648,7 @@ class SettingsReader(Reader):
             self.gap("permissions.allow contains rules for tools outside reader coverage; they were not evaluated.")
 
     def plugins(self, data):
+        self.marketplaces = marketplace_origins(data)
         if "enabledPlugins" not in data:
             return
         value = data["enabledPlugins"]
@@ -521,14 +674,16 @@ class SettingsReader(Reader):
             else:
                 self.gap("allowedHttpHookUrls is not a list of URL patterns; it was not evaluated.")
         self.commands(data)
-        if "hooks" not in data:
-            return
-        records = self.handlers(data["hooks"])
+        if "hooks" in data:
+            self.add_hooks(data["hooks"])
+
+    def add_hooks(self, value, **plugin):
+        records = self.handlers(value)
         for kind in KINDS:
             found = [record for record in records if record["kind"] == kind]
             if found:
                 name = ["hooks"] if kind == "command" else ["hooks", kind]
-                facts = {"kind": kind, "handlers": found, "project": self.scope == "project"}
+                facts = {"kind": kind, "handlers": found, "project": self.scope == "project", **plugin}
                 if kind in FACTS:
                     facts[FACTS[kind]] = False
                 self.add(name, "hook", [], facts)
@@ -831,9 +986,9 @@ def handler_note(record, disabled):
         return "; ".join(notes)
     notes += [EXEC] if record["exec"] else []
     notes += {"filters": [FILTERED], "never_runs": [NEVER]}.get(record["if_state"], [])
-    notes += [BACKGROUND] if record["background"] else []
+    notes += [BACKGROUND] if record["background"] and runs(record) else []
     notes += [SKILL_VERSION] if record["event"] == "PreSkillShellCommand" else []
-    notes += [DECIDES] if decides(record) else []
+    notes += [PRE_TOOL_DECIDES if record["event"] == "PreToolUse" else DECIDES] if decides(record) else []
     notes += [effect(record, disabled)] if effect(record, disabled) else []
     if not supported(record):
         notes.append(UNSUPPORTED.format(HEADS[record["kind"]][0].split(";")[0], record["event"]))
@@ -846,10 +1001,13 @@ def handler_note(record, disabled):
             notes.append(BLOCKS)
         if record["kind"] == "agent" and runs(record):
             notes.append(READS)
+    first = next((index for index, note in enumerate(notes) if note in CAPABILITIES), None)
+    if disabled and first is not None:
+        notes[first] = "if enabled: " + notes[first]
     return "; ".join(notes)
 
 
-def resolve(entries, discovered):
+def resolve(entries, discovered, local=False):
     programs = [entry for entry in entries if entry["kind"] == "program"
                 and (entry["name"] in HELPER_USE or entry["name"] in WORKSPACE_COMMANDS)]
     winners = {entry["name"]: entry["source"] for entry in programs} if discovered else {}
@@ -868,7 +1026,7 @@ def resolve(entries, discovered):
             entry["observations"].append(f"overridden by {decider}")
             entry["facts"]["plugin_on"] = False
     gaps, disabled_any = [], False
-    gaps.extend(f"{source}: {UNREAD_PLUGINS}" for source in
+    gaps.extend(f"{source}: {UNREAD_PLUGINS_LOCAL if local else UNREAD_PLUGINS}" for source in
                 dict.fromkeys(entry["source"] for entry in plugins if entry["facts"]["plugin_on"]))
     for entry in entries:
         facts = entry["facts"]
@@ -916,7 +1074,8 @@ def resolve(entries, discovered):
 
 
 @exclude_account_files
-def read_file(path, source, *, discovered=False, sources_read=None, scope=None, location=None, competing_rules=None, cloud=False):
+def read_file(path, source, *, discovered=False, sources_read=None, scope=None, location=None, competing_rules=None, cloud=False,
+              marketplaces=None):
     reader = SettingsReader(source)
     reader.scope = scope
     reader.cloud = cloud
@@ -960,4 +1119,8 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
     result = reader.read(data)
     if competing_rules is not None and reader.competing_kinds:
         competing_rules[source] = (scope, reader.competing_kinds)
+    if marketplaces is not None:
+        for name, origin in reader.marketplaces.items():
+            if marketplaces.get(name) != "local":
+                marketplaces[name] = origin
     return result

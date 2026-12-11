@@ -23,8 +23,8 @@ NEVER = "never runs: if is set on an event without tool calls"
 DISABLED = "turned off by disableAllHooks in this file"
 TOOL_LEAD = ("This file's `hooks` setting runs a command hook on your computer: on `PreToolUse` (matcher group 1, "
              "hook 1).")
-APPROVES = (" The `PreToolUse` hook at matcher group 1, hook 1 can also approve tool calls without asking you and "
-            "change what they do.")
+APPROVES = (" The `PreToolUse` hook at matcher group 1, hook 1 can also block or change a matching tool call, or "
+            "approve it without asking you.")
 
 
 class ClaudeProgramRiskTests(ClaudeHookReportCase):
@@ -177,7 +177,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         later = f"{line}; runs in the background; can't approve or block"
         cases = (("async", {"async": True}, later, background),
                  ("rewake", {"asyncRewake": True}, later, background),
-                 ("sync", {}, f"{line}; can approve or change tool calls", APPROVES))
+                 ("sync", {}, f"{line}; can block, change or approve tool calls", APPROVES))
         for name, flags, observation, sentence in cases:
             with self.subTest(case=name):
                 hook = {"type": "command", "command": "seed-log", **flags}
@@ -211,31 +211,35 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                 groups = [{"hooks": [{**command, flag: True}]}, {"hooks": [command]}]
                 home, folder = self.case(flag, {"hooks": {"PreToolUse": groups}})
                 report = run_home(home, cwd=folder).stdout
-                self.assertIn("1. [Hook 1 in group 2 under `hooks.PreToolUse` can change a matching tool call "
+                self.assertIn("1. [Hook 1 in group 2 under `hooks.PreToolUse` can block or change a matching tool call, "
                               "or approve it without asking you.](#claude-code-finding-1)", report)
-                self.assertIn("*What to do:* If you don’t want hook 1 to make that decision, remove hook 1 "
+                self.assertIn("*What to do:* If you don’t want this program reviewing those calls, remove hook 1 "
                               "from group 2 under `hooks.PreToolUse`.", report)
 
-    def test_each_command_hook_has_its_trigger_effect_and_edit_location(self):
+    def test_command_hooks_match_the_permission_explanation_to_triggers_and_edit_locations(self):
         command = {"type": "command", "command": "private-program"}
         group = {"hooks": [command, command]}
         home, folder = self.case("four", {}, {"hooks": {"SessionStart": [group], "PreToolUse": [group]}})
         run = run_home(home, cwd=folder)
         self.assertEqual((run.returncode, run.stderr), (0, ""))
-        change = run.stdout.split("*Change it, one hook at a time, using a text editor:*", 1)[1].split("*Check:*")[0]
+        before, change = run.stdout.split("*Change it, one hook at a time, using a text editor:*", 1)
+        finding = before.split("### Claude Code finding 1", 1)[1]
+        self.assertIn("**Two hooks can block or change a matching tool call, or approve it without asking you.** "
+                      "Before the tool runs, each matching `PreToolUse` hook receives its name and arguments. "
+                      "To see what each of those hooks is set up to do", finding)
+        change = change.split("*Check:*")[0]
+        self.assertNotIn("approve it without asking", change)
         paragraphs = change.strip().split("\n\n")
         self.assertEqual(len(paragraphs), 8)
         entries = dict(zip(paragraphs[1::2], paragraphs[::2]))
         for event, effect in (("SessionStart", "runs a command when a session starts"),
-                              ("PreToolUse", "can approve the tool call without asking you and change what it does")):
+                              ("PreToolUse", "before Claude uses a tool")):
             for position in (1, 2):
                 with self.subTest(event=event, hook=position):
                     location = (f"**Where to edit:** `.claude/settings.json`, under `hooks.{event}`, "
                                 f"matcher group 1, hook {position}.")
                     entry = entries[location]
                     self.assertIn(effect, entry)
-                    if event == "PreToolUse":
-                        self.assertIn("before Claude uses a tool", entry)
 
     def test_removing_one_of_two_command_hooks_keeps_the_other(self):
         stop = [{"hooks": [{"type": "command", "command": "seed-a"}]}]
@@ -356,3 +360,93 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                          "The `SessionStart` hook at matcher group 1, hook 1 has an `if` rule on an event "
                          "without tool calls, so it never runs." + TRUST.format("it"))
         self.assertNotIn("seed", run.stdout)
+
+    def test_a_skipped_async_hook_is_never_described_as_running_in_the_background(self):
+        second = {"type": "command", "command": "seed-second", "if": "Bash", "async": True}
+        hooks = {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "seed"}, second]}]}}
+        skipped = f"SessionStart: matcher group 1, hook 2; {NEVER}"
+        for field in ("async", "asyncRewake"):
+            with self.subTest(field=field):
+                second.pop("async", None)
+                second[field] = True
+                home, folder = self.case(f"skipped-{field}", {}, hooks)
+                run, report = self.run_json(home, folder)
+                markdown = run_home(home, "--format", "markdown", cwd=folder)
+                self.assertEqual((run.returncode, markdown.returncode), (0, 0))
+                self.assertEqual(self.catalog(report, "hooks"),
+                                 {"settings-2": ["command withheld", LINE, skipped, "project settings"]})
+                self.assertEqual(report["risks"][0]["explanation"],
+                                 START + " The `SessionStart` hook at matcher group 1, hook 2 has an `if` rule on an "
+                                 "event without tool calls, so it never runs." + TRUST.format("it"))
+                self.assertIn("**Settings file `.claude/settings.json` (`settings-2`)**\n- `hooks`: command withheld, "
+                              f"{LINE}, {skipped}, project settings\n", markdown.stdout)
+                for output in (run.stdout, markdown.stdout):
+                    self.assertNotIn("runs in the background", output)
+                    self.assertNotIn("async", output)
+
+    def test_an_eligible_async_hook_is_still_described_as_running_in_the_background(self):
+        tool = "PreToolUse: matcher group 1, hook 1"
+        cases = (("start", {"SessionStart": [{"hooks": [{"type": "command", "command": "seed", "async": True}]}]},
+                  [f"{LINE}; runs in the background; can't approve or block"],
+                  START + " The `SessionStart` hook at matcher group 1, hook 1 runs in the background, so it can't "
+                  "block, approve or rewrite the call."),
+                 ("filtered", {"PreToolUse": [{"hooks": [{"type": "command", "command": "seed", "if": "Bash(ls *)",
+                                                          "async": True}]}]},
+                  [f"{tool}; runs only for matching tool calls; if rule withheld; runs in the background; "
+                   "can't approve or block"],
+                  TOOL_LEAD + " The `PreToolUse` hook at matcher group 1, hook 1 runs in the background, so it can't "
+                  "block, approve or rewrite the call. The `PreToolUse` hook at matcher group 1, hook 1 runs only "
+                  "for tool calls that match its `if` rule."))
+        for name, hooks, lines, lead in cases:
+            with self.subTest(case=name):
+                home, folder = self.case(f"eligible-{name}", {}, {"hooks": hooks})
+                run, report = self.run_json(home, folder)
+                self.assertEqual(run.returncode, 0)
+                self.assertEqual(self.catalog(report, "hooks"),
+                                 {"settings-2": ["command withheld", *lines, "project settings"]})
+                self.assertEqual(report["risks"][0]["explanation"], lead + TRUST.format("it"))
+                self.assertNotIn("seed", run.stdout)
+
+    def test_a_disabled_hook_states_its_effects_only_as_what_it_would_do_if_enabled(self):
+        tool = {"PreToolUse": [{"hooks": [{"type": "command", "command": "seed"},
+                                          {"type": "command", "command": "seed", "async": True},
+                                          {"type": "command", "command": "seed", "if": "Bash(seed *)"},
+                                          {"type": "agent", "prompt": "seed"},
+                                          {"type": "http", "url": "https://seed.example/hook"}]}],
+                "PermissionRequest": [{"hooks": [{"type": "prompt", "prompt": "seed"},
+                                                 {"type": "http", "url": "https://seed.example/hook"}]}]}
+        decides = "can block, change or approve tool calls"
+        expected = [("PreToolUse", 1, decides), ("PreToolUse", 2, "runs in the background; can't approve or block"),
+                    ("PreToolUse", 3, "runs only for matching tool calls; if rule withheld; " + decides),
+                    ("PreToolUse", 4, "can block the call or let it continue; can read and search files"),
+                    ("PreToolUse", 5, decides),
+                    ("PermissionRequest", 1, "leaves the decision to the normal flow"),
+                    ("PermissionRequest", 2, "can approve or change tool calls")]
+        user_hook = {"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "seed"}]}]}}
+        cases = [(f"own-{flag}", {}, {"disableAllHooks": flag, "hooks": tool}, expected, flag) for flag in (True, False)]
+        cases += [(f"user-{flag}", user_hook, {"disableAllHooks": flag}, expected[:1], flag) for flag in (True, False)]
+        stop = {"Stop": [{"hooks": [{"type": "agent", "prompt": "seed"}]}]}
+        cases.append(("stop-agent", {}, {"disableAllHooks": True, "hooks": stop},
+                      [("Stop", 1, "can read and search files")], True))
+        blocks = ("The `PreToolUse` hook at matcher group 1, hook 5 can also block or change a matching tool call, "
+                  "or approve it without asking you.")
+        for name, user, project, lines, disabled in cases:
+            with self.subTest(case=name):
+                home, folder = self.case(name, user, project)
+                run, report = self.run_json(home, folder)
+                markdown = run_home(home, "--format", "markdown", cwd=folder).stdout
+                notes = [note for entry in report["catalog"] if entry["name"].startswith("hooks")
+                         for note in entry["observations"]
+                         if note.startswith(("PreToolUse:", "PermissionRequest:", "Stop:"))]
+                prefix = "if enabled: " if disabled else ""
+                self.assertEqual(sorted(notes), sorted(f"{event}: matcher group 1, hook {number}; {prefix}{text}"
+                                                       for event, number, text in lines))
+                for note in notes:
+                    self.assertIn(note, markdown)
+                self.assertEqual(bool(report["risks"]), not disabled)
+                if name == "own-False":
+                    http, = [risk for risk in report["risks"] if risk["rule"] == "network_access"]
+                    self.assertIn(blocks, http["explanation"])
+                    self.assertIn(blocks, markdown)
+                self.assertEqual(any(UNREAD in gap for gap in report["inspection_gaps"]), disabled)
+                self.assertNotIn("seed", run.stdout + markdown)

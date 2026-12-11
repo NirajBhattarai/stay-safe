@@ -27,8 +27,8 @@ class HttpHookTimeoutTests(ConfigCase):
                 finding, = items(section(run.stdout, "Claude Code findings").split("\n\n", 1)[1])
                 entry = next(part for part in finding.split("\n\n") if part.startswith("**Hook 1"))
                 self.assertEqual(entry, (
-                    "**Hook 1 can run before Claude uses a tool.** A command in this position can approve the tool "
-                    f"call without asking you and change what it does. {sentence} "
+                    "**Hook 1 can run before Claude uses a tool.** A hook in this position can block or change a "
+                    f"matching tool call, or approve it without asking you. {sentence} "
                     "To stop this hook from running, delete hook 1."))
                 self.assertNotIn(other, run.stdout)
                 self.assertNotIn("private-gate", run.stdout + run.stderr)
@@ -58,13 +58,13 @@ class HttpHookTimeoutTests(ConfigCase):
                 self.assertIn("HTTP hook", run.stdout)
                 self.assertNotIn("times out", run.stdout)
 
-    def test_a_command_hook_with_on_failure_gets_no_timeout_sentence(self):
+    def test_a_command_hook_does_not_get_the_http_timeout_sentence(self):
         hook = {"type": "command", "command": "private-check", "onFailure": "block"}
         run = self.scan(json.dumps({"permissions": {"defaultMode": "default"},
                                     "hooks": {"PreToolUse": [{"hooks": [hook]}]}}))
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertIn("**Hook 1 can run before Claude uses a tool.**", run.stdout)
-        self.assertNotIn("times out", run.stdout)
+        self.assertNotIn(BLOCK, run.stdout)
 
     def test_each_http_hook_says_what_its_own_timeout_does(self):
         second = {"type": "http", "url": ADDRESS, "onFailure": "continue"}
