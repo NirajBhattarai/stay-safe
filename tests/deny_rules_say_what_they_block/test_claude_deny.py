@@ -299,3 +299,38 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                 for output in (section(md, "Claude Code findings"), json.dumps(report["risks"])):
                     self.assertNotIn("blocks Claude Code from using Bash", output)
                     self.assertNotIn("without lifting", output)
+
+    def test_an_invalid_sandbox_keeps_the_other_files_bash_deny_visible(self):
+        mode = {"defaultMode": "bypassPermissions"}
+        deny = {"permissions": {"deny": ["WebFetch", "Bash"]}}
+        for name, field, bad in (("enabled", "sandbox.enabled", {"enabled": "bad"}), ("table", "sandbox", "bad")):
+            for direction, user, project, broken, denier, gap in (
+                    ("user-deny", {"permissions": {**mode, **deny["permissions"]}}, {"sandbox": bad},
+                     ".claude/settings.json", "~/.claude/settings.json", "settings-2: "),
+                    ("project-deny", {"permissions": mode, "sandbox": bad}, deny,
+                     "~/.claude/settings.json", ".claude/settings.json", "settings-1: ")):
+                with self.subTest(name=name, direction=direction):
+                    report, risks, md = self.discover(f"{name}-{direction}", user, project, 2)
+                    lead = risks["commands_without_prompts"]["explanation"]
+                    self.assertIn(f" stay-safe can't read {field} in {broken}. Rule 2 in permissions.deny in "
+                                  f"{denier} still denies all of Bash. If that rule applies after you switch "
+                                  f"to default, it keeps Bash blocked, including sandboxed commands. Correct {field} "
+                                  f"in {broken} using a text editor and run stay-safe again.", lead)
+                    self.assertNotIn("can't tell whether eligible", lead)
+                    self.assertIn(lead, md)
+                    self.assertTrue(any(found.startswith(gap) and "sandbox" in found
+                                        for found in report["inspection_gaps"]))
+
+    def test_a_deny_in_the_file_with_the_invalid_sandbox_leaves_the_result_uncertain(self):
+        permissions = {"defaultMode": "bypassPermissions", "deny": ["Bash"]}
+        for name, user, project in (
+                ("same-file", {"permissions": permissions, "sandbox": {"enabled": "bad"}}, {}),
+                ("both-enabled", {"permissions": permissions, "sandbox": {"enabled": "bad"}},
+                 {"sandbox": {"enabled": "bad"}}),
+                ("both-table", {"permissions": permissions, "sandbox": "bad"}, {"sandbox": {"enabled": "bad"}})):
+            with self.subTest(name=name):
+                report, risks, md = self.discover(name, user, project, 2)
+                lead = risks["commands_without_prompts"]["explanation"]
+                self.assertIn("can't tell whether eligible sandboxed Bash commands", lead)
+                self.assertNotIn("keeps Bash blocked", lead)
+                self.assertIn(lead, md)
