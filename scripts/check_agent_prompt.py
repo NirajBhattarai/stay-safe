@@ -349,10 +349,9 @@ def presents_diagnostic(final):
 
 
 def scanner_report_count(tools):
-    runs_scanner = (r"(?:\bpython(?:3(?:\.\d+)?)?(?:\s+-\w+)*\s+\S*stay_safe\b|\bstay-safe(?:@[\w.]+)?\s+--"
-                    r"""|(?:^|[;&|(]\s*|-l?c\s+['"])(?:\S*/)?stay-safe(?=$|\s|[@'";&|>)]))""")
-    return sum(len(re.findall(r"^# (?:Codex|Claude Code) configuration diagnostic[ \t]*$", tool["output"], re.M))
-               for tool in tools if re.search(runs_scanner, command_text(tool["request"])))
+    report = (r'^# (?:Codex|Claude Code) configuration diagnostic[ \t]*$|"format_version"\s*:'
+              r'|"automationDetails"\s*:\s*\{\s*"id"\s*:\s*"(?:Codex|Claude Code)"')
+    return sum(len(re.findall(report, tool["output"], re.M)) for tool in tools)
 
 
 def inspect_run(agent, trace, scans, context):

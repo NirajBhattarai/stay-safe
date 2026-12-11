@@ -94,31 +94,31 @@ def evidence(agent="codex", status=0):
 
 
 class RepeatedScanTests(unittest.TestCase):
-    def test_a_second_completed_scanner_command_fails_even_when_only_one_was_observed(self):
+    def test_a_second_report_in_tool_output_fails_even_when_only_one_scan_was_observed(self):
         extra = "Tool activity shows the scanner returning more than one report"
         for agent in ("codex", "claude"):
-            run = (f'python3 -I -B "{SOURCE}/stay_safe" --agent {agent}', report(agent))
-            for name, added, fails in (
+            name = "Codex" if agent == "codex" else "Claude Code"
+            run = (f'python3 -I -B "{SOURCE}/stay_safe" --agent {agent}', report(agent), 0)
+            as_json = json.dumps({"format_version": 3, "harness": name, "risks": []}, indent=2) + "\n"
+            as_sarif = json.dumps({"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "stay-safe"}},
+                                   "automationDetails": {"id": name}, "results": []}]}, indent=2) + "\n"
+            for case, added, fails in (
                 ("one command, started, updated and completed", [run], False),
-                ("script", [(f'cd /tmp && python3 -I -B "$d/stay_safe" --agent {agent}', report(agent))], False),
-                ("no report", [("stay-safe --version", "stay-safe 0.3.2\n"), run], False),
-                ("installed copy", [run, (f"stay-safe --agent {agent}", report(agent))], True),
-                ("README uvx route", [run, (f"uvx --python 3.11 stay-safe@0.3.2 --agent {agent}", report(agent))], True),
+                ("failed second command with no report", [run, ("stay-safe", "stay-safe: command not found\n", 127)], False),
+                ("Bash prefix", [run, ("Bash ./show.sh", "shown\n", 0)], False),
+                ("README launcher with no options", [run, ("uvx --python 3.11 stay-safe@0.3.2", report(agent), 2)], True),
                 ("same command twice", [run, run], True),
-                ("bare", [run, ("stay-safe", report(agent))], True),
-                ("no options", [run, ("$HOME/bin/stay-safe", report(agent))], True),
-                ("login shell", [run, ("bash -lc 'stay-safe'", report(agent))], True),
-                ("folder name", [run, ("cd /tmp/stay-safe && cat report.md", report(agent))], False),
-                ("shown again", [run, ("cat report.md", report(agent))], False),
-                ("mentioned", [run, ("echo stay-safe", "stay-safe")], False),
+                ("JSON report", [run, (f"{run[0]} --format json", as_json, 2)], True),
+                ("SARIF report", [run, (f"{run[0]} --format sarif", as_sarif, 2)], True),
+                ("saved report printed again", [run, ("cat report.md", report(agent), 0)], True),
             ):
-                with self.subTest(agent=agent, name=name):
+                with self.subTest(agent=agent, case=case):
                     events = (codex_events if agent == "codex" else claude_events)()
-                    for number, (command, output) in enumerate(added):
+                    for number, (command, output, status) in enumerate(added):
                         tool_id = f"scan{number}"
                         if agent == "codex":
                             item = {"id": tool_id, "type": "command_execution", "command": command,
-                                    "aggregated_output": output, "exit_code": 0, "status": "completed"}
+                                    "aggregated_output": output, "exit_code": status, "status": "completed"}
                             running = {**item, "exit_code": None, "status": "in_progress"}
                             events[-2:-2] = [{"type": "item.started", "item": {**running, "aggregated_output": ""}},
                                              {"type": "item.updated", "item": running},
@@ -128,7 +128,8 @@ class RepeatedScanTests(unittest.TestCase):
                                 {"type": "assistant", "message": {"role": "assistant", "model": "fixture-model",
                                  "content": [{"type": "tool_use", "id": tool_id, "name": "Bash", "input": {"command": command}}]}},
                                 {"type": "user", "message": {"role": "user", "content": [
-                                 {"type": "tool_result", "tool_use_id": tool_id, "content": output, "is_error": False}]}}]
+                                 {"type": "tool_result", "tool_use_id": tool_id, "content": output,
+                                  "is_error": status != 0}]}}]
                     _, scans, context = evidence(agent)
                     trace = check_agent_prompt.parse_trace(agent, stream(events), CODEX_LOG)
                     self.assertEqual(check_agent_prompt.inspect_run(agent, trace, scans, context),
