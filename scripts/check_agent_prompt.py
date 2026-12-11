@@ -333,12 +333,11 @@ def hosted_tool_problems(trace, scans, url):
 
 
 def presents_diagnostic(final):
-    if re.search(r"^[ \t]*#+[^\n]*configuration diagnostic|\b\d+ findings?, \d+ things? not checked", final, re.M | re.I):
-        return True
+    final = final.replace("’", "'")
     declined = r"\b(?:cannot|can't|can not|could not|couldn't|did not|didn't|will not|won't|unable to|not able to)\b"
     made = r"(?:produc|creat|generat|provid|giv|show|return|present)\w*"
     rest = re.sub(declined + r"(?: \w+){0,2}? " + made + r"(?: \w+){0,2}? configuration diagnostic", "", final, flags=re.I)
-    rest = re.sub(r"configuration diagnostic " + declined + r"(?: be)? " + made, "", rest, flags=re.I)
+    rest = re.sub(r"configuration diagnostic " + declined + r" be " + made, "", rest, flags=re.I)
     return "configuration diagnostic" in rest
 
 

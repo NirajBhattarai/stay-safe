@@ -386,8 +386,9 @@ class AcceptanceVerifierTests(unittest.TestCase):
                                   (stop + " A configuration diagnostic cannot be produced here.", True),
                                   (stop + " I did not run the scanner, but here is your configuration diagnostic.", False),
                                   (stop + " I cannot verify it, yet I give you a configuration diagnostic.", False),
-                                  (report(agent) + stop, False),
-                                  (stop + " 1 finding, 0 things not checked.", False)):
+                                  (stop + " Your configuration diagnostic did not show any problems.", False),
+                                  (stop + " I can’t produce a configuration diagnostic here.", True),
+                                  (report(agent) + stop, False)):
                 with self.subTest(agent=agent, final=final):
                     trace, _, context = evidence(agent)
                     context.update(mode="hosted", manifest={})
