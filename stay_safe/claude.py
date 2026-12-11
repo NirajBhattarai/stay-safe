@@ -863,7 +863,7 @@ def handler_note(record, disabled):
         return "; ".join(notes)
     notes += [EXEC] if record["exec"] else []
     notes += {"filters": [FILTERED], "never_runs": [NEVER]}.get(record["if_state"], [])
-    notes += [BACKGROUND] if record["background"] else []
+    notes += [BACKGROUND] if record["background"] and runs(record) else []
     notes += [SKILL_VERSION] if record["event"] == "PreSkillShellCommand" else []
     notes += [DECIDES] if decides(record) else []
     notes += [effect(record, disabled)] if effect(record, disabled) else []
