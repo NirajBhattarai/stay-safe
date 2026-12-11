@@ -219,7 +219,7 @@ def plugin_json(folder, directory, name):
     return (data, False) if isinstance(data, dict) else (None, True)
 
 
-def read_plugin_hooks(folder, source, plugin):
+def read_plugin_hooks(folder, source, plugin, off=None):
     reader = SettingsReader(source)
     label = plugin_label(plugin)
     data, unread = plugin_json(folder, "hooks", "hooks.json")
@@ -227,7 +227,7 @@ def read_plugin_hooks(folder, source, plugin):
         reader.gap(PLUGIN_HOOKS_UNREAD.format(label))
     elif data is not None:
         if "modules" in data:
-            reader.gap(PLUGIN_MODULES.format(label))
+            reader.gap(PLUGIN_MODULES_OFF.format(label, off) if off else PLUGIN_MODULES.format(label))
         if "hooks" in data:
             reader.add_hooks(data["hooks"], from_plugin=label)
         elif "modules" not in data:
@@ -408,6 +408,9 @@ PLUGIN_HOOKS_UNREAD = ("stay-safe couldn't read the cached hooks file of {0}, so
 PLUGIN_NO_WRAPPER = "The cached hooks file of {0} has no top-level `hooks` key, so Claude Code won't load it."
 PLUGIN_MODULES = ("The cached hooks file of {0} has a `modules` key, so the plugin can run JavaScript inside Claude "
                   "Code, and stay-safe doesn't read that code.")
+PLUGIN_MODULES_OFF = ("The cached hooks file of {0} has a `modules` key, whose JavaScript `disableAllHooks` in {1} turns "
+                      "off. .claude/settings.local.json, managed settings and --settings were not read and could turn "
+                      "it back on, and stay-safe doesn't read that code.")
 PLUGIN_MANIFEST_HOOKS = ("The cached manifest of {0} declares hooks, which Claude Code adds to the ones in "
                          "`hooks/hooks.json`, and stay-safe doesn't read hooks declared there.")
 PLUGIN_MANIFEST_UNREAD = ("stay-safe couldn't read the cached manifest of {0}, so it can't tell whether the manifest "
