@@ -1,12 +1,6 @@
-import io
 import json
 import os
-from contextlib import redirect_stderr, redirect_stdout
-from pathlib import Path
-from unittest.mock import patch
 
-from stay_safe import claude
-from stay_safe.cli import main
 from tests.support import ConfigCase, agent_home, run_home
 
 PLUGIN = "convex@seed-market"
@@ -237,28 +231,6 @@ class PluginHookTests(PluginHookCase):
         direct = [g for g in self.scan(home2, folder2)[1]["inspection_gaps"] if g.startswith("settings-1: ")]
         self.assertEqual([g.partition(": ")[2] for g in gaps], [g.partition(": ")[2] for g in direct])
         self.assertEqual(len(gaps), 2)
-
-    def test_no_other_file_in_the_plugin_folder_is_opened(self):
-        home, folder, install = self.case("open", hooks={"hooks": HOOKS}, manifest={"name": "convex"})
-        for name in ("seed-script.sh", "hooks/seed-script.sh", ".mcp.json"):
-            (install / name).write_text("seed", encoding="utf-8")
-        opened = []
-        original = claude.open_input
-
-        def spy(path, **kwargs):
-            opened.append(Path(path))
-            return original(path, **kwargs)
-
-        previous = os.getcwd()
-        with patch.dict(os.environ, {"HOME": str(home)}, clear=True), patch("stay_safe.claude.open_input", spy), \
-                redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-            os.chdir(folder)
-            try:
-                main(["--agent", "claude", "--format", "json"])
-            finally:
-                os.chdir(previous)
-        self.assertEqual(sorted(path.relative_to(install).as_posix() for path in opened if install in path.parents),
-                         [".claude-plugin/plugin.json", "hooks/hooks.json"])
 
     def test_the_http_address_limit_applies_to_plugin_hooks(self):
         http = {"PostToolUse": HOOKS["PostToolUse"]}

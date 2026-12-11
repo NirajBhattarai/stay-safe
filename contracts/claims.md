@@ -637,7 +637,7 @@ Tests: [tests/see_the_hooks_a_plugin_adds/](../tests/see_the_hooks_a_plugin_adds
 - When I set `disableAllHooks` to a value that isn't `true` or `false`, I see a gap naming `disableAllHooks` in that file and the plugin's hook finding still shown. `test_plugin_switch.py::test_an_invalid_disable_all_hooks_is_named_and_leaves_plugin_hooks_active`
 - When `disableAllHooks` turns my plugin's hooks off and its hooks file has `modules`, I see that `disableAllHooks` turns that code off too, instead of a gap saying it can run. `test_plugin_switch.py::test_disable_all_hooks_turns_off_a_hooks_module`
 - When my project's `.claude/settings.json` turns a plugin on, I see that Claude Code can run its hooks in a `claude -p` run without asking me to trust the folder. When only my user file turns it on, I don't see that sentence, even if my project file exists. `test_plugin_trust.py::test_only_a_plugin_the_project_file_turns_on_gets_the_trust_sentence`
-- When I scan a plugin folder with other files in it, I see stay-safe open only its hooks file and manifest. `test_plugin_hooks.py::test_no_other_file_in_the_plugin_folder_is_opened`
+- When I scan a setup with plugins, stay-safe opens only my settings files, the install record and the plugin's hooks file and manifest, reads nothing through a symlinked install folder, and starts no process. `test_plugin_reads.py::test_a_plugin_scan_opens_only_the_three_plugin_files_and_starts_no_process`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
