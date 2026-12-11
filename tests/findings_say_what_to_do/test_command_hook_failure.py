@@ -45,6 +45,16 @@ class CommandHookFailure(ConfigCase):
                 self.assertNotIn("if this hook fails or times out", run.stdout)
                 self.assertNotIn("usually continues", run.stdout)
 
+    def test_a_background_hook_beside_a_foreground_hook_gets_no_failure_advice(self):
+        run = self.scan([{}, {"async": True, "onFailure": "block"}])
+        self.assertEqual(run.returncode, 0, run.stderr)
+        parts = section(run.stdout, "Claude Code findings").split("\n\n")
+        foreground = [p for p in parts if p.startswith("**Hook 1 can run before Claude uses a tool.**")]
+        background = [p for p in parts if p.startswith("**Hook 2 runs in the background on `PreToolUse`.**")]
+        self.assertEqual((len(foreground), len(background)), (1, 1))
+        self.assertIn("usually continues", foreground[0])
+        self.assertNotIn("if this hook fails or times out", background[0])
+
     def test_an_exec_form_hook_gets_no_windows_shell_exception(self):
         run = self.scan([{"args": ["private-arg"]}, {}])
         self.assertEqual(run.returncode, 0, run.stderr)
