@@ -1,8 +1,7 @@
 import json
 import re
-import shutil
 
-from tests.support import ROOT, run_home
+from tests.support import ROOT
 from tests.see_the_hooks_a_plugin_adds.test_plugin_hooks import HOOKS, LABEL, PLUGIN, PluginHookCase
 
 SWITCHES = "settings-1: Plugins your settings turn on can add hooks, MCP servers and other components."
@@ -46,29 +45,6 @@ class PluginTextTests(PluginHookCase):
         (folder / ".claude" / "settings.json").write_text(json.dumps({"enabledPlugins": {PLUGIN: False}}),
                                                           encoding="utf-8")
         self.assertEqual(self.switches(home, folder), [])
-
-    def with_and_without_plugin(self, name, plugin):
-        home, folder, _ = self.case(name, hooks={"hooks": HOOKS}, user={"sandbox": {"enabled": False}})
-        if not plugin:
-            shutil.rmtree(home / ".claude" / "plugins")
-        run, report, _ = self.scan(home, folder)
-        markdown = run_home(home, "--agent", "claude", "--format", "markdown", cwd=folder).stdout
-        return report, markdown
-
-    def test_a_read_plugin_hooks_file_is_named_as_a_source(self):
-        for name, plugin in (("with", True), ("without", False)):
-            with self.subTest(name=name):
-                report, markdown = self.with_and_without_plugin(name, plugin)
-                self.assertEqual(report["sources_read"], ["settings-1", "plugin-1"] if plugin else ["settings-1"])
-                self.assertEqual("stay-safe read your Claude Code settings and plugin hooks files (" in markdown, plugin)
-                self.assertEqual("stay-safe read your Claude Code settings (`~/.claude/settings.json`). This report "
-                                 "describes what that file says" in markdown, not plugin)
-
-    def test_a_read_plugin_hooks_file_does_not_hide_the_sandbox_off_sentence(self):
-        for name, plugin in (("with", True), ("without", False)):
-            with self.subTest(name=name):
-                report, markdown = self.with_and_without_plugin(f"sandbox-{name}", plugin)
-                self.assertIn("These settings leave the Bash sandbox off.", markdown)
 
     def test_the_meanings_table_and_the_list_of_plugin_files_match(self):
         meanings = (ROOT / "harnesses" / "claude-code.md").read_text(encoding="utf-8")

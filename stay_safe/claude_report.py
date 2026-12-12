@@ -321,20 +321,14 @@ def match_installs(turned_on, records, home, label, origins):
     return list(dict.fromkeys(problems))
 
 
-PLUGIN_PARTS_STILL_LOAD = "Claude Code plugins: `disableAllHooks` turns off plugin hooks but not a plugin's other parts."
-
-
-def plugin_advice(plugin, label, file, scope):
+def plugin_advice(plugin, label, file):
     if label == PLUGIN_WITHHELD:
         change = f"find the plugin under `enabledPlugins` in `{file}` and set it to `false` using a text editor."
     else:
         change = f'set `"{plugin}": false` under `enabledPlugins` in `{file}` using a text editor.'
-    sources = ("`.claude/settings.local.json`, in managed settings or in `--settings`" if scope == "project"
-               else "this folder's `.claude/settings.json`, in `.claude/settings.local.json`, in managed settings or "
-                    "in `--settings`")
-    return (f"Keep this plugin on if you trust what its hooks do. To stop them, {change} Setting it to `false` turns "
-            "off the whole plugin, including its skills, commands and agents, not only its hooks. "
-            f"A `true` for this plugin in {sources} turns it back on, and stay-safe doesn't read the last three.")
+    return (f"Keep this plugin on if you trust what its hooks do. To stop them, {change} The highest-priority value "
+            "for this plugin decides whether the whole plugin loads, including its skills, commands and agents, not only "
+            "its hooks.")
 
 
 def plugin_hooks(turned_on, entries, files, scopes):
@@ -345,7 +339,7 @@ def plugin_hooks(turned_on, entries, files, scopes):
     for number, entry in enumerate(readable, 1):
         source, plugin = f"plugin-{number}", entry["facts"]["plugin"]
         hooks, missing = read_plugin_hooks(entry["facts"]["install_folder"], source, plugin, off)
-        advice = plugin_advice(plugin, plugin_label(plugin), files[entry["source"]], scopes.get(entry["source"]))
+        advice = plugin_advice(plugin, plugin_label(plugin), files[entry["source"]])
         for hook in hooks:
             hook["facts"]["plugin_advice"] = advice
             hook["facts"]["from_project"] = scopes.get(entry["source"]) == "project"
@@ -356,8 +350,6 @@ def plugin_hooks(turned_on, entries, files, scopes):
     switches = [entry for entry in entries
                 if "disable_all_hooks" in entry["facts"] or entry["facts"].get("http_allowlist")]
     gaps.extend(resolve([*switches, *found], True))
-    if off and labels:
-        gaps.append(PLUGIN_PARTS_STILL_LOAD)
     return found, gaps, labels
 
 
@@ -488,8 +480,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             "format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": list(CLOUD_SCOPE if cloud else SCOPE),
             "_sandbox_off": sandbox_off_sources(discovered_files, by_id, gaps, sources_read),
             "_cloud": cloud,
-            "file_inspection": "incomplete" if gaps else "complete for supported fields", "sources_read": sources_read + sorted(
-                {entry["source"] for entry in entries if entry["source"].startswith("plugin-")}),
+            "file_inspection": "incomplete" if gaps else "complete for supported fields", "sources_read": sources_read,
             "catalog": [{k: v for k, v in entry.items() if k != "facts"} for entry in entries],
             "_source_scopes": source_scopes,
             "_hooks": {entry["id"]: {key: entry["facts"][key] for key in ("handlers", "allowlist", "project", "from_plugin",
@@ -896,7 +887,7 @@ def sandbox_setting(name, sources, entries, gaps):
 
 def sandbox_off_sources(discovered_files, entries, gaps, sources_read):
     if discovered_files:
-        if any(source not in sources_read for source in discovered_files if source.startswith("settings-")):
+        if any(source not in sources_read for source in discovered_files):
             return []
         if any(gap in LOCAL_GAPS for gap in gaps):
             return []
@@ -1274,9 +1265,7 @@ def markdown(report, files=None):
                   "To enable the Bash sandbox, set `sandbox.enabled` to `true`.", ""]
     if sources:
         names = ", ".join(f"`{files.get(s) or s}`" for s in sources)
-        kind = "settings and plugin hooks files" if any(s.startswith("plugin-") for s in sources) else "settings"
-        lines += [f"stay-safe read your Claude Code {kind} ({names}). This report describes what "
-                  f"{'that file says' if len(sources) == 1 else 'those files say'}, without running Claude Code.", ""]
+        lines += [f"stay-safe read your Claude Code settings ({names}). It didn't run Claude Code.", ""]
     else:
         lines += ["stay-safe read no Claude Code settings file. See Not checked for the reason.", ""]
     cloud = report.get("_cloud", False)

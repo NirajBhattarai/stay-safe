@@ -35,7 +35,7 @@ FILE = "~/.claude/plugins/installed_plugins.json"
 SWITCHES = ("`.claude/settings.local.json`, managed settings and `--settings` can also turn plugins on or off, and "
             "stay-safe doesn't read them.")
 PARTS = "settings-1: Plugins your settings turn on can add hooks, MCP servers and other components. "
-UNREAD_PLUGINS = PARTS + "stay-safe reads at most a plugin's hooks, and none of its other components. " + SWITCHES
+UNREAD_PLUGINS = PARTS + "stay-safe checks only the cached plugin hooks it supports, and other plugin components can still load with hooks off. " + SWITCHES
 UNREAD_PLUGINS_EXPLICIT = PARTS + "stay-safe doesn't read any plugin's files in this run. " + SWITCHES
 
 
