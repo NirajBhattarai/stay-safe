@@ -11,7 +11,6 @@ SCAN = """
 import json
 import os
 import sys
-from stay_safe.cli import main
 
 PROCESSES = {"subprocess.Popen", "os.system", "os.exec", "os.spawn", "os.posix_spawn", "os.fork", "os.forkpty"}
 opened, started = [], []
@@ -25,6 +24,7 @@ def guard(event, args):
 
 sys.addaudithook(guard)
 try:
+    from stay_safe.cli import main
     main(["--agent", "claude", "--format", "json"])
 finally:
     record = json.dumps({"opened": opened, "started": started})
