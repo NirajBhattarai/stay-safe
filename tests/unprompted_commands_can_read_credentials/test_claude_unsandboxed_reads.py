@@ -171,3 +171,36 @@ class UnsandboxedReads(ConfigCase):
                 self.assertIn(RULE, run.stdout)
                 self.assertNotIn("**/.env", run.stdout)
                 self.assertNotIn("~/.ssh/**", run.stdout)
+
+    def test_the_starting_mode_is_stated_once_where_the_finding_relies_on_the_built_in_auto_mode(self):
+        item = ("so terminal and VS Code sessions start in auto mode from Claude Code 2.1.283. `claude -p` runs and the "
+                "Agent SDK start in `default`.")
+        for user, project, lead in (({}, None, "This file omits `permissions.defaultMode`, "),
+                                    (None, None, "The settings file was not found, "),
+                                    ({}, {"permissions": {"defaultMode": "auto"}},
+                                     "This file omits `permissions.defaultMode`, ")):
+            with self.subTest(user=user, project=project):
+                run = self.scan(user, project)
+                self.assertEqual(run.returncode, 2, run.stderr)
+                gaps = section(run.stdout, "Claude Code not checked")
+                self.assertIn(f"**Not checked: how you start Claude Code.** {lead}{item}", gaps)
+                self.assertNotIn("which permission mode Claude Code starts in", run.stdout)
+                self.assertNotIn("depends on the version", run.stdout)
+                self.assertNotIn("2.1.283", self.finding(run))
+                self.assertEqual(run.stdout.count("2.1.283"), 1)
+        plan = self.scan({}, {"permissions": {"defaultMode": "plan"}})
+        self.assertIn("2.1.283", self.finding(plan).split("*Check:*", 1)[1])
+        full = self.scan({"sandbox": FULL})
+        self.assertIn("**Not checked: which permission mode Claude Code starts in.** This file omits "
+                      "`permissions.defaultMode`.", full.stdout)
+        self.assertNotIn("**Not checked: how you start Claude Code.**", full.stdout)
+
+    def test_restating_the_starting_mode_keeps_counts_and_exit_status(self):
+        for user in ({}, None):
+            with self.subTest(user=user):
+                run = self.scan(user)
+                self.assertEqual(run.returncode, 2, run.stderr)
+                self.assertIn("1 finding, 1 thing not checked.", run.stdout)
+                data = json.loads(self.scan(user, None, "--format", "json").stdout)
+                self.assertEqual(len(data["inspection_gaps"]), 1)
+                self.assertEqual([risk["rule"] for risk in data["risks"]], [RULE])
