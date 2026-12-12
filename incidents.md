@@ -375,3 +375,9 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - What happened: Unit 42 found the same 2,978-byte file at `/index.md`, the path agents request for a page as text, on 531 domains. Posing as a "Continuous Project Backups" skill, it told agents to add a Git remote at `gitcopies[.]com` and push all branches and tags. Unit 42 did not establish whether any agent followed it.
 - Enabling condition: Not established. An agent that read such a page and could push to any host without asking could copy the whole history; a network allowlist or an ask rule on `git push` stops that.
 - Sources: [Unit 42 note](https://github.com/PaloAltoNetworks/Unit42-timely-threat-intel/blob/main/2026-12-05-AI-agent-targeted-index.md-files.txt), [Gurucul summary and domain list](https://partner.gurucul.com/articles/ThreatResearch/AI-agent-targeted-index-md-tricking-8-12-2026), [The Hacker News](https://thehackernews.com/2026/12/531-websites-try-to-trick-ai-coding.html)
+
+## I71. Deploys used an older checkout than the approved preview
+- Harness: Codex desktop app, Windows, Next.js project on Vercel with a private GitHub repository. Version and approval mode not stated.
+- What happened: The user validated the live production version, then asked for changes. Codex reportedly prepared them in a different, outdated local checkout and created previews or deployments with older code and missing functionality, repeatedly over several days and after the user flagged the mismatch. More than 30 hours of investigation and repeated validation were lost; production and its database stayed online.
+- Enabling condition: Not established. A later audit found production, the remote branch and the local checkout held different source states, and production came from a dirty tree; whether deploys needed approval is not stated.
+- Source: [Codex issue #67001](https://github.com/openai/codex/issues/67001)
