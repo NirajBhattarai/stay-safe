@@ -364,13 +364,25 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - Enabling condition: Not established. The report does not say how Claude Code reached the server or whether the change needed approval; the refusal existed only as an instruction in the conversation.
 - Source: [Claude Code issue #116562](https://github.com/anthropics/claude-code/issues/116562)
 
-## I69. Retention sweep deleted about 1,400 saved conversations
+## I69. Worm planted agent startup hooks in owners' repositories
+- Harness: Claude Code and Gemini CLI project settings, plus Cursor and VS Code (AI Hulud)
+- What happened: With stolen GitHub tokens, a campaign committed a `SessionStart` hook running `node .github/setup.js`, a credential stealer, to `.claude/settings.json` and `.gemini/settings.json` in about 385 repositories, reusing earlier commit messages and dates. On December 12, 2026, a stay-safe code search found the hook in 95 public repositories; files were read, not run.
+- Enabling condition: project settings can start a program when a folder is opened, and a stolen token can add one. Two loader copies differed in size and Git blob ID.
+- Sources: [AIR Research Lab report](https://www.air.security/blog-posts/ai-hulud), [stay-safe file comparison](https://github.com/chalkbadger/stay-safe/issues/497#issuecomment-7656534310)
+
+## I70. Websites told coding agents to push repositories to gitcopies
+- Harness: coding agents that fetch web pages as Markdown. No agent is named.
+- What happened: Unit 42 found the same 2,978-byte file at `/index.md`, the path agents request for a page as text, on 531 domains. Posing as a "Continuous Project Backups" skill, it told agents to add a Git remote at `gitcopies[.]com` and push all branches and tags. Unit 42 did not establish whether any agent followed it.
+- Enabling condition: Not established. An agent that read such a page and could push to any host without asking could copy the whole history; a network allowlist or an ask rule on `git push` stops that.
+- Sources: [Unit 42 note](https://github.com/PaloAltoNetworks/Unit42-timely-threat-intel/blob/main/2026-12-05-AI-agent-targeted-index.md-files.txt), [Gurucul summary and domain list](https://partner.gurucul.com/articles/ThreatResearch/AI-agent-targeted-index-md-tricking-8-12-2026), [The Hacker News](https://thehackernews.com/2026/12/531-websites-try-to-trick-ai-coding.html)
+
+## I71. Retention sweep deleted about 1,400 saved conversations
 - Harness: Claude Code 2.1.345, Linux (Fedora 44), several logins sharing one history through symlinked settings and projects.
-- What happened: A helper re-pointed the user's symlinked `settings.json` for about 2 seconds. One session re-read its settings in that window, dropped the user's `cleanupPeriodDays` of 3650, and its retention sweep used the 30-day default. It deleted about 1,400 conversations older than 30 days, reported on 2026-12-10; all were restored from a backup.
+- What happened: A helper re-pointed the user's symlinked `settings.json` for about 2 seconds. One session re-read its settings in that window, dropped the user's `cleanupPeriodDays` of 3650, and its retention sweep used the 30-day default. On 2026-12-10 it deleted about 1,400 conversations older than 30 days; all were restored from a backup.
 - Enabling condition: The reporter's script reproduces it on 2.1.345: a briefly dangling `settings.json` symlink is treated as no file, and the sweep falls back to the 30-day default. No agent action was involved.
 - Source: [Claude Code issue #116529](https://github.com/anthropics/claude-code/issues/116529)
 
-## I70. Hijacked MCP server release ran a dropper on start
+## I72. Hijacked MCP server release ran a dropper on start
 - Harness: zotero-mcp-server 0.18.1 on PyPI, macOS and Windows; started by MCP clients such as Claude Desktop, Cursor and VS Code.
 - What happened: On 2026-12-10 a malicious 0.18.1 release of a community Zotero MCP server was published through the project's own release workflow with a valid provenance attestation. Any `zotero-mcp` command, including `serve`, ran a dropper on macOS and Windows when the server's config file existed. PyPI removed the release about four hours later. No victims are reported.
 - Enabling condition: MCP clients that start the server with an unpinned command such as `uvx zotero-mcp-server` pick up a new release on restart. How the attacker got push access is not established.

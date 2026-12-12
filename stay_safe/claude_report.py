@@ -2,9 +2,11 @@ import os
 import re
 from pathlib import Path
 
-from .claude import (OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
+from .claude import (DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
-                     JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS, resolve, runs)
+                     MCP_FILE, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_SOURCE, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
+                     JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
+                     PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link
 from .rules import evaluate
 
@@ -49,17 +51,17 @@ GIT_LOCAL_GAPS = dict(LOCAL_GIT.values())
 LOCAL_LOCATION_GAP = ("The location of .claude/settings.local.json could not be checked. "
                       "Repository metadata or the settings folder was inaccessible or invalid.")
 LOCAL_GAPS = {PROJECT_LOCAL_GAP, LOCAL_LOCATION_GAP, *ROOT_LOCAL_GAPS.values(), *GIT_LOCAL_GAPS}
-MCP_JSON_GAP = (".mcp.json is present and was not inspected. It can make Claude Code start programs or connect to "
-                "servers. claude -p can do that without asking, even in a folder you never trusted.")
 SCOPE = [
-    "Discovery reads the user settings file and `.claude/settings.json` in the current folder. It does not read "
-    "`.claude/settings.local.json`, account files, `.mcp.json`, managed settings, extension folders or "
-    "command-line flags. You can also select settings files with --agent claude --config.",
+    "Discovery reads the user settings file, and `.claude/settings.json` and `.mcp.json` in the current folder. "
+    "It does not read account files or extension folders, or `.claude/settings.local.json`, managed settings and "
+    "command-line flags, which can also approve or reject `.mcp.json` servers. You can also select settings files "
+    "with --agent claude --config.",
     "Discovery checks user and project settings together. Files selected with --config are independent snapshots.",
     "Claude Code combines permission rules across its settings files. Stay-safe reports where ask and deny rules "
     "are configured, and which deny rules block a whole tool. It did not check what other rules match.",
     "Commands, addresses, paths and other values in rules and settings are withheld, except a first word on "
-    "stay-safe's program list and the standard project startup commands `true` and `pwd`.",
+    "stay-safe's program list, the standard project startup commands `true` and `pwd`, and a pre-tool hook "
+    "command's ending `|| true`, `|| :` or `; exit 0`.",
     "Plugin IDs that stay-safe shows are written as they appear in your settings. Plugin and marketplace names "
     "can identify a project, a person or an employer, so review them before you share the report.",
 ]
@@ -144,6 +146,35 @@ WHY = {
     ("network_access", HTTP): "Claude Code sends each matching event's details, such as commands, file paths and "
                               "prompts, to that address without asking you.",
 }
+READS = "unsandboxed_reads"
+READ_MODES = {
+    "auto": "This file selects auto mode, where a classifier, not you, approves Bash commands.",
+    "bypassPermissions": "This file selects bypassPermissions, where Bash commands run without asking you.",
+    None: "Your sessions start in auto mode, where a classifier, not you, approves Bash commands.",
+    "VS Code": "VS Code sessions start in auto mode, where a classifier, not you, approves Bash commands.",
+}
+READ_SANDBOX = {
+    "off": "The Bash sandbox is off, so these commands and the programs they start can read any file your account "
+           "can, including `~/.ssh`, `~/.aws` and `.env` files.",
+    "retry": "The Bash sandbox is on, but `sandbox.allowUnsandboxedCommands` lets Claude retry commands outside the "
+             "sandbox, where they and the programs they start can read any file your account can, including "
+             "`~/.ssh`, `~/.aws` and `.env` files.",
+    "older retry": "The Bash sandbox is on, but `.claude/settings.json` turns retries outside the sandbox back on. "
+                   "Outside the sandbox, commands and the programs they start can read any "
+                   "file your account can, including `~/.ssh`, `~/.aws` and `.env` files.",
+}
+READ_CHECKS = {
+    "older retry": "From Claude Code 2.1.285, your `false` holds over the project's `true`.",
+    "auto": "Claude Code ignores `auto` in `.claude/settings.json` and uses its built-in mode.",
+    "project": "Terminal sessions start in the project's `{}` mode.",
+    "version": "Claude Code starts sessions in auto mode by default from version 2.1.283.",
+}
+READ_WHY = ("`Read` deny rules stop Claude's file tools and commands such as `cat` that name a file, but not a program "
+            "that opens files itself, such as a local web server.")
+READ_WHAT = ("Set `sandbox.enabled` to `true`, which also applies your `Read` deny rules to sandboxed commands. List credential paths, such as "
+             "`~/.ssh`, in `sandbox.filesystem.denyRead`. Set `sandbox.allowUnsandboxedCommands` to `false` so Claude "
+             "can't retry a command outside the sandbox, and `sandbox.failIfUnavailable` to `true` so Claude Code stops "
+             "instead of running commands unsandboxed when the sandbox can't start.")
 PROJECT_FOLDER_GAP = "The project's .claude folder could not be checked; its settings were not inspected."
 PROJECT_BYPASS = ("This project file requests bypassPermissions. From v2.1.257, project and project-local settings "
                   "cannot enable this mode. Earlier versions could use this file to select bypass. Check your "
@@ -155,6 +186,10 @@ NOTE = ("*Before you change anything:* Claude Code combines settings from severa
 NOT_CHECKED = ("stay-safe reads only Claude Code settings whose meaning it has checked against Claude Code's docs, and "
                "it skips anything it can't read or check rather than guess. Each item says what to do.")
 CHECK_MODE = "Check your other settings files and any permission mode selected at startup."
+AUTO_START = ("so terminal and VS Code sessions start in auto mode from Claude Code 2.1.283. `claude -p` runs and the "
+              "Agent SDK start in `default`.")
+STARTS_IN_AUTO = {MISSING_MODE: "permissions.defaultMode is absent, " + AUTO_START,
+                  MISSING_FILE_MODE: "Settings file was not found, " + AUTO_START}
 FLAG_GAP = "disableAllHooks has an invalid boolean; its behavior is unknown."
 GAPS = {
     SELECTED_MISSING: (f"**{SELECTED_MISSING}**", "Check the path after `--config` and run again."),
@@ -169,6 +204,13 @@ GAPS = {
         "The built-in mode depends on the version and how you start Claude Code.",
         CHECK_MODE + " If you want to choose a "
         "mode in this file, set `permissions.defaultMode` to the mode you want, such as `default`."),
+    **{STARTS_IN_AUTO[message]: (f"**Not checked: how you start Claude Code.** {opening}, {AUTO_START}",
+                                  GAPS_STEP) for message, opening, GAPS_STEP in (
+        (MISSING_MODE, "This file omits `permissions.defaultMode`", CHECK_MODE + " If you want to choose a mode in "
+         "this file, set `permissions.defaultMode` to the mode you want, such as `default`."),
+        (MISSING_FILE_MODE, "The settings file was not found", CHECK_MODE + " If you want to choose a startup mode, "
+         "you can create the user settings file and set `permissions.defaultMode` to the mode you want, such as "
+         "`default`."))},
     PROJECT_LOCAL_GAP: (
         "**Not checked: `.claude/settings.local.json`.** This project-local file can override the user and "
         "shared project settings.",
@@ -181,11 +223,20 @@ GAPS = {
         "**Not checked: the location of `.claude/settings.local.json`.** The repository metadata or settings "
         "folder could not be checked.",
         "Check the local settings at the repository root or, for a linked worktree, in the main checkout."),
-    MCP_JSON_GAP: (
-        "**Not checked: `.mcp.json`.** This file can make Claude Code start programs or connect to servers. "
-        "`claude -p` can do that without asking, even in a folder you never trusted.",
-        "Open the file and check each `command` and its `args`, `url` and `headersHelper` before using Claude Code "
-        "here."),
+    MCP_UNREAD: (
+        "**Not checked: `.mcp.json`.** stay-safe reads it only as a regular file holding a JSON object of at most "
+        "1 MiB, opened without a symbolic link. The file can make Claude Code start programs or connect to servers, "
+        "and `claude -p` does that without asking.",
+        "Open the file and check each server's `command` and `args`, `url` and `headersHelper` before using Claude "
+        "Code here."),
+    MCP_NOT_AN_OBJECT: (
+        "**Not checked: `.mcp.json`.** stay-safe listed none of its servers. Its `mcpServers` should be a JSON object.",
+        "Open the file and check each server's `command` and `args`, `url` and `headersHelper` yourself."),
+    MCP_FLAG_GAP: (
+        "**Not checked: `enableAllProjectMcpServers`.** It should be `true` or `false`.", "Set it to `true` or `false`."),
+    **{MCP_LIST_GAP.format(name): (
+        f"**Not checked: `{name}`.** It should be a list of server names.",
+        f"Write `{name}` as a list of server names, as they appear in `.mcp.json`.") for name in MCP_APPROVALS[1:]},
     AUTO_MODE_GAP: (
         "**Not checked: auto mode.** Claude Code accepts `auto` in user settings (usually `~/.claude/settings.json`) "
         "and ignores `auto` in project and project-local settings. When this mode applies, a classifier decides "
@@ -208,6 +259,9 @@ GAPS = {
     "sandbox contains fields outside reader coverage; their values were withheld.": (
         "**Not checked: other `sandbox` settings,** such as commands excluded from the sandbox or allowed domains.",
         "Review the `sandbox` block yourself."),
+    DISABLE_AUTO_GAP: (
+        "**Not checked: `disableAutoMode`.** When it applies, sessions start in default mode instead of auto.",
+        "Keep it to start sessions in default mode, or remove it to let them start in auto mode."),
     "sandbox.enabled has an invalid boolean; its behavior is unknown.": (
         "**Not checked: `sandbox.enabled`.** It isn't `true` or `false`.", "Set it to `true` or `false`."),
     "permissions must be a table.": (
@@ -239,6 +293,8 @@ GAPS = {
         f"**The `{name}` command can still run** if a higher-priority setting changes `disableAllHooks` to `false`.",
         "Check `.claude/settings.local.json`, any `--settings` used to start Claude Code, and your organization's "
         "managed settings. Managed settings can also supply their own command.") for name in WORKSPACE_COMMANDS},
+    UNREAD_PLUGINS: PLUGIN_SCOPE,
+    UNREAD_PLUGINS_LOCAL: PLUGIN_SCOPE_LOCAL,
     UNREAD_ENABLE: (
         "**Not checked: whether hooks stay off.** `disableAllHooks` turns them off in the files read, but "
         "`.claude/settings.local.json`, managed settings and `--settings` can set it back to `false`.",
@@ -285,6 +341,17 @@ GAPS = {
         "Check that `.claude/settings.json` is readable, or pass it with `--agent claude --config`."),
 }
 UNKNOWN = ("**Not checked:** {}", "Review this part of your setup yourself.")
+MCP_SERVER_STEPS = {
+    "object": "Open `.mcp.json` and check this server's entry yourself.",
+    "type": "Set its `type` to `stdio`, `http`, `sse` or `ws`, or check the entry yourself.",
+    "command": "Put the program to start in its `command`, or check the entry yourself.",
+    "helper": "Read the `headersHelper` command in `.mcp.json` before you trust this folder.",
+}
+MCP_WITHOUT_ASKING = ("`claude -p`, the Agent SDK and cloud sessions start the servers in `.mcp.json` without asking, "
+                      "approved or not.")
+MCP_SERVER_PATTERNS = {key: re.compile(re.escape(text).replace(re.escape("{}"), "(.+)"))
+                       for key, text in MCP_SERVER_GAPS.items()}
+MCP_DECISION = re.compile(r"(rejected|approved) by (\w+) in (\S+)")
 WORDS = {"default": "`default` (asks before most actions)", "manual": "`manual` (asks before most actions)",
          "acceptEdits": "`acceptEdits` (accepts file edits without asking)", "plan": "`plan` (doesn't edit files)",
          "auto": "`auto` (a classifier decides what runs without asking)",
@@ -294,6 +361,31 @@ WORDS = {"default": "`default` (asks before most actions)", "manual": "`manual` 
          "broad: every command": "every command", "every address": "every address",
          "addresses withheld": "some addresses (left out)",
          COLON_TEXT: "Claude Code reads its `:*` as text"}
+
+
+def mcp_advice(entry, user_file):
+    label = entry["name"].partition(".")[2]
+    example = f' For example, `"disabledMcpjsonServers": ["{label}"]`.' if not label.startswith("#") else ""
+    return (f"To stop Claude Code starting this server in every kind of session, add its name to "
+            f"`disabledMcpjsonServers` in `{user_file}` using a text editor.{example} Keep it if you use its tools "
+            "and trust what it runs.")
+
+
+def mcp_headline(facts):
+    label = facts["mcp_label"]
+    subject = f"The `{label}` MCP server" if facts["mcp_named"] else f"MCP server {label}"
+    program = facts["mcp_program"]
+    starts = f"starts `{program}`" if program else "starts a program"
+    title = f"{subject} in `.mcp.json` {starts} on your computer."
+    approval = facts["mcp_approval"]
+    if approval is None:
+        return title, "An interactive session asks you before starting it."
+    setting, file, project, overriding = approval
+    if overriding:
+        return title, (f"`{setting}` in `{file}` approves it until you trust this folder. Once you do, `false` in "
+                       f"`{overriding}` takes over, and an interactive session asks you before starting it.")
+    trust = "once you trust this folder, " if project else ""
+    return title, f"`{setting}` in `{file}` approves it, so {trust}an interactive session starts it without asking."
 
 
 def match_installs(turned_on, records, home, label, origins):
@@ -321,21 +413,13 @@ def match_installs(turned_on, records, home, label, origins):
     return list(dict.fromkeys(problems))
 
 
-PLUGIN_PARTS_STILL_LOAD = "Claude Code plugins: `disableAllHooks` turns off plugin hooks but not a plugin's other parts."
-
-
-PLUGIN_OTHER_PARTS = ("Claude Code plugins: stay-safe reads no more than the hooks of {0}. "
-                      "It didn't read anything else in that plugin.")
-
-
 def plugin_advice(plugin, label, file):
     if label == PLUGIN_WITHHELD:
-        change = f"find the plugin under `enabledPlugins` in `{file}` and set it to `false` using a text editor."
+        change = f"set the plugin's entry under `enabledPlugins` to `false` in `{file}`."
     else:
-        change = f'set `"{plugin}": false` under `enabledPlugins` in `{file}` using a text editor.'
-    return (f"Keep this plugin on if you trust what its hooks do. To stop them, {change} Setting it to `false` turns "
-            "off the whole plugin, including its skills, commands and agents, not only its hooks. "
-            "`.claude/settings.local.json`, managed settings and `--settings` can turn it back on.")
+        change = f'set `"{plugin}": false` under `enabledPlugins` in `{file}`.'
+    return (f"Keep this plugin on if you trust what it does. To turn it off, {change} "
+            "If the plugin still loads, check which settings enable it.")
 
 
 def plugin_hooks(turned_on, entries, files, scopes):
@@ -357,13 +441,11 @@ def plugin_hooks(turned_on, entries, files, scopes):
     switches = [entry for entry in entries
                 if "disable_all_hooks" in entry["facts"] or entry["facts"].get("http_allowlist")]
     gaps.extend(resolve([*switches, *found], True))
-    if off and found:
-        gaps.append(PLUGIN_PARTS_STILL_LOAD)
     return found, gaps, labels
 
 
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, discovered_files=None, cloud=False,
-            plugin_home=None):
+            plugin_home=None, mcp_json=None, hosted=False):
     entries, gaps, sources_read = [], list(gaps), []
     project_unread = PROJECT_FOLDER_GAP in gaps
     scopes = list(scopes) + [None] * (len(paths) - len(scopes))
@@ -389,9 +471,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         gaps = [gap for gap in gaps if gap.partition(": ")[2] not in (MISSING_MODE, MISSING_FILE_MODE)]
     gaps.extend(resolve(entries, discovered, local=plugin_home is not None))
     turned_on = [entry for entry in entries if entry["facts"].get("plugin_on")]
-    if plugin_home is not None:
-        gaps.extend(dict.fromkeys(PLUGIN_OTHER_PARTS.format(plugin_label(entry["facts"]["plugin"]))
-                                  for entry in turned_on))
     plugin_files = {}
     source_scopes = {f"settings-{index}": scope for index, scope in enumerate(scopes, 1) if scope}
     if plugin_home is not None and turned_on:
@@ -405,6 +484,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                 found, missing, plugin_files = plugin_hooks(turned_on, entries, discovered_files, source_scopes)
                 entries.extend(found)
                 gaps.extend(gap for gap in missing if gap not in gaps)
+    mcp_read = False
+    if mcp_json is not None:
+        settings = [entry for entry in entries if entry["source"].startswith("settings-")]
+        servers, missing, mcp_read = read_mcp_json(mcp_json, settings, discovered_files, source_scopes)
+        entries.extend(servers)
+        gaps.extend(missing)
     risks = evaluate(entries)
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
@@ -417,10 +502,18 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         source, _, message = item.partition(": ")
         if message == AUTO_MODE_GAP:
             gaps[index] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
+    risks += read_risks(by_id, gaps, discovered_files, sources_read, source_scopes, project_unread)
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
-        if entry["kind"] == "hook":
+        risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
+        risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
+        if risk["rule"] == READS:
+            continue
+        if entry["kind"] == "MCP server":
+            risk["explanation"] = " ".join(mcp_headline(entry["facts"]))
+            risk["advice"] = mcp_advice(entry, f"{plugin_home[1]}/settings.json")
+        elif entry["kind"] == "hook":
             risk["explanation"] = hook_headline(risk["rule"], entry["facts"], cloud)
             if "from_plugin" in entry["facts"]:
                 risk["advice"] = entry["facts"]["plugin_advice"]
@@ -473,10 +566,22 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                         if scope(risk) == COLON_TEXT:
                             risk["advice"] += " " + COLON_EDIT
                         break
-        risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
-        risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
+    from .report import ordered
+    first = next((risk for risk in ordered(risks) if risk["entry"].startswith(f"{MCP_SOURCE}:")), None)
+    if first:
+        first["explanation"] += " " + MCP_WITHOUT_ASKING
+    elif any(entry["kind"] == "MCP server" and not entry["observations"][-1].startswith("rejected")
+             for entry in entries):
+        position = next(index for index, entry in enumerate(entries) if entry["kind"] == "MCP server")
+        entries.insert(position, {"id": f"{MCP_SOURCE}:mcpServers", "source": MCP_SOURCE, "name": "mcpServers",
+                                  "kind": "MCP file", "observations": [MCP_WITHOUT_ASKING], "facts": {}})
     if discovered_files is not None:
         discovered_files.update(plugin_files)
+    sandbox_off = sandbox_off_sources(discovered_files, by_id, gaps, sources_read)
+    if mcp_json is not None:
+        discovered_files[MCP_SOURCE] = MCP_FILE
+        if mcp_read:
+            sources_read.append(MCP_SOURCE)
     from .report import INCIDENT_STATUS, incident_links
     try:
         links = incident_links(revision=revision)
@@ -490,8 +595,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         gaps.append(GAP)
     return {**({"_repo_locations": repo_locations} if repo_locations else {}),
             "format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": list(CLOUD_SCOPE if cloud else SCOPE),
-            "_sandbox_off": sandbox_off_sources(discovered_files, by_id, gaps, sources_read),
+            "_sandbox_off": sandbox_off,
             "_cloud": cloud,
+            "_hosted": cloud or hosted,
             "file_inspection": "incomplete" if gaps else "complete for supported fields", "sources_read": sources_read,
             "catalog": [{k: v for k, v in entry.items() if k != "facts"} for entry in entries],
             "_source_scopes": source_scopes,
@@ -548,9 +654,6 @@ CAN_DO = {"PreToolUse": ("can run before Claude uses a tool", f"A hook in this p
           "PermissionRequest": ("can run when Claude Code asks for your permission",
                                 "A hook in this position can grant the permission without asking you and change the "
                                 "call.")}
-TIMEOUTS = {"block": "If this hook times out, Claude Code blocks the matching tool call.",
-            "continue": ("If this hook times out, Claude Code continues through its normal permission checks. "
-                         "Another check can still stop the call.")}
 
 
 EFFECT_ENTRIES = {"Stop": ("can keep Claude working when it would otherwise stop", "sending Claude back to work"),
@@ -598,15 +701,31 @@ def field_fix(field, event):
     return step[0].lower() + step[1:].removesuffix(".")
 
 
+FAILURE_SCOPE = "Outside Code Mode, Claude Code 2.1.295 or later "
+HTTP_FAILURES = "When this hook's service is down, returns an error, or is too slow,"
+
+
+def http_failure(value):
+    result = ("Claude Code blocks the call." if value == "block" else
+              'the call goes ahead to your normal permission checks. To block it instead, set `"onFailure": "block"`.')
+    return f"{HTTP_FAILURES} {result} {FAILURE_SCOPE}works this way."
+
+
+def zero_ending_advice(ending, value, plugin):
+    change = f"remove `{ending}`" if value == "block" else f'remove `{ending}` and set `"onFailure": "block"` on this hook'
+    action = f"ask the plugin's author to {change}" if plugin else change
+    return (f"This hook's command ends in `{ending}`, so when its program crashes, or exits with an error to block a "
+            f"call, the call goes ahead. To block the call in those cases, {action}.")
+
+
 def command_failure(value, exec_form):
     setting = '`"onFailure": "block"` stops the call instead.'
-    scope = "Outside Code Mode, Claude Code 2.1.295 or later "
     if value == "block":
-        return scope + "blocks the matching call if this hook fails or times out."
+        return FAILURE_SCOPE + "blocks the matching call if this hook fails or times out."
     if value == "continue":
-        return scope + "continues to its normal permission checks if this hook fails or times out. " + setting
+        return FAILURE_SCOPE + "continues to its normal permission checks if this hook fails or times out. " + setting
     shell = "" if exec_form else "With `onFailure` unset, some Windows shell hooks block instead when Git Bash is missing. "
-    return scope + "usually continues to its normal permission checks if this hook fails or times out. " + shell + setting
+    return FAILURE_SCOPE + "usually continues to its normal permission checks if this hook fails or times out. " + shell + setting
 
 
 def hook_entry(record, label, short, path, plugin=False):
@@ -628,13 +747,14 @@ def hook_entry(record, label, short, path, plugin=False):
     elif decides(record):
         lead, detail = CAN_DO[event]
         if kind == "command" and event == "PreToolUse":
-            detail = command_failure(record["on_failure"], record["exec"])
+            detail = (zero_ending_advice(record["zero_ending"], record["on_failure"], plugin) if record["zero_ending"]
+                      else command_failure(record["on_failure"], record["exec"]))
             if record["if_state"] == "filters":
                 detail = "It runs only for tool calls that match its `if` rule. " + detail
         elif kind == "command" and record["if_state"] == "filters":
             detail += " It runs only for tool calls that match its `if` rule."
-        if kind == "http" and event == "PreToolUse" and record["on_failure"] in TIMEOUTS:
-            detail += " " + TIMEOUTS[record["on_failure"]]
+        if kind == "http" and event == "PreToolUse":
+            detail += " " + http_failure(record["on_failure"])
         text = f"**{label} {lead}.** {detail}"
         stop = "" if kind == "command" and event == "PreToolUse" else f"To stop this hook from running, delete {short}."
     elif effect(record, False):
@@ -674,7 +794,28 @@ def series(items, last):
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + last + items[-1]
 
 
-def command_decision(records):
+KEEP_COPY = " Others using this repository need their own copy of a hook you move."
+KEEP_LIMIT = (" Only managed settings keep a hook running when a project's settings set `\"disableAllHooks\": true` or "
+              "your organization sets `allowManagedHooksOnly`.")
+
+
+def keep_advice(place, pretool, mixed):
+    event = "`PreToolUse` " if mixed else ""
+    one = pretool == 1
+    subject = f"If you rely on {'the `PreToolUse`' if mixed else 'this'} hook, " if one else None
+    if place == "project":
+        it = "it" if one else "them"
+        where = f"to your user or managed settings, where this repository can't change {it}. "
+        return f"{subject}move it {where}" if one else f"Move the {event}hooks you rely on {where}"
+    if place == "user":
+        return f"{subject}keep it. " if one else f"Keep the {event}hooks you rely on. "
+    if place == "selected":
+        where = f"in your user or managed settings, where a repository can't change {'it' if one else 'them'}. "
+        return f"{subject}keep it {where}" if one else f"Keep the {event}hooks you rely on {where}"
+    return ""
+
+
+def command_decision(records, place=None):
     deciding = [record for record in records if decides(record)]
     if not deciding:
         return None
@@ -696,6 +837,7 @@ def command_decision(records):
     shared = f"{who} can change a matching tool call or approve it without asking you."
     if not pretool:
         return shared, action, ""
+    action = keep_advice(place, len(pretool), len(pretool) != len(deciding)) + action
     where = "check the program named in `command` and any rules it uses."
     if len(pretool) != len(deciding):
         which, check = ("a", "that hook is") if len(pretool) == 1 else ("each", "each of those hooks is")
@@ -909,6 +1051,67 @@ def sandbox_off_sources(discovered_files, entries, gaps, sources_read):
             if sandbox_setting("enabled", [source], entries, gaps)[0] == "false"]
 
 
+def unsandboxed(sources, entries, gaps):
+    enabled, _ = sandbox_setting("enabled", sources, entries, gaps)
+    retries = [sandbox_setting("allowUnsandboxedCommands", (source,), entries, gaps)[0] for source in sources]
+    if enabled == "invalid" or "invalid" in retries or whole_bash_deny(sources, entries):
+        return None
+    if enabled != "true":
+        return "off"
+    if "false" not in retries:
+        return "retry"
+    last = len(retries) - 1 - retries[::-1].index("false")
+    return "older retry" if "true" in retries[last + 1:] else None
+
+
+def read_risks(entries, gaps, discovered_files, sources_read, scopes, project_unread):
+    user = next((source for source in discovered_files or () if scopes.get(source) == "user"), None)
+    fresh = entries.get(f"{user}:settings", {}).get("observations") == ["absent"]
+    if discovered_files and (project_unread or any(gap in LOCAL_GAPS for gap in gaps) or any(
+            source not in sources_read and not (fresh and source == user) for source in discovered_files)):
+        return []
+    auto_unknown = any(gap.endswith(": " + DISABLE_AUTO_GAP) for gap in gaps)
+    mode_entries = [entry for entry in entries.values() if entry["name"] == "permissions.defaultMode"]
+    modes = [entry for entry in mode_entries
+             if entry["observations"][0] in ("bypassPermissions",) + (() if auto_unknown else ("auto",))
+             and scopes.get(entry["source"]) != "project"]
+    project_modes = [entry["observations"][0] for entry in mode_entries if scopes.get(entry["source"]) == "project"]
+    project = project_modes[0] if project_modes else None
+    user_mode = len(project_modes) < len(mode_entries)
+    built_in = None
+    if (user and not auto_unknown and project != "bypassPermissions" and (project == "auto" or not user_mode)
+            and not any(gap.endswith(": permissions.defaultMode is unsupported or invalid; its value was withheld.")
+                        for gap in gaps)):
+        anchor = entries.get(f"{user}:sandbox.enabled") or entries.get(f"{user}:settings")
+        modes = [anchor] if anchor else []
+        built_in = None if project in (None, "auto") else "VS Code"
+    risks = []
+    for entry in modes:
+        state = unsandboxed(list(discovered_files) if discovered_files else [entry["source"]], entries, gaps)
+        if state:
+            mode = entry["observations"][0] if entry["name"] == "permissions.defaultMode" else built_in
+            notes = []
+            if entry["name"] != "permissions.defaultMode":
+                notes.append(READ_CHECKS["auto"] if project == "auto" else
+                             READ_CHECKS["project"].format(project) if project else "")
+                restated = False
+                if mode is None:
+                    for index, gap in enumerate(gaps):
+                        source, _, message = gap.partition(": ")
+                        if source == user and message in STARTS_IN_AUTO:
+                            gaps[index] = f"{source}: {STARTS_IN_AUTO[message]}"
+                            restated = True
+                if not restated:
+                    notes.append(READ_CHECKS["version"])
+            notes.append(READ_CHECKS.get(state, ""))
+            risk = {"rule": READS, "entry": entry["id"], "incidents": ["I59"],
+                    "explanation": f"{READ_MODES[mode]} {READ_SANDBOX[state]}", "advice": READ_WHAT}
+            if any(notes):
+                risk["check"] = " ".join(filter(None, notes))
+            risks.append(risk)
+    return risks
+
+
 def bash_allowance_advice(source, entries, gaps, discovered_files, project_unread):
     sources = discovered_files or (source,)
     enabled, _ = sandbox_setting("enabled", sources, entries, gaps)
@@ -1033,26 +1236,39 @@ def hook_advice(rule, details, path):
     return what, change, check, why
 
 
-def finding(risk, path, number, details=None, source_scope=None, cloud=False):
+def finding(risk, path, number, details=None, source_scope=None, cloud=False, stated=None, hosted=False):
     from .report import FINDINGS
     rule = risk["rule"]
     title = risk["explanation"]
     lead = f"**{title}**"
-    what = risk.get("advice", WHAT[rule, scope(risk)])
-    why = WHY.get((rule, scope(risk)), WHY[rule])
+    what = risk["advice"] if "advice" in risk else WHAT[rule, scope(risk)]
+    why = READ_WHY if rule == READS else WHY.get((rule, scope(risk)), WHY[rule])
     if rule == "commands_without_prompts" and source_scope == "project":
         return (title, f"{lead} {why}", FINDINGS[rule]["how"],
                 "*What to do:* Run `claude --version`. If the session uses bypass, change the setting or startup "
                 "flag that selects it for that version. Keep bypass only for work you intend to run unattended "
                 "with access you control.")
+    if risk["entry"].startswith(f"{MCP_SOURCE}:"):
+        title, _, approval = risk["explanation"].partition(" on your computer. ")
+        title += " on your computer."
+        return (title, f"**{title}** {approval} {why}", FINDINGS[rule]["how"], "\n\n".join([
+            f"*What to do:* {risk['advice']}",
+            "*Check:* In `.mcp.json`, this server's `command` and `args` are what it runs. If they name a script, "
+            "check that file too. In a git repository, `git log -p -- .mcp.json` shows who changed it."]))
     if details is not None:
         what, change, check, why = hook_advice(rule, details, path)
         if rule == "configured_program":
             records = details["handlers"]
-            decision = command_decision(records)
+            decision = command_decision(records, None if hosted else source_scope or "selected")
             running = [record for record in records if runs(record)]
             if decision:
                 title, what, permission = decision
+                if permission and not hosted and "from_plugin" not in details:
+                    check += KEEP_COPY if source_scope == "project" else ""
+                    if stated is None or KEEP_LIMIT not in stated:
+                        check += KEEP_LIMIT
+                    if stated is not None:
+                        stated.add(KEEP_LIMIT)
                 named = sum(decides(record) for record in records) if permission else 0
                 lead = f"**{title}**" + (f" {permission}" if permission else "")
                 if "from_plugin" in details:
@@ -1113,6 +1329,12 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
                     "fileSuggestion": "Removing it gives up the custom file suggestions this command supplies.",
                     "statusLine": "Removing it gives up the status display this command supplies."}[name]
             return title, lead, FINDINGS[rule]["how"], f"{advice} {cost}\n\n{check}"
+    elif rule == READS:
+        change = (f"*Change it:* `sandbox` in {path}, or ask Claude Code: \"Edit {path} to set `sandbox.enabled` to "
+                  "`true` and `sandbox.allowUnsandboxedCommands` to `false`; show only what you change.\"")
+        check = (f"*Check:* Look for `enabled` and `allowUnsandboxedCommands` under `sandbox` in {path}. "
+                 "`.claude/settings.local.json`, `--settings` and managed settings can change them."
+                 + (f" {risk['check']}" if "check" in risk else ""))
     elif rule == "commands_without_prompts":
         change = (f"*Change it:* `permissions.defaultMode` in {path}, or ask Claude Code: \"Edit {path} to set "
                   f"`permissions.defaultMode` to `default`; show only what you change.\"")
@@ -1161,7 +1383,7 @@ PLUGIN_OWN_GAPS = tuple(text.partition("{0}")[0] for text in (
 
 def gap(text, files, entries, gaps):
     source, separator, message = text.partition(": ")
-    if not (separator and source.startswith(("settings-", "plugin-"))):
+    if not (separator and source.startswith(("settings-", "plugin-", MCP_SOURCE))):
         source, message = None, text
     plugin = source is not None and source.startswith("plugin-")
     lead_step = GIT_LOCAL_GAPS.get(message) or GAPS.get(message)
@@ -1179,11 +1401,15 @@ def gap(text, files, entries, gaps):
         lead_step = (f"**`{location}` sets `disableAllHooks` to `true`.** That setting can prevent Claude Desktop "
                      "from running your SSH connection commands.",
                      "Check your hook settings and your organization's hook policy in Claude Desktop.")
+    elif plugin and message.startswith(PLUGIN_MODULES_OFF.partition("`{1}`")[0]):
+        opening, settings, detail = message.removesuffix(" " + PLUGIN_MODULES_STEP).split("`", 2)
+        lead_step = (f"{opening}`{files.get(settings, settings)}`{detail}", PLUGIN_MODULES_STEP)
+        source = None
     elif message.startswith("Connection ") and " in sshHostCommands " in message:
         diagnosis, repair = message.split(". ", 1)
         diagnosis = re.sub(r"\b(sshHostCommands|sshConfigs|id|name|command)\b", r"`\1`", diagnosis)
         lead_step = (f"**{diagnosis}.**", repair)
-    elif message in (MISSING_MODE, MISSING_FILE_MODE) and files and (
+    elif message in (MISSING_MODE, MISSING_FILE_MODE, *STARTS_IN_AUTO.values()) and files and (
             any(g in LOCAL_GAPS for g in gaps)
             or any(entry["name"] == "permissions.defaultMode" for entry in entries.values())):
         lead_step = (GAPS[message][0], CHECK_MODE)
@@ -1205,6 +1431,9 @@ def gap(text, files, entries, gaps):
         step = matcher_step(event) if field == "matcher" else f"Set `{field}` to {FIELD_TABLE[field].expected}, or remove it."
         lead_step = (f"**Not checked: `{field}`.** `{field}` {place} {reason}",
                      "Review the `hooks` block yourself." if plugin else step + " Use a text editor.")
+    for key, pattern in MCP_SERVER_PATTERNS.items():
+        if pattern.fullmatch(message):
+            lead_step = (f"**Not checked: an MCP server in `.mcp.json`.** {message}", MCP_SERVER_STEPS[key])
     if plugin and message.startswith(PLUGIN_OWN_GAPS):
         source = None
     lead, step = lead_step or (UNKNOWN[0].format(message), UNKNOWN[1])
@@ -1251,6 +1480,16 @@ def setup_line(entry, files, cloud=False):
     if cloud and entry["name"] == "permissions.defaultMode" and entry["observations"][0] not in CLOUD_MODES:
         mode, explanation = entry["observations"]
         return f"- Permission mode: `{mode}`. {explanation}"
+    if entry["kind"] == "MCP file":
+        return f"- {entry['observations'][0]}"
+    if entry["kind"] == "MCP server":
+        key = entry["name"].partition(".")[2]
+        name = f"`{key}`" if not key.startswith("#") else f"{key[1:]} (name withheld)"
+        words = [note.removeprefix("transport: ") if note.startswith("transport: ") else
+                 f"starts `{note[9:]}`" if note.startswith("program: ") else
+                 MCP_DECISION.sub(r"\1 by `\2` in `\3`", note).replace("claude -p", "`claude -p`")
+                 for note in entry["observations"]]
+        return f"- MCP server {name}: {', '.join(words)}"
     keys = entry["name"].split(".")
     words = [WORDS.get(o, f"starts with `{o[9:]}`" if o.startswith("program: ") else o.removeprefix("tool: "))
              for o in entry["observations"]]
@@ -1261,6 +1500,7 @@ def setup_line(entry, files, cloud=False):
         return f"- Allow rule {keys[2]}: `{tool}`" + (f", {', '.join(rest)}" if rest else " (details left out)")
     label = {"permissions.defaultMode": "Permission mode", "sandbox.enabled": "Sandbox",
              "sandbox.autoAllowBashIfSandboxed": "Auto-allow sandboxed Bash commands",
+             "sandbox.allowUnsandboxedCommands": "Retry commands outside the sandbox",
              "settings": "Settings file"}.get(entry["name"], f"`{entry['name']}`")
     return f"- {label}: {', '.join(words)}"
 
@@ -1276,21 +1516,21 @@ def markdown(report, files=None):
         lines += [f"{subject} the Bash sandbox off. If a command runs, this sandbox won't limit which files it can change. "
                   "To enable the Bash sandbox, set `sandbox.enabled` to `true`.", ""]
     if sources:
-        names = ", ".join(f"`{files.get(s) or s}`" for s in sources)
-        lines += [f"stay-safe read your Claude Code settings ({names}). This report describes what "
-                  f"{'that file says' if len(sources) == 1 else 'those files say'}, without running Claude Code.", ""]
+        names = series([f"`{files.get(s) or s}`" for s in sources], " and ")
+        lines += [f"stay-safe read your Claude Code settings in {names} without starting Claude Code.", ""]
     else:
         lines += ["stay-safe read no Claude Code settings file. See Not checked for the reason.", ""]
     cloud = report.get("_cloud", False)
     if cloud:
         lines += [CLOUD_CONTEXT, ""]
-    blocks, titles = [], []
+    blocks, titles, stated = [], [], set()
     for number, risk in enumerate(risks, 1):
         source, _, name = risk["entry"].partition(":")
         path = f"`{files[source]}`" if source in files else f"`<{source}>`"
         title, lead, how, step = finding(risk, path, name.rsplit(".", 1)[-1],
                                          report.get("_hooks", {}).get(risk["entry"]),
-                                         report.get("_source_scopes", {}).get(source), cloud)
+                                         report.get("_source_scopes", {}).get(source), cloud, stated,
+                                         report.get("_hosted", cloud))
         titles.append(title)
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i
                               for i in risk["incidents"])
@@ -1340,7 +1580,7 @@ def markdown(report, files=None):
         groups[entry["source"]] += effect_entries(entry, report.get("_hooks", {}), files)
     for source, entries in groups.items():
         where = f"`{files[source]}` (`{source}`)" if source in files else f"`{source}`, the file you passed with `--config`"
-        kind = "Plugin" if source.startswith("plugin-") else "Settings"
+        kind = "Plugin" if source.startswith("plugin-") else "MCP" if source == MCP_SOURCE else "Settings"
         lines += [f"**{kind} file {where}**", *entries, ""]
     if not groups:
         lines += ["stay-safe found no settings to list.", ""]
