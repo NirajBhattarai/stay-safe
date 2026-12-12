@@ -70,3 +70,4 @@ class PluginSwitchTests(PluginHookCase):
                 self.assertEqual(MODULES_OFF.removeprefix("plugin-1: ") in markdown, off)
                 self.assertEqual("can run JavaScript inside Claude Code" in markdown, not off)
                 self.assertEqual(sum(STILL_LOAD in gap for gap in report["inspection_gaps"]), 1)
+                self.assertNotIn("other parts", markdown)
