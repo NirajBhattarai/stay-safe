@@ -54,6 +54,60 @@ class PluginFolderTests(PluginHookCase):
         install.write_text("seed", encoding="utf-8")
         self.assertEqual(len(read_plugin_hooks(install, "plugin-1", PLUGIN)[1]), 2)
 
+    def test_a_named_pipe_in_place_of_the_hooks_or_manifest_folder_gives_one_gap(self):
+        for name, folder in (("hooks", "hooks"), ("manifest", ".claude-plugin")):
+            with self.subTest(folder=folder):
+                home, project, install = self.case(name)
+                os.mkfifo(install / folder)
+                run, report, gaps = self.scan(home, project)
+                self.assertEqual((run.returncode, len(gaps)), (2, 1))
+
+    def test_a_link_to_a_regular_file_in_place_of_the_hooks_or_manifest_folder_gives_one_gap(self):
+        for name, folder in (("hooks", "hooks"), ("manifest", ".claude-plugin")):
+            with self.subTest(folder=folder):
+                home, project, install = self.case(name)
+                target = self.root / f"{name}-target"
+                target.write_text("seed", encoding="utf-8")
+                (install / folder).symlink_to(target)
+                run, report, gaps = self.scan(home, project)
+                self.assertEqual((run.returncode, len(gaps)), (2, 1))
+
+    def test_an_install_path_that_leaves_or_is_the_cache_folder_is_not_opened(self):
+        home, _, install = self.case("outside", hooks={"hooks": HOOKS})
+        cache = home / ".claude" / "plugins" / "cache"
+        beside = cache.parent / "beside"
+        beside.mkdir()
+        for label, path in (
+            ("dot dot", f"{cache}/../beside"),
+            ("the cache folder itself", str(cache)),
+            ("a null byte", f"{install}/a\0b"),
+        ):
+            with self.subTest(path=label):
+                self.assertIsNone(cached_folder(path, home / ".claude"))
+        self.assertEqual(cached_folder(str(install), home / ".claude"), install)
+
+    def test_every_folder_and_file_stay_closed_after_a_read(self):
+        home, _, install = self.case("closed", hooks={"hooks": HOOKS}, manifest={})
+        opened = []
+        real = os.open
+
+        def spy(path, flags, mode=0o777, *, dir_fd=None):
+            descriptor = real(path, flags, mode, dir_fd=dir_fd)
+            opened.append(descriptor)
+            return descriptor
+
+        with patch("os.open", spy):
+            cached_folder(str(install), home / ".claude")
+            read_plugin_hooks(install, "plugin-1", PLUGIN)
+            for broken in ("hooks", ".claude-plugin"):
+                shutil.rmtree(install / broken)
+                (install / broken).write_text("seed", encoding="utf-8")
+                read_plugin_hooks(install, "plugin-1", PLUGIN)
+        self.assertGreaterEqual(len(opened), 10)
+        for descriptor in opened:
+            with self.assertRaises(OSError):
+                os.fstat(descriptor)
+
     def test_each_plugin_file_is_opened_relative_to_its_folders_descriptor(self):
         home, _, install = self.case("relative", hooks={"hooks": HOOKS}, manifest={})
         calls = []
