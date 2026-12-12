@@ -107,8 +107,7 @@ class UnsandboxedReads(ConfigCase):
         run = self.scan({}, None)
         block = self.finding(run)
         self.assertIn("**Your sessions start in auto mode, where a classifier, not you, approves Bash commands.", block)
-        self.assertIn("Claude Code starts sessions in auto mode by default from version 2.1.283.",
-                      block.split("*Check:*", 1)[1])
+        self.assertIn("start in auto mode from Claude Code 2.1.283", section(run.stdout, "Claude Code not checked"))
         self.assertEqual(self.risks({}), [(RULE, "settings-1:sandbox.enabled")])
         self.assertEqual(self.risks({"sandbox": FULL}), [])
 
@@ -119,11 +118,12 @@ class UnsandboxedReads(ConfigCase):
                  "Claude Code ignores `auto` in `.claude/settings.json`"),
                 (None, None, None), (None, {}, None)):
             with self.subTest(user=user, project=project):
-                block = self.finding(self.scan(user, project))
+                run = self.scan(user, project)
+                block = self.finding(run)
                 self.assertIn("**Your sessions start in auto mode, where a classifier, not you, approves Bash commands.",
                               block)
                 check = block.split("*Check:*", 1)[1]
-                self.assertIn("2.1.283", check)
+                self.assertEqual(run.stdout.count("2.1.283"), 1)
                 if note:
                     self.assertIn(note, check)
                 else:
