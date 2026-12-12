@@ -387,7 +387,7 @@ PROGRAM_SETTINGS = {"hooks", "disableAllHooks", "allowedHttpHookUrls", "enabledP
 PLUGIN_PARTS = "Plugins your settings turn on can add hooks, MCP servers and other components. "
 PLUGIN_SWITCHES = ("`.claude/settings.local.json`, managed settings and `--settings` "
                    "can also turn plugins on or off, and stay-safe doesn't read them.")
-UNREAD_PLUGINS = PLUGIN_PARTS + "stay-safe doesn't read any plugin's files in this run. " + PLUGIN_SWITCHES
+UNREAD_PLUGINS = PLUGIN_PARTS + "stay-safe skips plugin file discovery in this run. " + PLUGIN_SWITCHES
 UNREAD_PLUGINS_LOCAL = (PLUGIN_PARTS + "stay-safe checks only the cached plugin hooks it supports, and other plugin "
                         "components can still load with hooks off. " + PLUGIN_SWITCHES)
 PLUGIN_ID = re.compile(r"[A-Za-z0-9._-]+@[A-Za-z0-9._-]+")

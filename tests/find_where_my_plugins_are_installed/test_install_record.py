@@ -36,7 +36,7 @@ SWITCHES = ("`.claude/settings.local.json`, managed settings and `--settings` ca
             "stay-safe doesn't read them.")
 PARTS = "settings-1: Plugins your settings turn on can add hooks, MCP servers and other components. "
 UNREAD_PLUGINS = PARTS + "stay-safe checks only the cached plugin hooks it supports, and other plugin components can still load with hooks off. " + SWITCHES
-UNREAD_PLUGINS_EXPLICIT = PARTS + "stay-safe doesn't read any plugin's files in this run. " + SWITCHES
+UNREAD_PLUGINS_EXPLICIT = PARTS + "stay-safe skips plugin file discovery in this run. " + SWITCHES
 
 
 class InstallRecordTests(ConfigCase):
