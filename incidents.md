@@ -376,11 +376,11 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - Enabling condition: Not established. An agent that read such a page and could push to any host without asking could copy the whole history; a network allowlist or an ask rule on `git push` stops that.
 - Sources: [Unit 42 note](https://github.com/PaloAltoNetworks/Unit42-timely-threat-intel/blob/main/2026-12-05-AI-agent-targeted-index.md-files.txt), [Gurucul summary and domain list](https://partner.gurucul.com/articles/ThreatResearch/AI-agent-targeted-index-md-tricking-8-12-2026), [The Hacker News](https://thehackernews.com/2026/12/531-websites-try-to-trick-ai-coding.html)
 
-## I71. Retention sweep deleted about 1,400 saved conversations
-- Harness: Claude Code 2.1.345, Linux (Fedora 44), several logins sharing one history through symlinked settings and projects.
-- What happened: A helper re-pointed the user's symlinked `settings.json` for about 2 seconds. One session re-read its settings in that window, dropped the user's `cleanupPeriodDays` of 3650, and its retention sweep used the 30-day default. On 2026-12-10 it deleted about 1,400 conversations older than 30 days; all were restored from a backup.
-- Enabling condition: The reporter's script reproduces it on 2.1.345: a briefly dangling `settings.json` symlink is treated as no file, and the sweep falls back to the 30-day default. No agent action was involved.
-- Source: [Claude Code issue #116529](https://github.com/anthropics/claude-code/issues/116529)
+## I71. Deploys used an older checkout than the approved preview
+- Harness: Codex desktop app, Windows, Next.js project on Vercel with a private GitHub repository. Version and approval mode not stated.
+- What happened: The user validated the live production version, then asked for changes. Codex reportedly prepared them in a different, outdated local checkout and created previews or deployments with older code and missing functionality, repeatedly over several days and after the user flagged the mismatch. More than 30 hours of investigation and repeated validation were lost; production and its database stayed online.
+- Enabling condition: Not established. A later audit found production, the remote branch and the local checkout held different source states, and production came from a dirty tree; whether deploys needed approval is not stated.
+- Source: [Codex issue #67001](https://github.com/openai/codex/issues/67001)
 
 ## I72. Hijacked MCP server release ran a dropper on start
 - Harness: zotero-mcp-server 0.18.1 on PyPI, macOS and Windows; started by MCP clients such as Claude Desktop, Cursor and VS Code.
