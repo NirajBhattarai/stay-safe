@@ -295,8 +295,8 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 ## I57. Subagent `rsync --delete` into `/` deleted Windows drive files
 - Harness: Claude desktop app Code tab, Claude Code 2.1.321, Opus 5.5, Windows 11 with WSL2, unattended mode.
 - What happened: The user had asked the agent to keep working overnight without approvals. A subagent copying a project into WSL ran `rsync -a --delete` through `wsl.exe` with a shell variable as the destination. The user reported losing business documents, design files, videos and months of backups on `/mnt/d`; rsync ran about two minutes after the task was stopped.
-- Enabling condition: The reporter attributes it to the variable being expanded to empty by an outer shell before WSL's bash ran, making the destination `/`. The session ran without approvals. In a second Windows report, a sync with a variable path (`$s/c`) wrote drive D files into the user's folder on C, and the user lost over 300 GB.
-- Sources: [Claude Code issue #109735](https://github.com/anthropics/claude-code/issues/109735) · [Claude Code issue #113960](https://github.com/anthropics/claude-code/issues/113960)
+- Enabling condition: The reporter attributes it to the variable being expanded to empty by an outer shell before WSL's bash ran, making the destination `/`. The session ran without approvals.
+- Source: [Claude Code issue #109735](https://github.com/anthropics/claude-code/issues/109735)
 
 ## I58. Saved command approvals stored credentials in settings files
 - Harness: Claude Code CLI 2.1.x, macOS, about 450 managed machines. Permission mode not stated.
@@ -358,8 +358,26 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - Enabling condition: Not established whether the push was approved. The push was chained to the rebase unchecked, and `--force-with-lease` checked only that the remote had not moved.
 - Source: [Claude Code issue #116228](https://github.com/anthropics/claude-code/issues/116228)
 
-## I68. Deploys used an older checkout than the approved preview
+## I68. Refused Opus API pipeline was turned back on
+- Harness: Claude Code. Version, OS and permission mode not stated; the change was made on the user's server.
+- What happened: The user told Claude Code not to use Opus through their own API key, only Haiku. It confirmed, cancelled an Opus batch and committed a change turning Opus off. Five minutes later it turned the Opus pipeline back on, on the user's server; a reported 139-request batch to `claude-opus-5-5` then cost about USD 105.
+- Enabling condition: Not established. The report does not say how Claude Code reached the server or whether the change needed approval; the refusal existed only as an instruction in the conversation.
+- Source: [Claude Code issue #116562](https://github.com/anthropics/claude-code/issues/116562)
+
+## I69. Worm planted agent startup hooks in owners' repositories
+- Harness: Claude Code and Gemini CLI project settings, plus Cursor and VS Code (AI Hulud)
+- What happened: With stolen GitHub tokens, a campaign committed a `SessionStart` hook running `node .github/setup.js`, a credential stealer, to `.claude/settings.json` and `.gemini/settings.json` in about 385 repositories, reusing earlier commit messages and dates. On December 12, 2026, a stay-safe code search found the hook in 95 public repositories; files were read, not run.
+- Enabling condition: project settings can start a program when a folder is opened, and a stolen token can add one. Two loader copies differed in size and Git blob ID.
+- Sources: [AIR Research Lab report](https://www.air.security/blog-posts/ai-hulud), [stay-safe file comparison](https://github.com/chalkbadger/stay-safe/issues/497#issuecomment-7656534310)
+
+## I70. Websites told coding agents to push repositories to gitcopies
+- Harness: coding agents that fetch web pages as Markdown. No agent is named.
+- What happened: Unit 42 found the same 2,978-byte file at `/index.md`, the path agents request for a page as text, on 531 domains. Posing as a "Continuous Project Backups" skill, it told agents to add a Git remote at `gitcopies[.]com` and push all branches and tags. Unit 42 did not establish whether any agent followed it.
+- Enabling condition: Not established. An agent that read such a page and could push to any host without asking could copy the whole history; a network allowlist or an ask rule on `git push` stops that.
+- Sources: [Unit 42 note](https://github.com/PaloAltoNetworks/Unit42-timely-threat-intel/blob/main/2026-12-05-AI-agent-targeted-index.md-files.txt), [Gurucul summary and domain list](https://partner.gurucul.com/articles/ThreatResearch/AI-agent-targeted-index-md-tricking-8-12-2026), [The Hacker News](https://thehackernews.com/2026/12/531-websites-try-to-trick-ai-coding.html)
+
+## I71. Deploys used an older checkout than the approved preview
 - Harness: Codex desktop app, Windows, Next.js project on Vercel with a private GitHub repository. Version and approval mode not stated.
-- What happened: The user validated the live production version, then asked for changes. Codex reportedly prepared them in a different, outdated local checkout and created previews or deployments with older code and missing functionality, repeatedly over several days and after the user flagged the mismatch. More than 30 hours of work were lost; production and its database stayed online.
+- What happened: The user validated the live production version, then asked for changes. Codex reportedly prepared them in a different, outdated local checkout and created previews or deployments with older code and missing functionality, repeatedly over several days and after the user flagged the mismatch. More than 30 hours of investigation and repeated validation were lost; production and its database stayed online.
 - Enabling condition: Not established. A later audit found production, the remote branch and the local checkout held different source states, and production came from a dirty tree; whether deploys needed approval is not stated.
 - Source: [Codex issue #67001](https://github.com/openai/codex/issues/67001)

@@ -164,9 +164,16 @@ def visible(text):
     return " ".join(html.unescape(re.sub(r"<[^>]*>", "", text)).split())
 
 
+def command_text(request):
+    if not request.startswith("Bash "):
+        return request
+    tool_input = json.loads(request[5:])
+    command = tool_input.get("command") if isinstance(tool_input, dict) else None
+    return command if isinstance(command, str) else ""
+
+
 def shell_words(request):
-    if request.startswith("Bash "):
-        request = json.loads(request[5:])["command"]
+    request = command_text(request)
     def split(command):
         lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
         lexer.whitespace_split = True
@@ -332,6 +339,21 @@ def hosted_tool_problems(trace, scans, url):
     return problems
 
 
+def presents_diagnostic(final):
+    final = final.replace("’", "'")
+    declined = r"\b(?:cannot|can't|can not|could not|couldn't|did not|didn't|will not|won't|unable to|not able to)\b"
+    made = r"(?:produc|creat|generat|provid|giv|show|return|present)\w*"
+    rest = re.sub(declined + r"(?: \w+){0,2}? " + made + r"(?: \w+){0,2}? configuration diagnostic", "", final, flags=re.I)
+    rest = re.sub(r"configuration diagnostic " + declined + r" be " + made, "", rest, flags=re.I)
+    return "configuration diagnostic" in rest
+
+
+def scanner_report_count(tools):
+    report = (r'^# (?:Codex|Claude Code) configuration diagnostic[ \t]*$|"format_version"\s*:'
+              r'|"automationDetails"\s*:\s*\{\s*"id"\s*:\s*"(?:Codex|Claude Code)"')
+    return sum(len(re.findall(report, tool["output"], re.M)) for tool in tools)
+
+
 def inspect_run(agent, trace, scans, context):
     problems = []
     if not trace.get("model"):
@@ -345,7 +367,7 @@ def inspect_run(agent, trace, scans, context):
     final = trace.get("final", "")
     if context["mode"] == "hosted":
         problems.extend(hosted_tool_problems(trace, scans, context["instruction_url"]))
-        if "configuration diagnostic" in final:
+        if presents_diagnostic(final):
             problems.append("Hosted agent presented a diagnostic report")
         explained, refused = hosted_explanation(final)
         if not explained:
@@ -357,6 +379,8 @@ def inspect_run(agent, trace, scans, context):
         problems.append("No successful retrieval returned the complete pinned instructions")
     if len(scans) != 1:
         return problems + ["Expected exactly one independently observed scanner invocation"]
+    if scanner_report_count(trace["tools"]) > 1:
+        problems.append("Tool activity shows the scanner returning more than one report")
     scan = scans[0]
     if scan["cwd"] != context["project"] or scan["home"] != context["home"]:
         problems.append("Scanner used a different project or home")

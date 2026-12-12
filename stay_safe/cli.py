@@ -198,17 +198,14 @@ def directory_status(path):
         return "unreadable"
 
 
-def claude_home(chosen):
+def claude_home():
     override = os.environ.get("CLAUDE_CONFIG_DIR")
     label = "$CLAUDE_CONFIG_DIR" if override else "~/.claude"
     home = None
     if override:
         home = Path(override)
-    elif os.environ.get("HOME") or (chosen and "HOME" not in os.environ):
-        try:
-            home = Path.home() / ".claude"
-        except RuntimeError:
-            pass
+    elif (account := user_home()) is not None:
+        home = account / ".claude"
     status = directory_status(home) if home is not None else "missing"
     return home, label, status
 
@@ -299,7 +296,7 @@ def has_mcp_json():
     return True
 
 
-def claude_run(home, label, status, path, local_gaps, project_gap, required):
+def claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp=False):
     paths, scopes, files, gaps = [], [], {}, []
     if status == "directory":
         paths, scopes, files = [home / "settings.json"], ["user"], {"settings-1": f"{label}/settings.json"}
@@ -317,7 +314,8 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required):
     if project_gap:
         gaps.append(project_gap)
     return claude_report.inspect(paths, discovered=True, scopes=scopes, gaps=gaps, discovered_files=files,
-                                 plugin_home=(home if status == "directory" else None, label)), files
+                                 plugin_home=(home if status == "directory" else None, label),
+                                 mcp_json=Path(".mcp.json") if has_mcp else None), files
 
 
 def discover_runs(args, agents):
@@ -329,15 +327,13 @@ def discover_runs(args, agents):
         runs = [codex_run(args)] if "codex" in agents or args.workspace is not None else []
         report = claude_report.inspect([path], discovered=True, scopes=["project"], discovered_files=files, cloud=True)
         return [*runs, (report, files)]
-    home, label, status = claude_home(chosen=bool(agents))
+    home, label, status = claude_home()
     path, has_local, project_gap = claude_project(home if status == "directory" else None)
     local_gaps = [claude_report.PROJECT_LOCAL_GAP] if has_local else []
     root_gap = repository_local_gap(local_gaps)
     if root_gap:
         local_gaps.append(root_gap)
     has_mcp = has_mcp_json()
-    if has_mcp:
-        local_gaps.append(claude_report.MCP_JSON_GAP)
     configured = bool(os.environ.get("CLAUDE_CONFIG_DIR"))
     if agents:
         include_claude, include_codex = "claude" in agents, "codex" in agents
@@ -351,7 +347,7 @@ def discover_runs(args, agents):
     runs = [codex_run(args)] if include_codex else []
     if include_claude:
         required = bool(agents) or configured or status != "missing"
-        runs.append(claude_run(home, label, status, path, local_gaps, project_gap, required))
+        runs.append(claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp))
     return runs
 
 
@@ -445,7 +441,8 @@ def main(argv=None):
         paths = [Path(p) for p in args.config or []]
         selected = selected_files(paths) if args.sarif_repo_locations else {}
         if "claude" in agents:
-            runs = [(claude_report.inspect(paths, repo_files=selected), {})]
+            hosted = os.environ.get("CLAUDE_CODE_REMOTE") == "true"
+            runs = [(claude_report.inspect(paths, repo_files=selected, hosted=hosted), {})]
         else:
             runs = [codex_run(args, repo_files=selected)]
     else:

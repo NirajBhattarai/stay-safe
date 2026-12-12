@@ -4,7 +4,7 @@ Start in the project where you use your agent. The [README](../README.md#run-it-
 
 ## Choose what to scan
 
-From the project where you use your agent, run the quickstart with no flags to check the agents stay-safe finds. Codex discovery looks in its user folder. Claude Code discovery looks for `settings.json` under `$CLAUDE_CONFIG_DIR` or `~/.claude`, and for `.claude/settings.json` in the current directory. A project settings file alone is enough for a Claude Code report.
+From the project where you use your agent, run the quickstart with no flags to check the agents stay-safe finds. Codex discovery looks in its user folder. Claude Code discovery looks for `settings.json` under `$CLAUDE_CONFIG_DIR` or `~/.claude`, and for `.claude/settings.json` and `.mcp.json` in the current directory. A project settings file or `.mcp.json` alone is enough for a Claude Code report.
 
 Append `--agent codex` or `--agent claude` to choose one agent. Append `--agent codex --agent claude` to request both. A requested agent with an unavailable settings folder gets an inspection gap alongside the other agent’s report. With neither agent detected and no flags, stay-safe assesses Codex defaults. A nonempty, decodable `CODEX_HOME` or a nonempty `CLAUDE_CONFIG_DIR` selects that folder even when it cannot be inspected.
 
@@ -12,7 +12,7 @@ To check inline headers before sharing a Codex settings file, add `--check-heade
 
 To scan a particular Claude file, append `--agent claude --config /path/to/settings.json`. Bare `--config` selects Codex. Each selected file is an independent snapshot. Only Codex accepts `--rules`. Both file options skip `.claude.json` and `.credentials.json` and report a gap.
 
-Claude Code command hooks appear as programs and HTTP hooks as network access. Commands and addresses are withheld. In the JSON catalog, each `enabledPlugins` entry lists `on` or `off`, then a plugin field: ``the plugin `ID` `` when the ID has exactly one `@`, uses only letters, digits, `.`, `_` and `-`, and is at most 100 characters, and `a plugin whose name stay-safe withholds` otherwise. Account data, managed settings and plugin contents are outside discovery. A project containing `.claude/settings.local.json` gets a Claude Code report naming its contents as unchecked and exit status 2. Local discovery on macOS and Linux also checks for an unread local file at the repository root, or at the main checkout for a linked worktree. An older copy can still exist in the starting folder. [Claude Code’s local settings locations](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L83-L95). A `.mcp.json` in the starting folder is also named as unchecked, with exit status 2. See the [Claude Code meanings table](../harnesses/claude-code.md) for supported settings and sources.
+Claude Code command hooks appear as programs and HTTP hooks as network access. Commands and addresses are withheld. In the JSON catalog, each `enabledPlugins` entry lists `on` or `off`, then a plugin field: ``the plugin `ID` `` when the ID has exactly one `@`, uses only letters, digits, `.`, `_` and `-`, and is at most 100 characters, and `a plugin whose name stay-safe withholds` otherwise. When a settings file turns a plugin on, discovery also reads `plugins/installed_plugins.json` in the Claude Code folder and, in that plugin's cached copy, `hooks/hooks.json` and `.claude-plugin/plugin.json`. Account data, managed settings and the rest of each plugin are outside discovery. A project containing `.claude/settings.local.json` gets a Claude Code report naming its contents as unchecked and exit status 2. Local discovery on macOS and Linux also checks for an unread local file at the repository root, or at the main checkout for a linked worktree. An older copy can still exist in the starting folder. [Claude Code’s local settings locations](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L83-L95). A `.mcp.json` in the starting folder is also named as unchecked, with exit status 2. See the [Claude Code meanings table](../harnesses/claude-code.md) for supported settings and sources.
 
 For each local settings file it finds in a supported Git checkout, stay-safe reports whether Git already tracks it or an ordinary `git add .` from the repository root would pick it up. A tracked file stays tracked after you ignore it. For untracked files, the check considers global, repository and per-folder [Git ignore rules](https://git-scm.com/docs/gitignore). The result describes this checkout today. It cannot tell whether anyone received a copy.
 
@@ -62,7 +62,7 @@ A missing or empty Project field leaves that fact unknown.
 Only after confirmation, read the instructions below without changing the checkout
 or its Git metadata. If you can’t read them that way, say “No scan ran” and stop.
 Otherwise follow them and show me the report.
-https://github.com/chalkbadger/stay-safe/blob/v0.3.2/docs/claude-cloud-prompt.txt
+https://github.com/chalkbadger/stay-safe/blob/v0.3.3/docs/claude-cloud-prompt.txt
 ```
 
 Claude uses the released scanner to read the settings. If you change a setting, paste the same message again to see what changed.
@@ -114,8 +114,8 @@ The published package needs Python 3.9 or newer. Use the first of these routes t
 On an older Python, pip, pipx and a virtual environment don't say that your Python is too old. They end with:
 
 ```text
-ERROR: Could not find a version that satisfies the requirement stay-safe==0.3.2 (from versions: none)
-ERROR: No matching distribution found for stay-safe==0.3.2
+ERROR: Could not find a version that satisfies the requirement stay-safe==0.3.3 (from versions: none)
+ERROR: No matching distribution found for stay-safe==0.3.3
 ```
 
 If `python3 --version` reports a version before 3.9, [select or install a newer Python](#python-setup), or use the `uvx` command below, which downloads its own Python.
@@ -123,20 +123,20 @@ If `python3 --version` reports a version before 3.9, [select or install a newer 
 With uv, run the release without installing it:
 
 ```sh
-uvx --python 3.11 stay-safe@0.3.2
+uvx --python 3.11 stay-safe@0.3.3
 ```
 
 With pipx, install it once, then run `stay-safe` from your project:
 
 ```sh
-pipx install stay-safe==0.3.2
+pipx install stay-safe==0.3.3
 ```
 
 Otherwise, install it into its own virtual environment, then run it from your project:
 
 ```sh
 python3 -m venv "$HOME/.stay-safe" &&
-  "$HOME/.stay-safe/bin/python" -m pip install stay-safe==0.3.2
+  "$HOME/.stay-safe/bin/python" -m pip install stay-safe==0.3.3
 "$HOME/.stay-safe/bin/stay-safe"
 ```
 
@@ -159,17 +159,17 @@ You can instead add the folder pip names in its `not on PATH` warning to your `P
 ```sh
 scanner_dir=$(mktemp -d) &&
   git -C "$scanner_dir" init --quiet &&
-  git -C "$scanner_dir" fetch --quiet --depth=1 https://github.com/chalkbadger/stay-safe.git refs/tags/v0.3.2 &&
+  git -C "$scanner_dir" fetch --quiet --depth=1 https://github.com/chalkbadger/stay-safe.git refs/tags/v0.3.3 &&
   git -C "$scanner_dir" checkout --quiet --detach FETCH_HEAD &&
   python3 -I -B "$scanner_dir/stay_safe"
 ```
 
 #### Without Git
 
-[Download the release ZIP](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.2.zip) and extract it in Downloads. From your project, run:
+[Download the release ZIP](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.3.zip) and extract it in Downloads. From your project, run:
 
 ```sh
-python3 -I -B "$HOME/Downloads/stay-safe-0.3.2/stay_safe"
+python3 -I -B "$HOME/Downloads/stay-safe-0.3.3/stay_safe"
 ```
 
 If you extracted the ZIP elsewhere, use its absolute path.

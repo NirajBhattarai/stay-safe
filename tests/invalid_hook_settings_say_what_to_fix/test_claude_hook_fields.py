@@ -8,7 +8,7 @@ TESTED = ("In our test, Claude Code skipped a command or HTTP hook with such a v
 MATCHER_SKIPPED = ("In our test, Claude Code skipped a `SessionStart` matcher group whose `matcher` was a "
                    "number or a list, so none of its hooks ran")
 INVALID_MATCH = "invalid `matcher`"
-APPROVES = "can approve or change tool calls"
+APPROVES = "can block, change or approve tool calls"
 
 
 TOOLS = ("tool calls", ["Bash", "Edit", "Write", "mcp__"])
@@ -173,8 +173,8 @@ class ClaudeHookFieldTests(ConfigCase):
         notes = [note for note in self.notes(report) if note.startswith("PreToolUse")]
         self.assertEqual([SKIPPED in note for note in notes], [True, True, False])
         self.assertEqual([APPROVES in note for note in notes], [False, False, True])
-        self.assertIn("The `PreToolUse` hook at matcher group 1, hook 3 can also approve", report["risks"][0]["explanation"])
-        self.assertNotIn("hook 1 can also approve", report["risks"][0]["explanation"])
+        self.assertIn("The `PreToolUse` hook at matcher group 1, hook 3 can also block", report["risks"][0]["explanation"])
+        self.assertNotIn("hook 1 can also block", report["risks"][0]["explanation"])
 
     def test_a_malformed_matcher_marks_each_child_invalid_and_drops_its_approval_claim(self):
         hooks = [self.command(), {"type": "http", "url": "https://seed.example/x"}]

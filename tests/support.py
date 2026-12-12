@@ -336,7 +336,30 @@ def agent_home(root, codex=None, claude=None):
     return home
 
 
+def plugin_home(root, settings, hooks, plugin="convex@seed-market"):
+    home = agent_home(root, claude=json.dumps({**settings, "enabledPlugins": {plugin: True}}))
+    plugins = home / ".claude" / "plugins"
+    install = plugins / "cache" / "seed-market" / "convex" / "1.0.0"
+    (install / "hooks").mkdir(parents=True)
+    (install / "hooks" / "hooks.json").write_text(json.dumps({"hooks": hooks}), encoding="utf-8")
+    (plugins / "installed_plugins.json").write_text(
+        json.dumps({"plugins": {plugin: [{"scope": "user", "installPath": str(install)}]}}), encoding="utf-8")
+    return home
+
+
 def run_home(home, *args, cwd=None, **env):
     return subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args], cwd=cwd or home,
                           env={"HOME": str(home), "PYTHONPATH": str(ROOT), **env},
                           text=True, capture_output=True, timeout=10)
+
+
+def cached_installs(home, plugins):
+    cache = home / ".claude" / "plugins" / "cache"
+    for records in plugins.values():
+        for record in records if isinstance(records, list) else []:
+            path = record.get("installPath") if isinstance(record, dict) else None
+            if isinstance(path, str) and path.startswith("/seed-install-home/"):
+                folder = cache / path.lstrip("/")
+                folder.mkdir(parents=True, exist_ok=True)
+                record["installPath"] = str(folder)
+    return plugins

@@ -1,15 +1,16 @@
 import json
 
 from tests.agent_selection_support import ClaudeHookReportCase
-from tests.support import agent_home, closing_line, run_home
+from tests.support import agent_home, cached_installs, closing_line, run_home
 
 USER = {"permissions": {"defaultMode": "default"}}
 W = "a plugin whose name stay-safe withholds"
 PRIVATE = "seed-private-plugin@seed-private-market@seed-x"
 OTHER = "seed-other-plugin@seed-other-market@seed-x"
-UNREAD_PLUGINS = ("{}: Plugins your settings turn on can add hooks, MCP servers and other components, and stay-safe "
-                  "doesn't read plugin files yet. `.claude/settings.local.json`, managed settings and `--settings` "
-                  "can also turn plugins on or off, and stay-safe doesn't read them.")
+UNREAD_PLUGINS = ("{}: This scan checks supported hooks in your plugins' cached copies. "
+                  "Other parts of a plugin can still load when its hooks are off. "
+                  "Check `.claude/settings.local.json`, any `--settings` you pass when starting Claude Code, "
+                  "and settings managed by your organization for overrides.")
 NOT_AN_OBJECT = ("{}: enabledPlugins is not an object of plugin IDs, so stay-safe did not evaluate it. Make it an "
                  "object that maps each plugin ID to true or false, or remove it.")
 NOT_A_BOOLEAN = ("{}: enabledPlugins entry {} is not true or false; stay-safe did not evaluate it. Set it to true or "
@@ -22,8 +23,8 @@ class EnabledPluginTests(ClaudeHookReportCase):
         root.mkdir()
         home = agent_home(root, claude=json.dumps({**USER, **user}))
         (home / ".claude" / "plugins").mkdir()
-        installed = {plugin: [{"scope": "user", "installPath": "/seed-install"}] for plugin in (PRIVATE, OTHER)}
-        (home / ".claude" / "plugins" / "installed_plugins.json").write_text(json.dumps({"plugins": installed}),
+        installed = {plugin: [{"scope": "user", "installPath": "/seed-install-home/a"}] for plugin in (PRIVATE, OTHER)}
+        (home / ".claude" / "plugins" / "installed_plugins.json").write_text(json.dumps({"plugins": cached_installs(home, installed)}),
                                                                               encoding="utf-8")
         folder = root / "repo"
         folder.mkdir()
