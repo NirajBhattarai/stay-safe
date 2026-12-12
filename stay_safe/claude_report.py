@@ -186,6 +186,10 @@ NOTE = ("*Before you change anything:* Claude Code combines settings from severa
 NOT_CHECKED = ("stay-safe reads only Claude Code settings whose meaning it has checked against Claude Code's docs, and "
                "it skips anything it can't read or check rather than guess. Each item says what to do.")
 CHECK_MODE = "Check your other settings files and any permission mode selected at startup."
+AUTO_START = ("so terminal and VS Code sessions start in auto mode from Claude Code 2.1.283. `claude -p` runs and the "
+              "Agent SDK start in `default`.")
+STARTS_IN_AUTO = {MISSING_MODE: "permissions.defaultMode is absent, " + AUTO_START,
+                  MISSING_FILE_MODE: "Settings file was not found, " + AUTO_START}
 FLAG_GAP = "disableAllHooks has an invalid boolean; its behavior is unknown."
 GAPS = {
     SELECTED_MISSING: (f"**{SELECTED_MISSING}**", "Check the path after `--config` and run again."),
@@ -200,6 +204,13 @@ GAPS = {
         "The built-in mode depends on the version and how you start Claude Code.",
         CHECK_MODE + " If you want to choose a "
         "mode in this file, set `permissions.defaultMode` to the mode you want, such as `default`."),
+    **{STARTS_IN_AUTO[message]: (f"**Not checked: how you start Claude Code.** {opening}, {AUTO_START}",
+                                  GAPS_STEP) for message, opening, GAPS_STEP in (
+        (MISSING_MODE, "This file omits `permissions.defaultMode`", CHECK_MODE + " If you want to choose a mode in "
+         "this file, set `permissions.defaultMode` to the mode you want, such as `default`."),
+        (MISSING_FILE_MODE, "The settings file was not found", CHECK_MODE + " If you want to choose a startup mode, "
+         "you can create the user settings file and set `permissions.defaultMode` to the mode you want, such as "
+         "`default`."))},
     PROJECT_LOCAL_GAP: (
         "**Not checked: `.claude/settings.local.json`.** This project-local file can override the user and "
         "shared project settings.",
@@ -1083,7 +1094,15 @@ def read_risks(entries, gaps, discovered_files, sources_read, scopes, project_un
             if entry["name"] != "permissions.defaultMode":
                 notes.append(READ_CHECKS["auto"] if project == "auto" else
                              READ_CHECKS["project"].format(project) if project else "")
-                notes.append(READ_CHECKS["version"])
+                restated = False
+                if mode is None:
+                    for index, gap in enumerate(gaps):
+                        source, _, message = gap.partition(": ")
+                        if source == user and message in STARTS_IN_AUTO:
+                            gaps[index] = f"{source}: {STARTS_IN_AUTO[message]}"
+                            restated = True
+                if not restated:
+                    notes.append(READ_CHECKS["version"])
             notes.append(READ_CHECKS.get(state, ""))
             risk = {"rule": READS, "entry": entry["id"], "incidents": ["I59"],
                     "explanation": f"{READ_MODES[mode]} {READ_SANDBOX[state]}", "advice": READ_WHAT}
@@ -1390,7 +1409,7 @@ def gap(text, files, entries, gaps):
         diagnosis, repair = message.split(". ", 1)
         diagnosis = re.sub(r"\b(sshHostCommands|sshConfigs|id|name|command)\b", r"`\1`", diagnosis)
         lead_step = (f"**{diagnosis}.**", repair)
-    elif message in (MISSING_MODE, MISSING_FILE_MODE) and files and (
+    elif message in (MISSING_MODE, MISSING_FILE_MODE, *STARTS_IN_AUTO.values()) and files and (
             any(g in LOCAL_GAPS for g in gaps)
             or any(entry["name"] == "permissions.defaultMode" for entry in entries.values())):
         lead_step = (GAPS[message][0], CHECK_MODE)
