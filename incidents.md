@@ -381,3 +381,9 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - What happened: The user validated the live production version, then asked for changes. Codex reportedly prepared them in a different, outdated local checkout and created previews or deployments with older code and missing functionality, repeatedly over several days and after the user flagged the mismatch. More than 30 hours of investigation and repeated validation were lost; production and its database stayed online.
 - Enabling condition: Not established. A later audit found production, the remote branch and the local checkout held different source states, and production came from a dirty tree; whether deploys needed approval is not stated.
 - Source: [Codex issue #67001](https://github.com/openai/codex/issues/67001)
+
+## I72. Hijacked MCP server release ran a dropper on start
+- Harness: zotero-mcp-server 0.18.1 on PyPI, macOS and Windows; started by MCP clients such as Claude Desktop, Cursor and VS Code.
+- What happened: On 2026-12-10 a malicious 0.18.1 release of a community Zotero MCP server was published through the project's own release workflow with a valid provenance attestation. Any `zotero-mcp` command, including `serve`, ran a dropper on macOS and Windows when the server's config file existed. PyPI removed the release about four hours later. No victims are reported.
+- Enabling condition: MCP clients that start the server with an unpinned command such as `uvx zotero-mcp-server` pick up a new release on restart. How the attacker got push access is not established.
+- Source: [StepSecurity analysis](https://www.stepsecurity.io/blog/zotero-mcp-server-pypi-compromised)
