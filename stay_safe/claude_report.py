@@ -169,6 +169,14 @@ READ_CHECKS = {
     "project": "Terminal sessions start in the project's `{}` mode.",
     "version": "Claude Code starts sessions in auto mode by default from version 2.1.283.",
 }
+SELECTED_READ_TITLES = {
+    "off": "In auto mode, Bash commands can read your credential files when the sandbox is off.",
+    "retry": "In auto mode, Bash commands retried outside the sandbox can read your credential files.",
+}
+SELECTED_READ_CHECK = ("Check which permission mode your session starts in and which sandbox settings apply. "
+                       "Auto is the built-in mode for eligible interactive terminal and VS Code sessions "
+                       "from Claude Code 2.1.283. Other settings and startup options can select a mode. "
+                       "`claude -p` and the Agent SDK start in `default` when no mode is selected.")
 READ_WHY = ("`Read` deny rules stop Claude's file tools and commands such as `cat` that name a file, but not a program "
             "that opens files itself, such as a local web server.")
 READ_WHAT = ("Set `sandbox.enabled` to `true`, which also applies your `Read` deny rules to sandboxed commands. List credential paths, such as "
@@ -190,6 +198,8 @@ AUTO_START = ("so terminal and VS Code sessions start in auto mode from Claude C
               "Agent SDK start in `default`.")
 STARTS_IN_AUTO = {MISSING_MODE: "permissions.defaultMode is absent, " + AUTO_START,
                   MISSING_FILE_MODE: "Settings file was not found, " + AUTO_START}
+SELECTED_START_LIMIT = "This scan cannot establish your session’s starting mode from the selected file."
+SELECTED_MODE_GAP = "permissions.defaultMode is absent. " + SELECTED_START_LIMIT
 FLAG_GAP = "disableAllHooks has an invalid boolean; its behavior is unknown."
 GAPS = {
     SELECTED_MISSING: (f"**{SELECTED_MISSING}**", "Check the path after `--config` and run again."),
@@ -204,6 +214,10 @@ GAPS = {
         "The built-in mode depends on the version and how you start Claude Code.",
         CHECK_MODE + " If you want to choose a "
         "mode in this file, set `permissions.defaultMode` to the mode you want, such as `default`."),
+    SELECTED_MODE_GAP: (
+        "**Not checked: which permission mode Claude Code starts in.** This file omits `permissions.defaultMode`. "
+        + SELECTED_START_LIMIT,
+        "If you want to choose a mode in this file, set `permissions.defaultMode` to the mode you want, such as `default`."),
     **{STARTS_IN_AUTO[message]: (f"**Not checked: how you start Claude Code.** {opening}, {AUTO_START}",
                                   GAPS_STEP) for message, opening, GAPS_STEP in (
         (MISSING_MODE, "This file omits `permissions.defaultMode`", CHECK_MODE + " If you want to choose a mode in "
@@ -503,6 +517,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         if message == AUTO_MODE_GAP:
             gaps[index] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
     risks += read_risks(by_id, gaps, discovered_files, sources_read, source_scopes, project_unread)
+    if not discovered:
+        risks += selected_default_read_risks(by_id, gaps)
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
@@ -1062,6 +1078,22 @@ def unsandboxed(sources, entries, gaps):
         return "retry"
     last = len(retries) - 1 - retries[::-1].index("false")
     return "older retry" if "true" in retries[last + 1:] else None
+
+
+def selected_default_read_risks(entries, gaps):
+    risks = []
+    for index, gap in enumerate(gaps):
+        source, _, message = gap.partition(": ")
+        if (message != MISSING_MODE or f"{source}: {DISABLE_AUTO_GAP}" in gaps
+                or f"{source}: permissions must be a table." in gaps):
+            continue
+        state = unsandboxed((source,), entries, gaps)
+        if state is None:
+            continue
+        gaps[index] = f"{source}: {SELECTED_MODE_GAP}"
+        risks.append({"rule": READS, "entry": f"{source}:sandbox.enabled", "incidents": ["I59"],
+                      "explanation": SELECTED_READ_TITLES[state], "advice": READ_WHAT, "check": SELECTED_READ_CHECK})
+    return risks
 
 
 def read_risks(entries, gaps, discovered_files, sources_read, scopes, project_unread):
