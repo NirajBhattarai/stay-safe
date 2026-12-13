@@ -256,7 +256,8 @@ class ClaudeAdviceTests(ConfigCase):
     def test_separately_selected_sandbox_does_not_change_bash_allowance_advice(self):
         home = agent_home(self.root)
         user = self.config('{"permissions":{"defaultMode":"default","allow":["Bash"]}}')
-        project = self.config('{"sandbox":{"enabled":true,"autoAllowBashIfSandboxed":true}}', "project.json")
+        project = self.config('{"permissions":{"defaultMode":"default"},'
+                              '"sandbox":{"enabled":true,"autoAllowBashIfSandboxed":true}}', "project.json")
         args = ("--agent", "claude", "--config", str(user), "--config", str(project))
         risk, = json.loads(run_home(home, *args, "--format", "json").stdout)["risks"]
         for advice in (risk.get("advice", ""), section(run_home(home, *args).stdout, "Claude Code findings")):
