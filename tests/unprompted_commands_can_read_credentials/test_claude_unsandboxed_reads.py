@@ -228,29 +228,33 @@ class UnsandboxedReads(ConfigCase):
         protected = {"sandbox": FULL, "disableAutoMode": "disable"}
         headline = "In auto mode, Bash commands can read your credential files when the sandbox is off."
         unknown_mode = "This scan cannot establish your session’s starting mode from the selected file."
-        for output in ("markdown", "json", "sarif"):
-            with self.subTest(output=output):
-                run = self.selected(protected, settings, output=output)
-                self.assertNotIn("private-test.env", run.stdout)
-                if output == "markdown":
-                    block = self.finding(run)
-                    self.assertIn(f"**{headline}**", block)
-                    self.assertIn("setting `settings-2:sandbox.enabled`", block)
-                elif output == "json":
-                    report = json.loads(run.stdout)
-                    self.assertEqual([(risk["rule"], risk["entry"], risk["explanation"]) for risk in report["risks"]],
-                                     [(RULE, "settings-2:sandbox.enabled", headline)])
-                    self.assertTrue(any(gap.startswith("settings-2:") and unknown_mode in gap
-                                        for gap in report["inspection_gaps"]), report)
-                else:
-                    report = json.loads(run.stdout)["runs"][0]
-                    self.assertEqual([(risk["ruleId"], risk["message"]["text"],
-                                       risk["locations"][0]["logicalLocations"][0]["fullyQualifiedName"])
-                                      for risk in report["results"]],
-                                     [(RULE, headline, "settings-2:sandbox.enabled")])
-                    gaps = report["invocations"][0]["toolExecutionNotifications"]
-                    self.assertTrue(any(note["message"]["text"].startswith("settings-2:")
-                                        and unknown_mode in note["message"]["text"] for note in gaps), gaps)
+        for snapshots, source in (((settings, protected), "settings-1"), ((protected, settings), "settings-2")):
+            entry = f"{source}:sandbox.enabled"
+            for output in ("markdown", "json", "sarif"):
+                with self.subTest(source=source, output=output):
+                    run = self.selected(*snapshots, output=output)
+                    self.assertNotIn("private-test.env", run.stdout)
+                    if output == "markdown":
+                        block = self.finding(run)
+                        self.assertIn(f"**{headline}**", block)
+                        self.assertIn(f"setting `{entry}`", block)
+                        notes = section(run.stdout, "Claude Code not checked").split("\n---\n")
+                        note, = (note for note in notes if unknown_mode in note)
+                        self.assertIn(f"*File `{source}`*", note)
+                        continue
+                    if output == "json":
+                        report = json.loads(run.stdout)
+                        self.assertEqual([(risk["rule"], risk["entry"], risk["explanation"])
+                                          for risk in report["risks"]], [(RULE, entry, headline)])
+                        gaps = report["inspection_gaps"]
+                    else:
+                        report = json.loads(run.stdout)["runs"][0]
+                        self.assertEqual([(risk["ruleId"], risk["message"]["text"],
+                                           risk["locations"][0]["logicalLocations"][0]["fullyQualifiedName"])
+                                          for risk in report["results"]], [(RULE, headline, entry)])
+                        notices = report["invocations"][0]["toolExecutionNotifications"]
+                        gaps = [note["message"]["text"] for note in notices]
+                    self.assertEqual([gap.split(": ", 1)[0] for gap in gaps if unknown_mode in gap], [source])
 
     def test_no_output_format_shows_configured_rule_text(self):
         for name in ("markdown", "json", "sarif"):
