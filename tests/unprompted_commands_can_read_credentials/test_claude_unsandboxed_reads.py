@@ -29,6 +29,13 @@ class UnsandboxedReads(ConfigCase):
         self.assertIn(run.returncode, (0, 2), run.stderr)
         return [(risk["rule"], risk["entry"]) for risk in json.loads(run.stdout)["risks"]]
 
+    def selected(self, *settings, output="markdown"):
+        args = []
+        for number, content in enumerate(settings, 1):
+            path = self.config(json.dumps(content), f"selected-{number}.json")
+            args.extend(("--config", str(path)))
+        return self.scan(None, None, *args, "--format", output)
+
     def finding(self, run):
         text = without_rule_links(run.stdout)
         found = [block for block in section(text, "Claude Code findings").split("\n---\n") if f"`{RULE}`" in block]
@@ -156,13 +163,94 @@ class UnsandboxedReads(ConfigCase):
         (self.project / ".claude" / "settings.local.json").write_text("{}", encoding="utf-8")
         self.assertEqual(self.risks(AUTO), [])
 
-    def test_a_selected_file_gets_the_finding_only_when_it_selects_the_mode(self):
-        auto = self.config(json.dumps(AUTO), "auto.json")
-        omitted = self.config("{}", "omitted.json")
-        run = run_home(self.home, "--agent", "claude", "--config", str(auto), "--config", str(omitted),
-                       "--format", "json", cwd=self.project)
-        self.assertEqual([(risk["rule"], risk["entry"]) for risk in json.loads(run.stdout)["risks"]],
-                         [(RULE, "settings-1:permissions.defaultMode")])
+    def test_selected_explicit_modes_keep_their_findings(self):
+        bypass = {"permissions": {"defaultMode": "bypassPermissions"}}
+        run = self.selected(AUTO, bypass, output="json")
+        self.assertCountEqual([(risk["rule"], risk["entry"]) for risk in json.loads(run.stdout)["risks"]],
+                              [(RULE, "settings-1:permissions.defaultMode"),
+                               ("commands_without_prompts", "settings-2:permissions.defaultMode"),
+                               (RULE, "settings-2:permissions.defaultMode")])
+
+    def test_a_selected_file_without_a_mode_explains_its_credential_read_risk(self):
+        cases = (
+            ({}, "In auto mode, Bash commands can read your credential files when the sandbox is off."),
+            ({"sandbox": {"enabled": True}},
+             "In auto mode, Bash commands retried outside the sandbox can read your credential files."),
+        )
+        for settings, headline in cases:
+            with self.subTest(settings=settings):
+                run = self.selected(settings)
+                self.assertEqual(run.returncode, 2, run.stderr)
+                self.assertIn("1 finding,", run.stdout)
+                block = self.finding(run)
+                self.assertIn(f"**{headline}**", block)
+                for advice in ("`sandbox.enabled` to `true`", "`sandbox.filesystem.denyRead`",
+                               "`sandbox.allowUnsandboxedCommands` to `false`", "`sandbox.failIfUnavailable` to `true`"):
+                    self.assertIn(advice, block.split("*What to do:*", 1)[1].split("*Change it:*", 1)[0])
+                check = block.split("*Check:*", 1)[1]
+                self.assertIn("Auto is the built-in mode for eligible interactive terminal and VS Code sessions "
+                              "from Claude Code 2.1.283.", check)
+                self.assertIn("Other settings and startup options can select a mode.", check)
+                self.assertIn("`claude -p` and the Agent SDK start in `default` when no mode is selected.", check)
+                self.assertEqual(run.stdout.count("2.1.283"), 1)
+                gap = section(run.stdout, "Claude Code not checked")
+                self.assertIn("**Not checked: which permission mode Claude Code starts in.** This file omits "
+                              "`permissions.defaultMode`. This scan cannot establish your session’s starting mode "
+                              "from the selected file.", gap)
+
+    def test_selected_files_keep_their_safeguards(self):
+        cases = (
+            ({"sandbox": FULL}, "permissions.defaultMode is absent"),
+            ({"permissions": {"deny": ["Bash"]}}, "permissions.defaultMode is absent"),
+            ({"permissions": {"disableAutoMode": "disable"}}, "disableAutoMode is set."),
+            ({"disableAutoMode": "disable"}, "disableAutoMode is set."),
+            ({"permissions": []}, "permissions must be a table."),
+            ({"permissions": {"defaultMode": "invalid"}}, "permissions.defaultMode is unsupported or invalid"),
+            ({"sandbox": False}, "sandbox must be a table."),
+            ({"sandbox": {"enabled": None}}, "sandbox.enabled has an invalid boolean"),
+            ({"sandbox": {"enabled": True, "allowUnsandboxedCommands": None}},
+             "sandbox.allowUnsandboxedCommands has an invalid boolean"),
+            ({"permissions": {"defaultMode": "default"}}, None),
+            ({"permissions": {"defaultMode": "plan"}}, None),
+        )
+        for settings, gap in cases:
+            with self.subTest(settings=settings):
+                run = self.selected(settings, output="json")
+                report = json.loads(run.stdout)
+                self.assertNotIn(RULE, [risk["rule"] for risk in report["risks"]])
+                if gap:
+                    self.assertTrue(any(gap in message for message in report["inspection_gaps"]), report)
+                else:
+                    self.assertFalse(report["inspection_gaps"], report)
+
+    def test_each_selected_file_supplies_its_own_credential_read_evidence(self):
+        settings = {"permissions": {"deny": ["Read(**/private-test.env)"]}}
+        protected = {"sandbox": FULL, "disableAutoMode": "disable"}
+        headline = "In auto mode, Bash commands can read your credential files when the sandbox is off."
+        unknown_mode = "This scan cannot establish your session’s starting mode from the selected file."
+        for output in ("markdown", "json", "sarif"):
+            with self.subTest(output=output):
+                run = self.selected(protected, settings, output=output)
+                self.assertNotIn("private-test.env", run.stdout)
+                if output == "markdown":
+                    block = self.finding(run)
+                    self.assertIn(f"**{headline}**", block)
+                    self.assertIn("setting `settings-2:sandbox.enabled`", block)
+                elif output == "json":
+                    report = json.loads(run.stdout)
+                    self.assertEqual([(risk["rule"], risk["entry"], risk["explanation"]) for risk in report["risks"]],
+                                     [(RULE, "settings-2:sandbox.enabled", headline)])
+                    self.assertTrue(any(gap.startswith("settings-2:") and unknown_mode in gap
+                                        for gap in report["inspection_gaps"]), report)
+                else:
+                    report = json.loads(run.stdout)["runs"][0]
+                    self.assertEqual([(risk["ruleId"], risk["message"]["text"],
+                                       risk["locations"][0]["logicalLocations"][0]["fullyQualifiedName"])
+                                      for risk in report["results"]],
+                                     [(RULE, headline, "settings-2:sandbox.enabled")])
+                    gaps = report["invocations"][0]["toolExecutionNotifications"]
+                    self.assertTrue(any(note["message"]["text"].startswith("settings-2:")
+                                        and unknown_mode in note["message"]["text"] for note in gaps), gaps)
 
     def test_no_output_format_shows_configured_rule_text(self):
         for name in ("markdown", "json", "sarif"):
