@@ -116,11 +116,8 @@ jobs:
         run: test "$(ls reports/junit-*.xml | wc -l)" -eq "$EXPECTED_REPORTS"
       - run: wirth check reports/junit-*.xml
   old-python:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-latest]
-    runs-on: ${{ matrix.os == 'macos-latest' && 'macos-26-intel' || matrix.os }}
+    name: old-python (ubuntu-24.04)
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
@@ -128,11 +125,23 @@ jobs:
           python-version: '3.8'
       - name: Python 3.8 names the command to run and where to share feedback, and exits 1
         run: python tests/runs_without_a_coding_agent/old_python_check.py
+  old-python-macos:
+    # Preserve the required check name while the recovery job runs both macOS checks.
+    name: old-python (macos-latest)
+    needs: python-recovery
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require the combined macOS job to pass
+        env:
+          RECOVERY_RESULT: ${{ needs.python-recovery.result }}
+        run: test "$RECOVERY_RESULT" = success
   python-recovery:
     name: Python 3.8 to 3.15 recovery
     runs-on: macos-26-intel
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Download the source archive for this commit
         env:
           PR_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
@@ -160,6 +169,8 @@ jobs:
         id: old
         with:
           python-version: '3.8'
+      - name: Python 3.8 names the command to run and where to share feedback, and exits 1
+        run: python tests/runs_without_a_coding_agent/old_python_check.py
       - name: Observe the old default stopping with setup guidance
         env:
           OLD_PYTHON: ${{ steps.old.outputs.python-path }}
