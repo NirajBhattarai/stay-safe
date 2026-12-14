@@ -215,10 +215,11 @@ def plugin_json(folder, directory, name):
         except FileNotFoundError:
             return None, False
         try:
-            held.append(open_folder(directory, held[0]))
+            if directory is not None:
+                held.append(open_folder(directory, held[0]))
         except FileNotFoundError:
             return None, False
-        descriptor = open_input(name, dir_fd=held[1])
+        descriptor = open_input(name, dir_fd=held[-1])
         with os.fdopen(descriptor, "rb") as stream:
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
                 return None, True
@@ -252,8 +253,28 @@ def read_plugin_hooks(folder, source, plugin, off=None):
     manifest, unread = plugin_json(folder, ".claude-plugin", "plugin.json")
     if unread:
         reader.gap(PLUGIN_MANIFEST_UNREAD.format(label))
-    elif manifest is not None and manifest.get("hooks", "./hooks/hooks.json") != "./hooks/hooks.json":
-        reader.gap(PLUGIN_MANIFEST_HOOKS.format(label))
+    elif manifest is not None:
+        if manifest.get("hooks", "./hooks/hooks.json") != "./hooks/hooks.json":
+            reader.gap(PLUGIN_MANIFEST_HOOKS.format(label))
+        if "mcpServers" in manifest or "channels" in manifest:
+            reader.gap(PLUGIN_MANIFEST_MCP.format(label))
+    return reader.entries, sorted(reader.gaps)
+
+
+def read_plugin_mcp(folder, source, plugin):
+    reader = SettingsReader(source)
+    label = plugin_label(plugin)
+    data, unread = plugin_json(folder, None, MCP_FILE)
+    if unread:
+        reader.gap(PLUGIN_MCP_UNREAD.format(label))
+    elif data is not None:
+        servers = data.get("mcpServers", data)
+        if not isinstance(servers, dict):
+            reader.gap(PLUGIN_MCP_UNREAD.format(label))
+        else:
+            gaps = {**MCP_SERVER_GAPS, "helper": PLUGIN_MCP_HELPER}
+            mcp_servers(reader, source, servers, gaps, lambda name: None, hide=label == PLUGIN_WITHHELD,
+                        from_plugin=label)
     return reader.entries, sorted(reader.gaps)
 
 
@@ -464,6 +485,11 @@ PLUGIN_MODULES_OFF = ("In the settings we checked, `{1}` turns off the JavaScrip
                       "The JavaScript itself is outside this scan. " + PLUGIN_MODULES_STEP)
 PLUGIN_MANIFEST_HOOKS = ("The cached manifest of {0} declares hooks, which Claude Code adds to the ones in "
                          "`hooks/hooks.json`, and stay-safe doesn't read hooks declared there.")
+PLUGIN_MANIFEST_MCP = "The cached manifest of {0} declares MCP servers or channels, which stay-safe doesn't read."
+PLUGIN_MCP_UNREAD = ("stay-safe couldn't read the cached `.mcp.json` of {0}, so that plugin's MCP servers stay unchecked. "
+                     "It must be a regular file of at most 1 MiB that holds a JSON object, with no symbolic link on the "
+                     "way.")
+PLUGIN_MCP_HELPER = "Server {} sets headersHelper, a command Claude Code runs when it connects. stay-safe withheld it."
 PLUGIN_BIN_UNREAD = ("stay-safe couldn't list the `bin` folder in the cached copy of {0}, so the names in it stay "
                      "unlisted. Check that `bin` is a folder you can read and not a symbolic link.")
 PROGRAM_NAME = re.compile(r"[A-Za-z0-9._-]{1,100}")
@@ -1263,10 +1289,6 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
     return result
 
 
-def mcp_server_label(name, position):
-    return name if public_name(name) else f"{position} (name withheld)"
-
-
 def mcp_decision(name, settings, files, scopes):
     def label(source):
         return files.get(source, source)
@@ -1311,21 +1333,28 @@ def read_mcp_json(path, settings, files, scopes):
     if not isinstance(servers, dict):
         reader.gap(MCP_NOT_AN_OBJECT)
         return [], sorted(reader.gaps), True
+    mcp_servers(reader, MCP_SOURCE, servers, MCP_SERVER_GAPS,
+                lambda name: mcp_decision(name, settings, files, scopes))
+    return reader.entries, sorted(reader.gaps), True
+
+
+def mcp_servers(reader, source, servers, gaps, decide, hide=False, **plugin):
     for position, (name, server) in enumerate(servers.items(), 1):
-        label = mcp_server_label(name, position)
+        named = public_name(name) and not hide
+        label = name if named else f"{position} (name withheld)"
         if not isinstance(server, dict):
-            reader.gap(MCP_SERVER_GAPS["object"].format(label))
+            reader.gap(gaps["object"].format(label))
             continue
         transport = server.get("type", "stdio")
         if transport not in MCP_TRANSPORTS:
-            reader.gap(MCP_SERVER_GAPS["type"].format(label))
+            reader.gap(gaps["type"].format(label))
             continue
         observations = [f"transport: {transport}"]
         program, word = False, None
         if transport == "stdio":
             command = server.get("command")
             if not (isinstance(command, str) and command.strip()):
-                reader.gap(MCP_SERVER_GAPS["command"].format(label))
+                reader.gap(gaps["command"].format(label))
                 continue
             word = command if command in PROGRAMS else None
             observations.append(f"program: {word}" if word else COMMAND)
@@ -1333,14 +1362,15 @@ def read_mcp_json(path, settings, files, scopes):
         else:
             observations.append(ADDRESS)
             if "headersHelper" in server:
-                reader.gap(MCP_SERVER_GAPS["helper"].format(label))
-        decision, approval = mcp_decision(name, settings, files, scopes)
-        rejected = decision.startswith("rejected")
-        observations.append(decision)
-        key = name if public_name(name) else f"#{position}"
-        reader.entries.append({"id": f"{MCP_SOURCE}:mcpServers.{key}", "source": MCP_SOURCE,
+                reader.gap(gaps["helper"].format(label))
+        decided = decide(name)
+        decision, approval = decided or (None, None)
+        rejected = decided is not None and decision.startswith("rejected")
+        if decided is not None:
+            observations.append(decision)
+        key = name if named else f"#{position}"
+        reader.entries.append({"id": f"{source}:mcpServers.{key}", "source": source,
                                "name": f"mcpServers.{key}", "kind": "MCP server", "observations": observations,
                                "facts": {"configured_program": program and not rejected, "mcp_label": label,
-                                         "mcp_named": public_name(name), "mcp_approval": approval,
-                                         "mcp_program": word}})
-    return reader.entries, sorted(reader.gaps), True
+                                         "mcp_named": named, "mcp_approval": approval,
+                                         "mcp_program": word, **plugin}})

@@ -34,7 +34,7 @@ finally:
 
 
 class PluginReadTests(ConfigCase):
-    def test_a_plugin_scan_opens_only_the_three_plugin_files_and_starts_no_process(self):
+    def test_a_plugin_scan_opens_only_the_four_plugin_files_and_starts_no_process(self):
         enabled = {"decoy@market": True, "linked@market": True}
         home = agent_home(self.root, claude=json.dumps({"permissions": {"defaultMode": "default"},
                                                         "enabledPlugins": enabled}))
@@ -83,4 +83,4 @@ class PluginReadTests(ConfigCase):
             "home/.claude/plugins/installed_plugins.json",
         })
         self.assertEqual(beside, {"cache", "market", "decoy", "linked", "1.0.0", "hooks", "hooks.json",
-                                  ".claude-plugin", "plugin.json", "bin"})
+                                  ".claude-plugin", "plugin.json", ".mcp.json", "bin"})
