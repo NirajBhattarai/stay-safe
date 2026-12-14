@@ -73,9 +73,9 @@ class PluginMonitorTests(PluginMonitorCase):
             f"The cached monitors file of {LABEL} starts the `error-log` monitor at session start."])
 
     def test_a_manifest_monitors_key_gives_one_gap_and_no_monitors_json_entries(self):
-        for value in ([DEPLOY], "./other-monitors.json"):
+        for number, value in enumerate(([DEPLOY], [], "./other-monitors.json")):
             with self.subTest(value=value):
-                home, folder, _ = self.monitor_case(f"manifest-{type(value).__name__}", [LOG],
+                home, folder, _ = self.monitor_case(f"manifest-{number}", [LOG],
                                                     manifest={"experimental": {"monitors": value}})
                 run, report, gaps = self.scan(home, folder)
                 self.assertEqual((self.monitors(report), report["risks"], gaps), ([], [], [MANIFEST]))
