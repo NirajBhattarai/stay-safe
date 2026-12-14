@@ -273,7 +273,8 @@ def read_plugin_mcp(folder, source, plugin):
             reader.gap(PLUGIN_MCP_UNREAD.format(label))
         else:
             gaps = {**MCP_SERVER_GAPS, "helper": PLUGIN_MCP_HELPER}
-            mcp_servers(reader, source, servers, gaps, lambda name: None, from_plugin=label)
+            mcp_servers(reader, source, servers, gaps, lambda name: None, hide=label == PLUGIN_WITHHELD,
+                        from_plugin=label)
     return reader.entries, sorted(reader.gaps)
 
 
@@ -1258,10 +1259,6 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
     return result
 
 
-def mcp_server_label(name, position):
-    return name if public_name(name) else f"{position} (name withheld)"
-
-
 def mcp_decision(name, settings, files, scopes):
     def label(source):
         return files.get(source, source)
@@ -1311,9 +1308,10 @@ def read_mcp_json(path, settings, files, scopes):
     return reader.entries, sorted(reader.gaps), True
 
 
-def mcp_servers(reader, source, servers, gaps, decide, **plugin):
+def mcp_servers(reader, source, servers, gaps, decide, hide=False, **plugin):
     for position, (name, server) in enumerate(servers.items(), 1):
-        label = mcp_server_label(name, position)
+        named = public_name(name) and not hide
+        label = name if named else f"{position} (name withheld)"
         if not isinstance(server, dict):
             reader.gap(gaps["object"].format(label))
             continue
@@ -1340,9 +1338,9 @@ def mcp_servers(reader, source, servers, gaps, decide, **plugin):
         rejected = decided is not None and decision.startswith("rejected")
         if decided is not None:
             observations.append(decision)
-        key = name if public_name(name) else f"#{position}"
+        key = name if named else f"#{position}"
         reader.entries.append({"id": f"{source}:mcpServers.{key}", "source": source,
                                "name": f"mcpServers.{key}", "kind": "MCP server", "observations": observations,
                                "facts": {"configured_program": program and not rejected, "mcp_label": label,
-                                         "mcp_named": public_name(name), "mcp_approval": approval,
+                                         "mcp_named": named, "mcp_approval": approval,
                                          "mcp_program": word, **plugin}})
