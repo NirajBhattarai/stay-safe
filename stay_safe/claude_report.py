@@ -2,7 +2,7 @@ import os
 import re
 from pathlib import Path
 
-from .claude import (DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
+from .claude import (DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      MCP_FILE, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_SOURCE, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
@@ -448,10 +448,14 @@ def plugin_hooks(turned_on, entries, files, scopes):
         for hook in hooks:
             hook["facts"]["plugin_advice"] = advice
             hook["facts"]["from_project"] = scopes.get(entry["source"]) == "project"
-        found.extend(hooks)
-        gaps.extend(missing)
+        programs, unlisted = list_plugin_bin(entry["facts"]["install_folder"], f"{source}-bin", plugin)
+        found.extend(hooks + programs)
+        gaps.extend(missing + unlisted)
+        copy = f"(cached copy of {plugin_label(plugin).removeprefix('the plugin ').strip('`')})"
         if hooks or missing:
-            labels[source] = f"hooks/hooks.json (cached copy of {plugin_label(plugin).removeprefix('the plugin ').strip('`')})"
+            labels[source] = f"hooks/hooks.json {copy}"
+        if programs or unlisted:
+            labels[f"{source}-bin"] = f"bin/ {copy}"
     switches = [entry for entry in entries
                 if "disable_all_hooks" in entry["facts"] or entry["facts"].get("http_allowlist")]
     gaps.extend(resolve([*switches, *found], True))
@@ -1410,7 +1414,8 @@ def flag_winner(source, entries):
 
 
 PLUGIN_OWN_GAPS = tuple(text.partition("{0}")[0] for text in (
-    PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD))
+    PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD,
+    PLUGIN_BIN_UNREAD))
 
 
 def gap(text, files, entries, gaps):
@@ -1514,6 +1519,15 @@ def setup_line(entry, files, cloud=False):
         return f"- Permission mode: `{mode}`. {explanation}"
     if entry["kind"] == "MCP file":
         return f"- {entry['observations'][0]}"
+    if entry["kind"] == "plugin programs":
+        names = []
+        for note in entry["observations"]:
+            if note.startswith("programs: "):
+                names += [f"`{name}`" for name in note.removeprefix("programs: ").split(", ")]
+            else:
+                hidden = note.removesuffix(" withheld")
+                names.append(f"{'and ' if names else ''}{hidden} stay-safe withholds")
+        return f"- Programs Claude can run as commands while the plugin is on: {', '.join(names)}"
     if entry["kind"] == "MCP server":
         key = entry["name"].partition(".")[2]
         name = f"`{key}`" if not key.startswith("#") else f"{key[1:]} (name withheld)"

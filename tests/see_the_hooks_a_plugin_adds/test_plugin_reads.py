@@ -41,13 +41,14 @@ class PluginReadTests(ConfigCase):
         plugins = home / ".claude" / "plugins"
         install = plugins / "cache" / "market" / "decoy" / "1.0.0"
         outside = self.root / "outside"
-        for folder in (install / "hooks", install / ".claude-plugin", install / "scripts", outside / "hooks"):
+        for folder in (install / "hooks", install / ".claude-plugin", install / "scripts", install / "bin",
+                       outside / "hooks"):
             folder.mkdir(parents=True)
         hooks = {"hooks": {"SessionStart": [{"hooks": [{"type": "command",
                                                         "command": "${CLAUDE_PLUGIN_ROOT}/scripts/run.sh"}]}]}}
         (install / "hooks" / "hooks.json").write_text(json.dumps(hooks), encoding="utf-8")
         (install / ".claude-plugin" / "plugin.json").write_text("{}", encoding="utf-8")
-        for decoy in ("scripts/run.sh", "scripts/decoy.sh", "hooks/extra.json", ".mcp.json"):
+        for decoy in ("scripts/run.sh", "scripts/decoy.sh", "hooks/extra.json", ".mcp.json", "bin/decoy-program"):
             (install / decoy).write_text("seed", encoding="utf-8")
         (plugins / "cache" / "market" / "unused.json").write_text("{}", encoding="utf-8")
         (outside / "hooks" / "hooks.json").write_text(json.dumps(hooks), encoding="utf-8")
@@ -82,4 +83,4 @@ class PluginReadTests(ConfigCase):
             "home/.claude/plugins/installed_plugins.json",
         })
         self.assertEqual(beside, {"cache", "market", "decoy", "linked", "1.0.0", "hooks", "hooks.json",
-                                  ".claude-plugin", "plugin.json"})
+                                  ".claude-plugin", "plugin.json", "bin"})

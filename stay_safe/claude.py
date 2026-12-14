@@ -257,6 +257,32 @@ def read_plugin_hooks(folder, source, plugin, off=None):
     return reader.entries, sorted(reader.gaps)
 
 
+def list_plugin_bin(folder, source, plugin):
+    reader = SettingsReader(source)
+    held = []
+    try:
+        held.append(open_folder(folder))
+        held.append(open_folder("bin", held[0]))
+        names = os.listdir(held[1])
+    except FileNotFoundError:
+        return [], []
+    except OSError:
+        reader.gap(PLUGIN_BIN_UNREAD.format(plugin_label(plugin)))
+        return [], sorted(reader.gaps)
+    finally:
+        for descriptor in held:
+            os.close(descriptor)
+    shown = sorted(name for name in names if PROGRAM_NAME.fullmatch(name))
+    hidden = len(names) - len(shown)
+    if not names:
+        return [], []
+    observations = ([f"programs: {', '.join(shown)}"] if shown else []) + (
+        [f"{hidden} name{'s' if hidden != 1 else ''} withheld"] if hidden else [])
+    reader.entries.append({"id": f"{source}:bin", "source": source, "name": "bin", "kind": "plugin programs",
+                           "observations": observations, "facts": {}})
+    return reader.entries, sorted(reader.gaps)
+
+
 def without_trailing_slash(path):
     return path.rstrip("/") or "/"
 
@@ -437,6 +463,9 @@ PLUGIN_MODULES_OFF = ("In the settings we checked, `{1}` turns off the JavaScrip
                       "The JavaScript itself is outside this scan. " + PLUGIN_MODULES_STEP)
 PLUGIN_MANIFEST_HOOKS = ("The cached manifest of {0} declares hooks, which Claude Code adds to the ones in "
                          "`hooks/hooks.json`, and stay-safe doesn't read hooks declared there.")
+PLUGIN_BIN_UNREAD = ("stay-safe couldn't list the `bin` folder in the cached copy of {0}, so that plugin's programs stay "
+                     "unlisted. It must be a folder, with no symbolic link on the way.")
+PROGRAM_NAME = re.compile(r"[A-Za-z0-9._-]+")
 PLUGIN_MANIFEST_UNREAD = ("stay-safe couldn't read the cached manifest of {0}, so it can't tell whether the manifest "
                           "declares more hooks.")
 PLUGIN_CACHE_SET = (RECORD_LEAD + "CLAUDE_CODE_PLUGIN_CACHE_DIR is set, so Claude Code keeps plugins in a folder "
