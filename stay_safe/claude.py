@@ -329,6 +329,33 @@ def read_plugin_mcp(folder, source, plugin):
     return reader.entries, sorted(reader.gaps)
 
 
+def list_plugin_bin(folder, source, plugin):
+    reader = SettingsReader(source)
+    held = []
+    try:
+        held.append(open_folder(folder))
+        held.append(open_folder("bin", held[0]))
+        names = os.listdir(held[1])
+    except FileNotFoundError:
+        return [], []
+    except OSError:
+        reader.gap(PLUGIN_BIN_UNREAD.format(plugin_label(plugin)))
+        return [], sorted(reader.gaps)
+    finally:
+        for descriptor in held:
+            os.close(descriptor)
+    visible = plugin_label(plugin) != PLUGIN_WITHHELD
+    shown = sorted(name for name in names if visible and PROGRAM_NAME.fullmatch(name))
+    hidden = len(names) - len(shown)
+    if not names:
+        return [], []
+    observations = ([f"names: {', '.join(shown)}"] if shown else []) + (
+        [f"{hidden} name{'s' if hidden != 1 else ''} withheld"] if hidden else [])
+    reader.entries.append({"id": f"{source}:bin", "source": source, "name": "bin", "kind": "plugin bin folder",
+                           "observations": observations, "facts": {}})
+    return reader.entries, sorted(reader.gaps)
+
+
 def without_trailing_slash(path):
     return path.rstrip("/") or "/"
 
@@ -525,6 +552,9 @@ PLUGIN_MCP_UNREAD = ("stay-safe couldn't read the cached `.mcp.json` of {0}, so 
                      "It must be a regular file of at most 1 MiB that holds a JSON object, with no symbolic link on the "
                      "way.")
 PLUGIN_MCP_HELPER = "Server {} sets headersHelper, a command Claude Code runs when it connects. stay-safe withheld it."
+PLUGIN_BIN_UNREAD = ("stay-safe couldn't list the `bin` folder in the cached copy of {0}, so the names in it stay "
+                     "unlisted. Check that `bin` is a folder you can read and not a symbolic link.")
+PROGRAM_NAME = re.compile(r"[A-Za-z0-9._-]{1,100}")
 PLUGIN_MANIFEST_UNREAD = ("stay-safe couldn't read the cached manifest of {0}, so it can't tell whether the manifest "
                           "declares more hooks.")
 PLUGIN_CACHE_SET = (RECORD_LEAD + "CLAUDE_CODE_PLUGIN_CACHE_DIR is set, so Claude Code keeps plugins in a folder "
