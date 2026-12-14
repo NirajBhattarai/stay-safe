@@ -8,7 +8,7 @@ SERVERS = {"db": {"command": "seed-db-server", "args": ["--token", "seed-secret"
                       "headers": {"Authorization": "Bearer seed-header"}}}
 PRIVATE = ("seed-db-server", "seed-secret", "seed-env", "seed-remote", "seed-header")
 TITLE = (f"The `db` MCP server in the cached `.mcp.json` of {LABEL} starts a program on your computer.")
-STARTS = ("Claude Code starts it in every session while the plugin is on, even when `disableAllHooks` is `true`. "
+STARTS = ("Claude Code starts it automatically while the plugin is on, even when `disableAllHooks` is `true`. "
           "A `/mcp` toggle, which stay-safe doesn't read, can turn it off for one project.")
 UNREAD = ("plugin-1-mcp: stay-safe couldn't read the cached `.mcp.json` of " + LABEL + ", so that plugin's MCP "
           "servers stay unchecked. It must be a regular file of at most 1 MiB that holds a JSON object, with no "
@@ -18,8 +18,9 @@ MANIFEST = ("plugin-1: The cached manifest of " + LABEL + " declares MCP servers
 
 
 class PluginMcpCase(PluginHookCase):
-    def mcp_case(self, name, content=None, manifest=None, user=None):
-        home, folder, install = self.case(name, manifest=manifest, user=user)
+    def mcp_case(self, name, content=None, manifest=None, user=None, plugin=None):
+        extra = {"plugin": plugin} if plugin else {}
+        home, folder, install = self.case(name, manifest=manifest, user=user, **extra)
         if content is not None:
             text = content if isinstance(content, str) else json.dumps(content)
             (install / ".mcp.json").write_text(text, encoding="utf-8")
@@ -115,3 +116,38 @@ class PluginMcpServerTests(PluginMcpCase):
         (install / ".mcp.json").symlink_to(outside)
         run, report, gaps = self.scan(home, folder)
         self.assertEqual((self.servers(report), report["risks"], gaps), ([], [], [UNREAD]))
+
+    def test_a_withheld_plugin_id_hides_the_id_and_the_server_names(self):
+        plugin = "seed-private@seed-private@seed-market"
+        servers = {"seed-private-db": SERVERS["db"], "seed-private-web": SERVERS["remote"]}
+        home, folder, _ = self.mcp_case("withheld", {"mcpServers": servers}, plugin=plugin)
+        run, report, gaps = self.scan(home, folder)
+        risk, = report["risks"]
+        self.assertEqual(risk["explanation"],
+                         "MCP server 1 (name withheld) in the cached `.mcp.json` of a plugin whose name stay-safe "
+                         f"withholds starts a program on your computer. {STARTS}")
+        self.assertEqual([name for _, name, _, _ in self.servers(report)], ["mcpServers.#1", "mcpServers.#2"])
+        for arguments in ((), ("--format", "markdown"), ("--format", "json"), ("--format", "sarif")):
+            shown = run_home(home, *arguments, cwd=folder)
+            for private in ("seed-private", *PRIVATE):
+                self.assertNotIn(private, shown.stdout + shown.stderr)
+
+    def test_a_malformed_server_or_a_headers_helper_gives_one_gap_naming_the_server(self):
+        servers = {"a": "seed-text", "b": {"type": "grpc", "command": "seed-grpc"}, "c": {"args": ["seed-arg"]},
+                   "d": {"type": "http", "url": "https://seed-remote.example", "headersHelper": "seed-helper"}}
+        home, folder, _ = self.mcp_case("malformed", {"mcpServers": servers})
+        run, report, gaps = self.scan(home, folder)
+        self.assertEqual(gaps, [
+            "plugin-1-mcp: Server a should be an object; stay-safe skipped it.",
+            "plugin-1-mcp: Server b should have type stdio, http, sse or ws; stay-safe skipped it.",
+            "plugin-1-mcp: Server c should have its command written as text; stay-safe skipped it.",
+            "plugin-1-mcp: Server d sets headersHelper, a command Claude Code runs when it connects. stay-safe "
+            "withheld it."])
+        markdown = run_home(home, "--agent", "claude", "--format", "markdown", cwd=folder).stdout
+        for gap in gaps:
+            self.assertIn(f"**Not checked: an MCP server in `.mcp.json`.** {gap.partition(': ')[2]}\n\n"
+                          "*What to do:* Check this server in the plugin's cached `.mcp.json` yourself.\n\n"
+                          "*File `.mcp.json (cached copy of convex@seed-market)`*", markdown)
+        self.assertNotIn("once you trust this folder", markdown)
+        for private in ("seed-text", "seed-grpc", "seed-arg", "seed-remote", "seed-helper"):
+            self.assertNotIn(private, markdown)

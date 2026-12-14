@@ -685,6 +685,8 @@ Tests: [tests/see_the_mcp_servers_a_plugin_adds/](../tests/see_the_mcp_servers_a
 - When the plugin is installed but turned off, I see none of its servers. `test_plugin_mcp_servers.py::test_a_plugin_that_is_installed_but_turned_off_shows_no_servers`
 - When the plugin's manifest has an `mcpServers` or `channels` key, I see one gap for that plugin. `test_plugin_mcp_servers.py::test_a_manifest_mcp_servers_or_channels_key_gives_one_gap`
 - When the plugin's `.mcp.json` is a symbolic link, too large or invalid, I see one gap and stay-safe reads nothing through the link. `test_plugin_mcp_servers.py::test_an_unusable_mcp_json_gives_one_gap` `test_plugin_mcp_servers.py::test_a_symlinked_mcp_json_is_not_read`
+- When a server in the plugin's `.mcp.json` is malformed or sets `headersHelper`, I see one gap that names the server and the plugin's cached file. `test_plugin_mcp_servers.py::test_a_malformed_server_or_a_headers_helper_gives_one_gap_naming_the_server`
+- When a plugin's ID is withheld, its server finding and setup lines never show the ID or the server names. `test_plugin_mcp_servers.py::test_a_withheld_plugin_id_hides_the_id_and_the_server_names`
 
 ## [see_the_monitors_a_plugin_starts] When my settings turn on a plugin, I see the monitors its cached monitors file starts.
 Issue: https://github.com/chalkbadger/stay-safe/issues/469

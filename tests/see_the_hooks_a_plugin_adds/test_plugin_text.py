@@ -52,7 +52,8 @@ class PluginTextTests(PluginHookCase):
         meanings = (ROOT / "harnesses" / "claude-code.md").read_text(encoding="utf-8")
         cells = [line.split("|")[1] for line in meanings.splitlines() if line.startswith("| ")]
         named = {name for cell in cells for name in re.findall(r"`([^`]+\.json)`", cell)
-                 if name.startswith(("plugins/", "hooks/", ".claude-plugin/", "monitors/")) or name == ".mcp.json"}
+                 if name.startswith(("plugins/", "hooks/", ".claude-plugin/", "monitors/"))
+                 or name == ".mcp.json" and "in a plugin" in cell}
         self.assertEqual(named, FILES)
         usage = (ROOT / "docs" / "usage.md").read_text(encoding="utf-8")
         listed = re.search(r"When a settings file turns a plugin on, discovery also reads (.*?`)\. ", usage)
