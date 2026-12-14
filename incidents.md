@@ -366,7 +366,7 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 
 ## I69. Worm planted agent startup hooks in owners' repositories
 - Harness: Claude Code and Gemini CLI project settings, plus Cursor and VS Code (AI Hulud)
-- What happened: With stolen GitHub tokens, a campaign committed a `SessionStart` hook running `node .github/setup.js`, a credential stealer, to `.claude/settings.json` and `.gemini/settings.json` in about 385 repositories, reusing earlier commit messages and dates. On December 12, 2026, a stay-safe code search found the hook in 95 public repositories; files were read, not run.
+- What happened: With stolen GitHub tokens, a campaign committed a `SessionStart` hook running `node .github/setup.js`, a credential stealer, to `.claude/settings.json` and `.gemini/settings.json` in about 385 repositories, reusing earlier commit messages and dates. On December 12, 2026, a stay-safe code search found the hook in 95 public repositories; files were read, not run. Most were last pushed in June with a smaller loader, so likely predate this campaign.
 - Enabling condition: project settings can start a program when a folder is opened, and a stolen token can add one. Two loader copies differed in size and Git blob ID.
 - Sources: [AIR Research Lab report](https://www.air.security/blog-posts/ai-hulud), [stay-safe file comparison](https://github.com/chalkbadger/stay-safe/issues/497#issuecomment-7656534310)
 
