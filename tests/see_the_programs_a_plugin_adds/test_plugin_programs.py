@@ -28,6 +28,8 @@ class PluginProgramCase(PluginHookCase):
 class PluginProgramTests(PluginProgramCase):
     def test_two_programs_are_one_entry_naming_the_plugin_and_both_programs_with_no_finding(self):
         home, folder, install = self.bin_case("two", ("lint.sh", "fmt-all"))
+        servers = {"mcpServers": {"docs": {"type": "http", "url": "https://seed-private.example/mcp"}}}
+        (install / ".mcp.json").write_text(json.dumps(servers), encoding="utf-8")
         run, report, gaps = self.scan(home, folder)
         self.assertEqual((report["risks"], gaps), ([], []))
         self.assertEqual(self.programs(report), [("plugin-1-bin", "bin", "plugin bin folder",
