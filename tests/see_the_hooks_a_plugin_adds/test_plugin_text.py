@@ -10,7 +10,7 @@ WORK_TO_DO = ("Check `.claude/settings.local.json`, any `--settings` you pass wh
               "and settings managed by your organization for overrides.")
 OTHER = "other@seed-market"
 HIDDEN = ("hidden plugin@seed-market", "another hidden plugin@seed-market")
-FILES = {"plugins/installed_plugins.json", "hooks/hooks.json", ".claude-plugin/plugin.json"}
+FILES = {"plugins/installed_plugins.json", "hooks/hooks.json", ".claude-plugin/plugin.json", ".mcp.json"}
 
 
 class PluginTextTests(PluginHookCase):
@@ -51,7 +51,7 @@ class PluginTextTests(PluginHookCase):
         meanings = (ROOT / "harnesses" / "claude-code.md").read_text(encoding="utf-8")
         cells = [line.split("|")[1] for line in meanings.splitlines() if line.startswith("| ")]
         named = {name for cell in cells for name in re.findall(r"`([^`]+\.json)`", cell)
-                 if name.startswith(("plugins/", "hooks/", ".claude-plugin/"))}
+                 if name.startswith(("plugins/", "hooks/", ".claude-plugin/")) or name == ".mcp.json"}
         self.assertEqual(named, FILES)
         usage = (ROOT / "docs" / "usage.md").read_text(encoding="utf-8")
         listed = re.search(r"When a settings file turns a plugin on, discovery also reads (.*?`)\. ", usage)

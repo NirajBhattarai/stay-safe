@@ -32,7 +32,8 @@
 [12](#read_only_the_cached_plugin_copy-when-my-settings-turn-on-a-plugin-i-see-stay-safe-accept-only-an-install-folder-inside-the-claude-code-plugins-cache). Check which plugin install folder stay-safe accepts\
 [13](#see_the_hooks_a_plugin_adds-when-my-settings-turn-on-a-plugin-i-see-the-hooks-its-cached-hooks-file-adds). See the hooks a plugin adds\
 [14](#unprompted_commands_can_read_credentials-when-claude-code-can-run-shell-commands-without-asking-me-and-the-sandbox-doesnt-contain-them-i-see-that-those-commands-can-read-my-credential-files-and-which-sandbox-settings-stop-that). See what Claude Code commands can read without asking\
-[15](#see_which_project_mcp_servers_start-when-my-project-has-mcpjson-i-see-which-mcp-servers-it-sets-up-and-whether-claude-code-asks-before-starting-them). See which MCP servers a project starts and whether Claude Code asks first
+[15](#see_which_project_mcp_servers_start-when-my-project-has-mcpjson-i-see-which-mcp-servers-it-sets-up-and-whether-claude-code-asks-before-starting-them). See which MCP servers a project starts and whether Claude Code asks first\
+[16](#see_the_mcp_servers_a_plugin_adds-when-my-settings-turn-on-a-plugin-i-see-the-mcp-servers-its-cached-mcpjson-adds). See the MCP servers a plugin adds
 
 ### Decide what to do next
 
@@ -640,7 +641,7 @@ Tests: [tests/see_the_hooks_a_plugin_adds/](../tests/see_the_hooks_a_plugin_adds
 - When my project's `.claude/settings.json` turns a plugin on, I see that Claude Code can run its hooks in a `claude -p` run without asking me to trust the folder. When only my user file turns it on, I don't see that sentence, even if my project file exists. `test_plugin_trust.py::test_only_a_plugin_the_project_file_turns_on_gets_the_trust_sentence`
 - When one settings file turns on several plugins, one inspection gap tells me where to check for overrides. `test_plugin_text.py::test_enabled_plugins_share_one_scope_gap_for_the_settings_file`
 - When I look up the plugin files stay-safe opens, I see the same files in the meanings table and in the usage guide's list. `test_plugin_text.py::test_the_meanings_table_and_the_list_of_plugin_files_match`
-- When I scan a setup with plugins, stay-safe opens only my settings files, the install record and the plugin's hooks file and manifest, reads nothing through a symlinked install folder, and starts no process. `test_plugin_reads.py::test_a_plugin_scan_opens_only_the_three_plugin_files_and_starts_no_process`
+- When I scan a setup with plugins, stay-safe opens only my settings files, the install record and the plugin's hooks file, manifest and `.mcp.json`, reads nothing through a symlinked install folder, and starts no process. `test_plugin_reads.py::test_a_plugin_scan_opens_only_the_four_plugin_files_and_starts_no_process`
 
 ## [unprompted_commands_can_read_credentials] When Claude Code can run shell commands without asking me and the sandbox doesn't contain them, I see that those commands can read my credential files and which sandbox settings stop that.
 Issue: https://github.com/chalkbadger/stay-safe/issues/621
@@ -669,6 +670,20 @@ Tests: [tests/see_which_project_mcp_servers_start/](../tests/see_which_project_m
 - I see once in the report that `claude -p`, the Agent SDK and cloud sessions start these servers without asking, and once which files stay-safe didn't read can approve or reject them. `test_project_mcp_servers.py::test_shared_sentences_appear_once_in_a_report_with_three_servers` `test_project_mcp_servers.py::test_the_shared_sentence_opens_the_first_finding_shown_and_skips_rejected_servers`
 - For a server that starts a program, I see how to stop it in every kind of session, in the user settings file Claude Code reads. `test_project_mcp_servers.py::test_the_advice_names_the_user_file_claude_config_dir_selects`
 - When stay-safe can't read the file, a server or an approval setting, I see what it skipped; when it reads them all, `.mcp.json` leaves nothing unchecked. `test_project_mcp_servers.py::test_unreadable_files_malformed_servers_and_header_helpers_are_not_checked` `test_project_mcp_servers.py::test_wrong_type_approval_settings_are_not_checked_and_approve_nothing` `test_project_mcp_servers.py::test_a_symlinked_mcp_json_is_not_followed` `test_project_mcp_servers.py::test_a_project_whose_only_unchecked_input_was_mcp_json_now_exits_0`
+
+## [see_the_mcp_servers_a_plugin_adds] When my settings turn on a plugin, I see the MCP servers its cached `.mcp.json` adds.
+Issue: https://github.com/chalkbadger/stay-safe/issues/468
+Tests: [tests/see_the_mcp_servers_a_plugin_adds/](../tests/see_the_mcp_servers_a_plugin_adds/)
+
+### Claude Code: plugin MCP servers
+
+- When I turn on a plugin whose cached `.mcp.json` has a server that starts a program, I see a finding naming the plugin and the server, with its command withheld, and advice to turn the plugin off in the file that turns it on. `test_plugin_mcp_servers.py::test_a_server_that_starts_a_program_is_a_finding_that_names_the_plugin_and_withholds_the_command` `test_plugin_mcp_servers.py::test_a_program_list_word_is_named`
+- When the server connects to an address instead, I see it listed with the address withheld and no finding. `test_plugin_mcp_servers.py::test_a_server_that_connects_to_an_address_is_listed_with_no_finding`
+- When the plugin's `.mcp.json` leaves out the `mcpServers` wrapper, I see the same result. `test_plugin_mcp_servers.py::test_a_file_without_the_mcp_servers_wrapper_gives_the_same_result`
+- When `disableAllHooks` is `true`, I still see the server's finding. `test_plugin_mcp_servers.py::test_disable_all_hooks_leaves_the_finding`
+- When the plugin is installed but turned off, I see none of its servers. `test_plugin_mcp_servers.py::test_a_plugin_that_is_installed_but_turned_off_shows_no_servers`
+- When the plugin's manifest has an `mcpServers` or `channels` key, I see one gap for that plugin. `test_plugin_mcp_servers.py::test_a_manifest_mcp_servers_or_channels_key_gives_one_gap`
+- When the plugin's `.mcp.json` is a symbolic link, too large or invalid, I see one gap and stay-safe reads nothing through the link. `test_plugin_mcp_servers.py::test_an_unusable_mcp_json_gives_one_gap` `test_plugin_mcp_servers.py::test_a_symlinked_mcp_json_is_not_read`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12

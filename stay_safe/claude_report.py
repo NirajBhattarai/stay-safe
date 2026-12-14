@@ -2,7 +2,7 @@ import os
 import re
 from pathlib import Path
 
-from .claude import (DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
+from .claude import (DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, PLUGIN_MANIFEST_MCP, PLUGIN_MCP_UNREAD, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      MCP_FILE, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_SOURCE, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
@@ -402,6 +402,18 @@ def mcp_headline(facts):
     return title, f"`{setting}` in `{file}` approves it, so {trust}an interactive session starts it without asking."
 
 
+PLUGIN_MCP_STARTS = ("Claude Code starts it in every session while the plugin is on, even when `disableAllHooks` is "
+                     "`true`. A `/mcp` toggle, which stay-safe doesn't read, can turn it off for one project.")
+
+
+def plugin_mcp_headline(facts):
+    label = facts["mcp_label"]
+    subject = f"The `{label}` MCP server" if facts["mcp_named"] else f"MCP server {label}"
+    program = facts["mcp_program"]
+    starts = f"starts `{program}`" if program else "starts a program"
+    return f"{subject} in the cached `.mcp.json` of {facts['from_plugin']} {starts} on your computer.", PLUGIN_MCP_STARTS
+
+
 def match_installs(turned_on, records, home, label, origins):
     try:
         folder = without_trailing_slash(str(Path(".").resolve(strict=True)))
@@ -448,10 +460,16 @@ def plugin_hooks(turned_on, entries, files, scopes):
         for hook in hooks:
             hook["facts"]["plugin_advice"] = advice
             hook["facts"]["from_project"] = scopes.get(entry["source"]) == "project"
-        found.extend(hooks)
-        gaps.extend(missing)
+        servers, unread = read_plugin_mcp(entry["facts"]["install_folder"], f"{source}-mcp", plugin)
+        for server in servers:
+            server["facts"]["plugin_advice"] = advice
+        found.extend(hooks + servers)
+        gaps.extend(missing + unread)
+        copy = f"(cached copy of {plugin_label(plugin).removeprefix('the plugin ').strip('`')})"
         if hooks or missing:
-            labels[source] = f"hooks/hooks.json (cached copy of {plugin_label(plugin).removeprefix('the plugin ').strip('`')})"
+            labels[source] = f"hooks/hooks.json {copy}"
+        if servers or unread:
+            labels[f"{source}-mcp"] = f".mcp.json {copy}"
     switches = [entry for entry in entries
                 if "disable_all_hooks" in entry["facts"] or entry["facts"].get("http_allowlist")]
     gaps.extend(resolve([*switches, *found], True))
@@ -526,7 +544,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
         if risk["rule"] == READS:
             continue
-        if entry["kind"] == "MCP server":
+        if entry["kind"] == "MCP server" and "from_plugin" in entry["facts"]:
+            risk["explanation"] = " ".join(plugin_mcp_headline(entry["facts"]))
+            risk["advice"] = entry["facts"]["plugin_advice"]
+        elif entry["kind"] == "MCP server":
             risk["explanation"] = " ".join(mcp_headline(entry["facts"]))
             risk["advice"] = mcp_advice(entry, f"{plugin_home[1]}/settings.json")
         elif entry["kind"] == "hook":
@@ -586,7 +607,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     first = next((risk for risk in ordered(risks) if risk["entry"].startswith(f"{MCP_SOURCE}:")), None)
     if first:
         first["explanation"] += " " + MCP_WITHOUT_ASKING
-    elif any(entry["kind"] == "MCP server" and not entry["observations"][-1].startswith("rejected")
+    elif any(entry["source"] == MCP_SOURCE and entry["kind"] == "MCP server"
+             and not entry["observations"][-1].startswith("rejected")
              for entry in entries):
         position = next(index for index, entry in enumerate(entries) if entry["kind"] == "MCP server")
         entries.insert(position, {"id": f"{MCP_SOURCE}:mcpServers", "source": MCP_SOURCE, "name": "mcpServers",
@@ -1280,6 +1302,11 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
                 "*What to do:* Run `claude --version`. If the session uses bypass, change the setting or startup "
                 "flag that selects it for that version. Keep bypass only for work you intend to run unattended "
                 "with access you control.")
+    if risk["entry"].startswith("plugin-") and ":mcpServers." in risk["entry"]:
+        title = risk["explanation"].removesuffix(" " + PLUGIN_MCP_STARTS)
+        return (title, f"**{title}** {PLUGIN_MCP_STARTS} {why}", FINDINGS[rule]["how"], "\n\n".join([
+            f"*What to do:* {risk['advice']}",
+            "*Check:* In the plugin's cached `.mcp.json`, this server's `command` and `args` are what it runs."]))
     if risk["entry"].startswith(f"{MCP_SOURCE}:"):
         title, _, approval = risk["explanation"].partition(" on your computer. ")
         title += " on your computer."
@@ -1410,7 +1437,8 @@ def flag_winner(source, entries):
 
 
 PLUGIN_OWN_GAPS = tuple(text.partition("{0}")[0] for text in (
-    PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD))
+    PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD,
+    PLUGIN_MANIFEST_MCP, PLUGIN_MCP_UNREAD))
 
 
 def gap(text, files, entries, gaps):
@@ -1465,7 +1493,8 @@ def gap(text, files, entries, gaps):
                      "Review the `hooks` block yourself." if plugin else step + " Use a text editor.")
     for key, pattern in MCP_SERVER_PATTERNS.items():
         if pattern.fullmatch(message):
-            lead_step = (f"**Not checked: an MCP server in `.mcp.json`.** {message}", MCP_SERVER_STEPS[key])
+            step = "Check this server in the plugin's cached `.mcp.json` yourself." if plugin else MCP_SERVER_STEPS[key]
+            lead_step = (f"**Not checked: an MCP server in `.mcp.json`.** {message}", step)
     if plugin and message.startswith(PLUGIN_OWN_GAPS):
         source = None
     lead, step = lead_step or (UNKNOWN[0].format(message), UNKNOWN[1])
