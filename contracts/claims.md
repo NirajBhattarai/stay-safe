@@ -33,8 +33,9 @@
 [13](#see_the_hooks_a_plugin_adds-when-my-settings-turn-on-a-plugin-i-see-the-hooks-its-cached-hooks-file-adds). See the hooks a plugin adds\
 [14](#unprompted_commands_can_read_credentials-when-claude-code-can-run-shell-commands-without-asking-me-and-the-sandbox-doesnt-contain-them-i-see-that-those-commands-can-read-my-credential-files-and-which-sandbox-settings-stop-that). See what Claude Code commands can read without asking\
 [15](#see_which_project_mcp_servers_start-when-my-project-has-mcpjson-i-see-which-mcp-servers-it-sets-up-and-whether-claude-code-asks-before-starting-them). See which MCP servers a project starts and whether Claude Code asks first\
-[16](#see_the_mcp_servers_a_plugin_adds-when-my-settings-turn-on-a-plugin-i-see-the-mcp-servers-its-cached-mcpjson-adds). See the MCP servers a plugin adds
-[17](#see_the_programs_a_plugin_adds-when-my-settings-turn-on-a-plugin-i-see-the-names-in-the-bin-folder-it-adds-to-the-shell-path). See the names a plugin adds to the shell PATH
+[16](#see_the_mcp_servers_a_plugin_adds-when-my-settings-turn-on-a-plugin-i-see-the-mcp-servers-its-cached-mcpjson-adds). See the MCP servers a plugin adds\
+[17](#see_the_monitors_a_plugin_starts-when-my-settings-turn-on-a-plugin-i-see-the-monitors-its-cached-monitors-file-starts). See the monitors a plugin starts
+[18](#see_the_programs_a_plugin_adds-when-my-settings-turn-on-a-plugin-i-see-the-names-in-the-bin-folder-it-adds-to-the-shell-path). See the names a plugin adds to the shell PATH
 
 ### Decide what to do next
 
@@ -642,7 +643,7 @@ Tests: [tests/see_the_hooks_a_plugin_adds/](../tests/see_the_hooks_a_plugin_adds
 - When my project's `.claude/settings.json` turns a plugin on, I see that Claude Code can run its hooks in a `claude -p` run without asking me to trust the folder. When only my user file turns it on, I don't see that sentence, even if my project file exists. `test_plugin_trust.py::test_only_a_plugin_the_project_file_turns_on_gets_the_trust_sentence`
 - When one settings file turns on several plugins, one inspection gap tells me where to check for overrides. `test_plugin_text.py::test_enabled_plugins_share_one_scope_gap_for_the_settings_file`
 - When I look up the plugin files stay-safe opens, I see the same files in the meanings table and in the usage guide's list. `test_plugin_text.py::test_the_meanings_table_and_the_list_of_plugin_files_match`
-- When I scan a setup with plugins, stay-safe opens only my settings files, the install record and the plugin's hooks file, manifest and `.mcp.json`, lists the names in the plugin's `bin/` folder without opening any file in it, reads nothing through a symlinked install folder, and starts no process. `test_plugin_reads.py::test_a_plugin_scan_opens_only_the_four_plugin_files_and_starts_no_process`
+- When I scan a setup with plugins, stay-safe opens only my settings files, the install record and the plugin's hooks file, manifest, `.mcp.json` and `monitors/monitors.json`, lists the names in the plugin's `bin/` folder without opening any file in it, reads nothing through a symlinked install folder, and starts no process. `test_plugin_reads.py::test_a_plugin_scan_opens_only_the_five_plugin_files_and_starts_no_process`
 
 ## [unprompted_commands_can_read_credentials] When Claude Code can run shell commands without asking me and the sandbox doesn't contain them, I see that those commands can read my credential files and which sandbox settings stop that.
 Issue: https://github.com/chalkbadger/stay-safe/issues/621
@@ -687,6 +688,19 @@ Tests: [tests/see_the_mcp_servers_a_plugin_adds/](../tests/see_the_mcp_servers_a
 - When the plugin's `.mcp.json` is a symbolic link, too large or invalid, I see one gap and stay-safe reads nothing through the link. `test_plugin_mcp_servers.py::test_an_unusable_mcp_json_gives_one_gap` `test_plugin_mcp_servers.py::test_a_symlinked_mcp_json_is_not_read`
 - When a server in the plugin's `.mcp.json` is malformed or sets `headersHelper`, I see one gap that names the server and the plugin's cached file. `test_plugin_mcp_servers.py::test_a_malformed_server_or_a_headers_helper_gives_one_gap_naming_the_server`
 - When a plugin's ID is withheld, its server finding and setup lines never show the ID or the server names. `test_plugin_mcp_servers.py::test_a_withheld_plugin_id_hides_the_id_and_the_server_names`
+
+## [see_the_monitors_a_plugin_starts] When my settings turn on a plugin, I see the monitors its cached monitors file starts.
+Issue: https://github.com/chalkbadger/stay-safe/issues/469
+Tests: [tests/see_the_monitors_a_plugin_starts/](../tests/see_the_monitors_a_plugin_starts/)
+
+### Claude Code: plugin monitors
+
+- When I turn on a plugin whose cached `monitors/monitors.json` has a monitor, I see a finding naming the plugin and the cached file, with the command withheld, that says the monitor starts at session start and runs outside the sandbox. `test_plugin_monitors.py::test_a_monitor_is_a_finding_that_names_the_plugin_and_file_and_withholds_the_command`
+- When the monitor's `when` names a skill, I see that it starts the first time that skill runs. `test_plugin_monitors.py::test_a_monitor_that_waits_for_a_skill_says_which_skill_starts_it`
+- When the plugin's manifest has `experimental.monitors`, or stay-safe can't read the manifest, I see one gap and none of the `monitors.json` entries. `test_plugin_monitors.py::test_a_manifest_monitors_key_gives_one_gap_and_no_monitors_json_entries` `test_plugin_monitors.py::test_an_unreadable_manifest_gives_one_gap_and_no_monitors_json_entries`
+- When the plugin is installed but turned off, I see none of its monitors. `test_plugin_monitors.py::test_a_plugin_that_is_installed_but_turned_off_shows_no_monitors`
+- When `monitors.json` is a symbolic link, too large or invalid, or an entry lacks `name` or `command` or has a `when` other than `always` or `on-skill-invoke:` followed by a skill name, I see one gap and stay-safe reads nothing through the link. `test_plugin_monitors.py::test_an_unusable_monitors_file_gives_one_gap` `test_plugin_monitors.py::test_an_entry_without_a_name_or_command_gives_one_gap_and_the_others_stay` `test_plugin_monitors.py::test_a_symlinked_monitors_file_or_folder_is_not_read`
+- When a plugin's ID is withheld, or a monitor or skill name fails the rule for server names, the report never shows that ID or name. `test_plugin_monitors.py::test_a_withheld_plugin_id_hides_the_monitor_and_skill_names` `test_plugin_monitors.py::test_a_name_outside_the_shareable_rule_is_withheld`
 
 ## [see_the_programs_a_plugin_adds] When my settings turn on a plugin, I see the names in the `bin/` folder it adds to the shell PATH.
 Issue: https://github.com/chalkbadger/stay-safe/issues/470
