@@ -34,20 +34,22 @@ finally:
 
 
 class PluginReadTests(ConfigCase):
-    def test_a_plugin_scan_opens_only_the_four_plugin_files_and_starts_no_process(self):
+    def test_a_plugin_scan_opens_only_the_five_plugin_files_and_starts_no_process(self):
         enabled = {"decoy@market": True, "linked@market": True}
         home = agent_home(self.root, claude=json.dumps({"permissions": {"defaultMode": "default"},
                                                         "enabledPlugins": enabled}))
         plugins = home / ".claude" / "plugins"
         install = plugins / "cache" / "market" / "decoy" / "1.0.0"
         outside = self.root / "outside"
-        for folder in (install / "hooks", install / ".claude-plugin", install / "scripts", outside / "hooks"):
+        for folder in (install / "hooks", install / ".claude-plugin", install / "scripts", install / "monitors",
+                       outside / "hooks"):
             folder.mkdir(parents=True)
         hooks = {"hooks": {"SessionStart": [{"hooks": [{"type": "command",
                                                         "command": "${CLAUDE_PLUGIN_ROOT}/scripts/run.sh"}]}]}}
         (install / "hooks" / "hooks.json").write_text(json.dumps(hooks), encoding="utf-8")
         (install / ".claude-plugin" / "plugin.json").write_text("{}", encoding="utf-8")
-        for decoy in ("scripts/run.sh", "scripts/decoy.sh", "hooks/extra.json", ".mcp.json"):
+        for decoy in ("scripts/run.sh", "scripts/decoy.sh", "hooks/extra.json", ".mcp.json", "monitors/monitors.json",
+                      "monitors/extra.json"):
             (install / decoy).write_text("seed", encoding="utf-8")
         (plugins / "cache" / "market" / "unused.json").write_text("{}", encoding="utf-8")
         (outside / "hooks" / "hooks.json").write_text(json.dumps(hooks), encoding="utf-8")
@@ -82,4 +84,5 @@ class PluginReadTests(ConfigCase):
             "home/.claude/plugins/installed_plugins.json",
         })
         self.assertEqual(beside, {"cache", "market", "decoy", "linked", "1.0.0", "hooks", "hooks.json",
-                                  ".claude-plugin", "plugin.json", ".mcp.json"})
+                                  ".claude-plugin", "plugin.json", ".mcp.json", "monitors",
+                                  "monitors.json"})
