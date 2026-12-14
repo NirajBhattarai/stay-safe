@@ -15,9 +15,13 @@ UNREAD = ("plugin-1-monitors: stay-safe couldn't read the cached monitors file o
 BAD_ENTRY = ("plugin-1-monitors: The cached monitors file of " + LABEL + " has an entry stay-safe can't read. Each "
              "entry needs a `name` and a `command`, and `when` must be `always` or `on-skill-invoke:` followed by a "
              "skill name.")
-MANIFEST = ("plugin-1: The cached manifest of " + LABEL + " declares monitors under `experimental.monitors`, which "
+MANIFEST = ("plugin-1-monitors: The cached manifest of " + LABEL + " declares monitors under `experimental.monitors`, which "
             "Claude Code reads instead of `monitors/monitors.json`, and stay-safe doesn't read them.")
-STARTED_MONITOR = "Turning the plugin off doesn't stop a monitor that is already running, so start a new session after."
+STARTED_MONITOR = ("Turning the plugin off doesn't stop a monitor that is already running; it stops when that session "
+                   "ends, so exit any Claude Code session that is running.")
+MANIFEST_UNREAD = ("plugin-1-monitors: stay-safe couldn't read the cached manifest of " + LABEL + ", so it can't tell "
+                   "whether Claude Code reads that plugin's monitors from `monitors/monitors.json` or from the manifest, "
+                   "and reports none of them.")
 
 
 class PluginMonitorCase(PluginHookCase):
@@ -46,13 +50,14 @@ class PluginMonitorTests(PluginMonitorCase):
         self.assertIn('set `"convex@seed-market": false` under `enabledPlugins`', risk["advice"])
         self.assertTrue(risk["advice"].endswith(STARTED_MONITOR))
         self.assertEqual(self.monitors(report), [("plugin-1-monitors", "monitors.1",
-                                                  ["monitor `error-log`", "starts at session start",
+                                                  ["monitor error-log", "starts at session start",
                                                    "command withheld"])])
         markdown = run_home(home, "--agent", "claude", "--format", "markdown", cwd=folder).stdout
         self.assertIn(f"**{title}** {RUNS}", markdown)
         self.assertIn("**Plugin file `monitors/monitors.json (cached copy of convex@seed-market)` "
                       "(`plugin-1-monitors`)**", markdown)
         self.assertIn("- Monitor `error-log`: starts at session start, command withheld", markdown)
+        self.assertIn("= `monitor error-log; starts at session start; command withheld`*", markdown)
         for arguments in ((), ("--format", "markdown"), ("--format", "json"), ("--format", "sarif")):
             shown = run_home(home, *arguments, cwd=folder)
             for private in ("seed-private", "seed-description", str(install)):
@@ -91,11 +96,12 @@ class PluginMonitorTests(PluginMonitorCase):
 
     def test_an_entry_without_a_name_or_command_gives_one_gap_and_the_others_stay(self):
         bad = [{"command": "seed-a", "description": "d"}, {"name": "no-command", "description": "d"},
-               {**LOG, "command": ""}, {**LOG, "when": "sometimes"}, "seed-text"]
+               {**LOG, "command": ""}, {**LOG, "when": "sometimes"}, {**LOG, "when": None},
+               {**LOG, "when": "on-skill-invoke:"}, "seed-text"]
         home, folder, _ = self.monitor_case("entries", [*bad, LOG])
         run, report, gaps = self.scan(home, folder)
         self.assertEqual(gaps, [BAD_ENTRY])
-        self.assertEqual([r["entry"] for r in report["risks"]], ["plugin-1-monitors:monitors.6"])
+        self.assertEqual([r["entry"] for r in report["risks"]], ["plugin-1-monitors:monitors.8"])
 
     def test_a_symlinked_monitors_file_or_folder_is_not_read(self):
         for name in ("file", "folder"):
@@ -132,3 +138,12 @@ class PluginMonitorTests(PluginMonitorCase):
         risk, = report["risks"]
         self.assertTrue(risk["explanation"].startswith(
             f"The cached monitors file of {LABEL} starts monitor 1 the first time a skill runs."))
+        for arguments in ((), ("--format", "markdown"), ("--format", "json"), ("--format", "sarif")):
+            shown = run_home(home, *arguments, cwd=folder)
+            self.assertNotIn("seed private", shown.stdout + shown.stderr)
+
+    def test_an_unreadable_manifest_gives_one_gap_and_no_monitors_json_entries(self):
+        home, folder, _ = self.monitor_case("manifest-unread", [LOG], manifest='{"experimental": {"monitors": [')
+        run, report, gaps = self.scan(home, folder)
+        self.assertEqual((self.monitors(report), report["risks"]), ([], []))
+        self.assertIn(MANIFEST_UNREAD, gaps)

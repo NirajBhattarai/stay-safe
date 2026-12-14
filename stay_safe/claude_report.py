@@ -2,7 +2,7 @@ import os
 import re
 from pathlib import Path
 
-from .claude import (DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
+from .claude import (DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      MCP_FILE, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_SOURCE, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
@@ -402,7 +402,8 @@ def mcp_headline(facts):
     return title, f"`{setting}` in `{file}` approves it, so {trust}an interactive session starts it without asking."
 
 
-STARTED_MONITOR = "Turning the plugin off doesn't stop a monitor that is already running, so start a new session after."
+STARTED_MONITOR = ("Turning the plugin off doesn't stop a monitor that is already running; it stops when that session "
+                   "ends, so exit any Claude Code session that is running.")
 MONITOR_RUNS = ("Claude Code runs its command in the background with your user permissions and outside the sandbox "
                 "until the session ends, and what it prints reaches Claude. It doesn't start in `claude -p` runs. "
                 "Managed settings, which stay-safe doesn't read, can stop monitors from plugins they don't "
@@ -1467,7 +1468,8 @@ def flag_winner(source, entries):
 
 PLUGIN_OWN_GAPS = tuple(text.partition("{0}")[0] for text in (
     PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD,
-    PLUGIN_MANIFEST_MCP, PLUGIN_MCP_UNREAD, PLUGIN_MANIFEST_MONITORS, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITOR_ENTRY))
+    PLUGIN_MANIFEST_MCP, PLUGIN_MCP_UNREAD, PLUGIN_MANIFEST_MONITORS, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD,
+    PLUGIN_MONITOR_ENTRY))
 
 
 def gap(text, files, entries, gaps):
@@ -1574,7 +1576,10 @@ def setup_line(entry, files, cloud=False):
         return f"- {entry['observations'][0]}"
     if entry["kind"] == "monitor":
         first, *rest = entry["observations"]
-        return f"- {first[0].upper()}{first[1:]}: {', '.join(rest)}"
+        name = first.removeprefix("monitor ")
+        subject = f"Monitor {name}" if name.endswith("(name withheld)") else f"Monitor `{name}`"
+        rest = [re.sub(r"skill (\S+) runs", r"the `\1` skill runs", note) for note in rest]
+        return f"- {subject}: {', '.join(rest)}"
     if entry["kind"] == "MCP server":
         key = entry["name"].partition(".")[2]
         name = f"`{key}`" if not key.startswith("#") else f"{key[1:]} (name withheld)"

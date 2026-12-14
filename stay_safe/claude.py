@@ -258,8 +258,6 @@ def read_plugin_hooks(folder, source, plugin, off=None):
             reader.gap(PLUGIN_MANIFEST_HOOKS.format(label))
         if "mcpServers" in manifest or "channels" in manifest:
             reader.gap(PLUGIN_MANIFEST_MCP.format(label))
-        if manifest_monitors(manifest):
-            reader.gap(PLUGIN_MANIFEST_MONITORS.format(label))
     return reader.entries, sorted(reader.gaps)
 
 
@@ -280,12 +278,16 @@ def monitor_trigger(entry):
 def read_plugin_monitors(folder, source, plugin):
     reader = SettingsReader(source)
     label = plugin_label(plugin)
-    manifest, _ = plugin_json(folder, ".claude-plugin", "plugin.json")
+    manifest, manifest_unread = plugin_json(folder, ".claude-plugin", "plugin.json")
     if manifest is not None and manifest_monitors(manifest):
-        return [], []
+        reader.gap(PLUGIN_MANIFEST_MONITORS.format(label))
+        return [], sorted(reader.gaps)
     data, unread = plugin_json(folder, "monitors", "monitors.json", list)
     if unread:
         reader.gap(PLUGIN_MONITORS_UNREAD.format(label))
+        return [], sorted(reader.gaps)
+    if manifest_unread and data is not None:
+        reader.gap(PLUGIN_MONITORS_MANIFEST_UNREAD.format(label))
         return [], sorted(reader.gaps)
     shown = label != PLUGIN_WITHHELD
     for position, entry in enumerate(data or [], 1):
@@ -298,11 +300,11 @@ def read_plugin_monitors(folder, source, plugin):
         name = entry["name"] if shown and public_name(entry["name"]) else None
         skill_name = skill if shown and skill and public_name(skill) else None
         starts = ("starts at session start" if not skill else
-                  f"starts the first time the `{skill_name}` skill runs" if skill_name else
+                  f"starts the first time skill {skill_name} runs" if skill_name else
                   "starts the first time a skill runs")
         reader.entries.append({"id": f"{source}:monitors.{position}", "source": source,
                                "name": f"monitors.{position}", "kind": "monitor",
-                               "observations": [f"monitor `{name}`" if name else f"monitor {position} (name withheld)",
+                               "observations": [f"monitor {name}" if name else f"monitor {position} (name withheld)",
                                                 starts, COMMAND],
                                "facts": {"configured_program": True, "from_plugin": label, "monitor_name": name,
                                          "monitor_position": position, "monitor_skill": skill_name,
@@ -512,6 +514,9 @@ PLUGIN_MANIFEST_MONITORS = ("The cached manifest of {0} declares monitors under 
 PLUGIN_MONITORS_UNREAD = ("stay-safe couldn't read the cached monitors file of {0}, so that plugin's monitors stay "
                           "unchecked. It must be a regular file of at most 1 MiB that holds a JSON array, with no "
                           "symbolic link on the way.")
+PLUGIN_MONITORS_MANIFEST_UNREAD = ("stay-safe couldn't read the cached manifest of {0}, so it can't tell whether Claude "
+                                  "Code reads that plugin's monitors from `monitors/monitors.json` or from the "
+                                  "manifest, and reports none of them.")
 PLUGIN_MONITOR_ENTRY = ("The cached monitors file of {0} has an entry stay-safe can't read. Each entry needs a `name` "
                         "and a `command`, and `when` must be `always` or `on-skill-invoke:` followed by a skill name.")
 SKILL_TRIGGER = "on-skill-invoke:"
