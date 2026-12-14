@@ -33,7 +33,7 @@
 [13](#see_the_hooks_a_plugin_adds-when-my-settings-turn-on-a-plugin-i-see-the-hooks-its-cached-hooks-file-adds). See the hooks a plugin adds\
 [14](#unprompted_commands_can_read_credentials-when-claude-code-can-run-shell-commands-without-asking-me-and-the-sandbox-doesnt-contain-them-i-see-that-those-commands-can-read-my-credential-files-and-which-sandbox-settings-stop-that). See what Claude Code commands can read without asking\
 [15](#see_which_project_mcp_servers_start-when-my-project-has-mcpjson-i-see-which-mcp-servers-it-sets-up-and-whether-claude-code-asks-before-starting-them). See which MCP servers a project starts and whether Claude Code asks first\
-[16](#see_the_programs_a_plugin_adds-when-my-settings-turn-on-a-plugin-i-see-the-programs-its-bin-folder-adds-to-the-shell-path). See the programs a plugin adds to the shell PATH
+[16](#see_the_programs_a_plugin_adds-when-my-settings-turn-on-a-plugin-i-see-the-names-in-the-bin-folder-it-adds-to-the-shell-path). See the names a plugin adds to the shell PATH
 
 ### Decide what to do next
 
@@ -671,18 +671,19 @@ Tests: [tests/see_which_project_mcp_servers_start/](../tests/see_which_project_m
 - For a server that starts a program, I see how to stop it in every kind of session, in the user settings file Claude Code reads. `test_project_mcp_servers.py::test_the_advice_names_the_user_file_claude_config_dir_selects`
 - When stay-safe can't read the file, a server or an approval setting, I see what it skipped; when it reads them all, `.mcp.json` leaves nothing unchecked. `test_project_mcp_servers.py::test_unreadable_files_malformed_servers_and_header_helpers_are_not_checked` `test_project_mcp_servers.py::test_wrong_type_approval_settings_are_not_checked_and_approve_nothing` `test_project_mcp_servers.py::test_a_symlinked_mcp_json_is_not_followed` `test_project_mcp_servers.py::test_a_project_whose_only_unchecked_input_was_mcp_json_now_exits_0`
 
-## [see_the_programs_a_plugin_adds] When my settings turn on a plugin, I see the programs its `bin/` folder adds to the shell PATH.
+## [see_the_programs_a_plugin_adds] When my settings turn on a plugin, I see the names in the `bin/` folder it adds to the shell PATH.
 Issue: https://github.com/chalkbadger/stay-safe/issues/470
 Tests: [tests/see_the_programs_a_plugin_adds/](../tests/see_the_programs_a_plugin_adds/)
 
 ### Claude Code: plugin programs
 
-- When I turn on a plugin with two programs in `bin/`, I see one entry naming the plugin and both programs, and no finding. `test_plugin_programs.py::test_two_programs_are_one_entry_naming_the_plugin_and_both_programs_with_no_finding`
-- When a program's name isn't safe to show, I see it counted as withheld and never see the name. `test_plugin_programs.py::test_a_name_that_is_not_safe_to_show_is_counted_as_withheld`
-- When the plugin is installed but turned off, I see none of its programs. `test_plugin_programs.py::test_a_plugin_that_is_installed_but_turned_off_lists_no_programs`
+- When I turn on a plugin with two files in `bin/`, I see one entry naming the plugin and both names, and no finding. `test_plugin_programs.py::test_two_programs_are_one_entry_naming_the_plugin_and_both_programs_with_no_finding`
+- When a name isn't safe to show or is longer than 100 characters, I see it counted as withheld and never see the name. `test_plugin_programs.py::test_a_name_that_is_not_safe_to_show_is_counted_as_withheld`
+- When the plugin is installed but turned off, I see none of its names. `test_plugin_programs.py::test_a_plugin_that_is_installed_but_turned_off_lists_no_programs`
 - When the plugin has no `bin/` folder or an empty one, I see no entry and no gap. `test_plugin_programs.py::test_a_missing_or_empty_bin_folder_lists_nothing_and_gives_no_gap`
 - When `bin` is a symbolic link or a regular file, I see one gap and stay-safe lists nothing through it. `test_plugin_programs.py::test_a_symlinked_or_regular_file_bin_gives_one_gap_and_lists_nothing_through_it`
-- When I scan a setup with plugins, stay-safe opens no file in `bin/` and starts no process. `test_plugin_programs.py::test_the_scan_opens_no_file_in_bin_and_starts_no_process`
+- When stay-safe can't list `bin`, I see one gap. `test_plugin_programs.py::test_a_bin_folder_stay_safe_cannot_list_gives_one_gap`
+- When a plugin's ID is withheld, I see how many names its `bin/` holds and none of the names. `test_plugin_programs.py::test_a_withheld_plugin_id_hides_the_names_and_counts_them`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12

@@ -1519,15 +1519,15 @@ def setup_line(entry, files, cloud=False):
         return f"- Permission mode: `{mode}`. {explanation}"
     if entry["kind"] == "MCP file":
         return f"- {entry['observations'][0]}"
-    if entry["kind"] == "plugin programs":
+    if entry["kind"] == "plugin bin folder":
         names = []
         for note in entry["observations"]:
-            if note.startswith("programs: "):
-                names += [f"`{name}`" for name in note.removeprefix("programs: ").split(", ")]
+            if note.startswith("names: "):
+                names += [f"`{name}`" for name in note.removeprefix("names: ").split(", ")]
             else:
                 hidden = note.removesuffix(" withheld")
                 names.append(f"{'and ' if names else ''}{hidden} stay-safe withholds")
-        return f"- Programs Claude can run as commands while the plugin is on: {', '.join(names)}"
+        return f"- Names in `bin/`, which Claude Code adds to the Bash tool's PATH while the plugin is on: {', '.join(names)}"
     if entry["kind"] == "MCP server":
         key = entry["name"].partition(".")[2]
         name = f"`{key}`" if not key.startswith("#") else f"{key[1:]} (name withheld)"

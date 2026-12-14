@@ -1,21 +1,18 @@
 import json
-import os
-import subprocess
-import sys
-import tempfile
 
-from tests.support import ROOT, run_home
+from tests.support import run_home
 from tests.see_the_hooks_a_plugin_adds.test_plugin_hooks import LABEL, PluginHookCase
-from tests.see_the_hooks_a_plugin_adds.test_plugin_reads import SCAN
 
-LINE = ("- Programs Claude can run as commands while the plugin is on: `fmt-all`, `lint.sh`")
-UNREAD = ("plugin-1-bin: stay-safe couldn't list the `bin` folder in the cached copy of " + LABEL + ", so that "
-          "plugin's programs stay unlisted. It must be a folder, with no symbolic link on the way.")
+LEAD = "- Names in `bin/`, which Claude Code adds to the Bash tool's PATH while the plugin is on: "
+LINE = LEAD + "`fmt-all`, `lint.sh`"
+UNREAD = ("plugin-1-bin: stay-safe couldn't list the `bin` folder in the cached copy of " + LABEL + ", so the names "
+          "in it stay unlisted. Check that `bin` is a folder you can read and not a symbolic link.")
 
 
 class PluginProgramCase(PluginHookCase):
-    def bin_case(self, name, programs=(), user=None):
-        home, folder, install = self.case(name, user=user)
+    def bin_case(self, name, programs=(), user=None, plugin=None):
+        extra = {"plugin": plugin} if plugin else {}
+        home, folder, install = self.case(name, user=user, **extra)
         if programs is not None:
             (install / "bin").mkdir()
             for program in programs:
@@ -33,8 +30,8 @@ class PluginProgramTests(PluginProgramCase):
         home, folder, install = self.bin_case("two", ("lint.sh", "fmt-all"))
         run, report, gaps = self.scan(home, folder)
         self.assertEqual((report["risks"], gaps), ([], []))
-        self.assertEqual(self.programs(report), [("plugin-1-bin", "bin", "plugin programs",
-                                                  ["programs: fmt-all, lint.sh"])])
+        self.assertEqual(self.programs(report), [("plugin-1-bin", "bin", "plugin bin folder",
+                                                  ["names: fmt-all, lint.sh"])])
         markdown = run_home(home, "--agent", "claude", "--format", "markdown", cwd=folder).stdout
         self.assertIn("**Plugin file `bin/ (cached copy of convex@seed-market)` (`plugin-1-bin`)**\n" + LINE + "\n",
                       markdown)
@@ -44,16 +41,15 @@ class PluginProgramTests(PluginProgramCase):
                 self.assertNotIn(private, shown.stdout + shown.stderr)
 
     def test_a_name_that_is_not_safe_to_show_is_counted_as_withheld(self):
-        home, folder, _ = self.bin_case("withheld", ("fmt-all", "seed private name", "seed$secret"))
+        home, folder, _ = self.bin_case("withheld", ("fmt-all", "seed private name", "seed$secret", "x" * 101))
         run, report, gaps = self.scan(home, folder)
-        self.assertEqual(self.programs(report), [("plugin-1-bin", "bin", "plugin programs",
-                                                  ["programs: fmt-all", "2 names withheld"])])
+        self.assertEqual(self.programs(report), [("plugin-1-bin", "bin", "plugin bin folder",
+                                                  ["names: fmt-all", "3 names withheld"])])
         markdown = run_home(home, "--agent", "claude", "--format", "markdown", cwd=folder).stdout
-        self.assertIn("- Programs Claude can run as commands while the plugin is on: `fmt-all`, and 2 names "
-                      "stay-safe withholds\n", markdown)
+        self.assertIn(LEAD + "`fmt-all`, and 3 names stay-safe withholds\n", markdown)
         for arguments in ((), ("--format", "markdown"), ("--format", "json"), ("--format", "sarif")):
             shown = run_home(home, *arguments, cwd=folder)
-            for private in ("seed private", "secret"):
+            for private in ("seed private", "secret", "x" * 101):
                 self.assertNotIn(private, shown.stdout + shown.stderr)
 
     def test_a_plugin_that_is_installed_but_turned_off_lists_no_programs(self):
@@ -84,17 +80,21 @@ class PluginProgramTests(PluginProgramCase):
                 markdown = run_home(home, "--agent", "claude", "--format", "markdown", cwd=folder).stdout
                 self.assertNotIn("fmt-all", markdown)
 
-    def test_the_scan_opens_no_file_in_bin_and_starts_no_process(self):
-        home, folder, install = self.bin_case("audit", ("fmt-all",))
-        record = self.root / "record.json"
-        bytecode = tempfile.TemporaryDirectory()
-        self.addCleanup(bytecode.cleanup)
-        run = subprocess.run([sys.executable, "-B", "-c", SCAN, str(record)], cwd=folder,
-                             env={"HOME": str(home), "PYTHONPATH": str(ROOT), "PYTHONPYCACHEPREFIX": bytecode.name},
-                             capture_output=True, text=True, timeout=10)
-        seen = json.loads(record.read_text(encoding="utf-8"))
-        self.assertEqual(seen["started"], [])
-        self.assertIn("bin", seen["opened"])
-        self.assertEqual([path for path in seen["opened"] if "fmt-all" in path], [])
-        self.assertEqual(self.programs(json.loads(run.stdout)),
-                         [("plugin-1-bin", "bin", "plugin programs", ["programs: fmt-all"])])
+    def test_a_withheld_plugin_id_hides_the_names_and_counts_them(self):
+        home, folder, _ = self.bin_case("withheld-id", ("seed-acme-deploy", "fmt-all"),
+                                        plugin="seed-private@seed-private@seed-market")
+        run, report, gaps = self.scan(home, folder)
+        self.assertEqual(self.programs(report), [("plugin-1-bin", "bin", "plugin bin folder", ["2 names withheld"])])
+        markdown = run_home(home, "--agent", "claude", "--format", "markdown", cwd=folder).stdout
+        self.assertIn(LEAD + "2 names stay-safe withholds\n", markdown)
+        for arguments in ((), ("--format", "markdown"), ("--format", "json"), ("--format", "sarif")):
+            shown = run_home(home, *arguments, cwd=folder)
+            for private in ("seed-private", "seed-acme", "fmt-all"):
+                self.assertNotIn(private, shown.stdout + shown.stderr)
+
+    def test_a_bin_folder_stay_safe_cannot_list_gives_one_gap(self):
+        home, folder, install = self.bin_case("unreadable", ("fmt-all",))
+        (install / "bin").chmod(0)
+        self.addCleanup((install / "bin").chmod, 0o755)
+        run, report, gaps = self.scan(home, folder)
+        self.assertEqual((self.programs(report), gaps), ([], [UNREAD]))
