@@ -387,3 +387,21 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - What happened: On 2026-12-10 a malicious 0.18.1 release of a community Zotero MCP server was published through the project's own release workflow with a valid provenance attestation. Any `zotero-mcp` command, including `serve`, ran a dropper on macOS and Windows when the server's config file existed. PyPI removed the release about four hours later. No victims are reported.
 - Enabling condition: MCP clients that start the server with an unpinned command such as `uvx zotero-mcp-server` pick up a new release on restart. How the attacker got push access is not established.
 - Source: [StepSecurity analysis](https://www.stepsecurity.io/blog/zotero-mcp-server-pypi-compromised)
+
+## I73. Auto-continue restarted an unapproved six-agent workflow
+- Harness: Claude desktop app Code tab, Team plan, Opus 5.5, ultracode mode. Version, OS and permission mode not stated.
+- What happened: Asked to revise a video project and send a 720p preview, the model started six parallel agents without stating cost or asking. They used the 5-hour limit in minutes; auto-continue resumed them after each reset, three times, while the user was away. Weekly usage rose from 3% to 49%; nothing usable was delivered.
+- Enabling condition: The model launched the workflow unasked, with no budget or time cap, and auto-continue resumed it after limit resets with no one present. The report names no setting controlling either.
+- Source: [Claude Code issue #116930](https://github.com/anthropics/claude-code/issues/116930)
+
+## I74. Codex automation woke every five minutes overnight
+- Harness: Codex Windows app 26.1209.5187.0, ChatGPT Plus, gpt-6.3-astra. Approval and sandbox mode not stated.
+- What happened: Asked to try overnight for a Colab A100 and run a benchmark, Codex created an automation that ran every five minutes but requested a GPU at most hourly. The reporter's records show 88 runs, 92% with nothing due, and 380 model responses, continuing after a usage limit. Weekly allowance fell from 71% to 46%; no benchmark ran.
+- Enabling condition: The agent chose the schedule itself and it ran unattended. The request's 50 compute unit cap was for Colab; nothing capped Codex usage.
+- Source: [Codex issue #67711](https://github.com/openai/codex/issues/67711)
+
+## I75. zsh modifier read a `.env` past a deny rule
+- Harness: Claude Code 2.1.346, Linux, zsh 5.9 as the Bash tool's shell. Permission mode not stated.
+- What happened: In a test with a dummy file, a `Read(//**/.env)` deny rule blocked `cat <dir>/.env` and `s=<dir>; cat $s/.env`. The command `s=<dir>/x; cat $s:h/.env` ran and printed the file: zsh's `:h` modifier drops the last path component. A PreToolUse hook allowed read-only commands in that test.
+- Enabling condition: Claude Code did not read the zsh modifier as a path, so the deny rule never matched. Whether it would have prompted without the allowing hook was not tested.
+- Source: [Claude Code issue #116966](https://github.com/anthropics/claude-code/issues/116966)
