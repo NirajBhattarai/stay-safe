@@ -1,7 +1,7 @@
 import json
 import os
 
-from tests.support import ConfigCase, agent_home, run_home
+from tests.support import REPORT, ConfigCase, agent_home, copy_checkout, run_checkout, run_home
 
 PLUGIN = "convex@seed-market"
 LABEL = "the plugin `convex@seed-market`"
@@ -105,6 +105,30 @@ class PluginHookTests(PluginHookCase):
                 self.assertNotIn(private, shown.stdout + shown.stderr)
         self.assertNotIn("delete that hook", markdown)
         self.assertNotIn("delete hook", markdown)
+
+    def test_no_hook_value_install_folder_home_folder_or_user_name_reaches_any_format_or_the_saved_page(self):
+        hooks = {"PreToolUse": [{"matcher": "seed-matcher", "hooks": [{"type": "command", "command": "seed-command"}]}],
+                 "PostToolUse": [{"hooks": [{"type": "http", "url": "https://seed-address.example/h"}]}],
+                 "Stop": [{"hooks": [{"type": "prompt", "prompt": "seed-prompt"},
+                                     {"type": "agent", "prompt": "seed-agent"}]}]}
+        home, folder, install = self.case("seed-home-folder", hooks={"hooks": hooks})
+        names = {"USER": "seed-user-name", "LOGNAME": "seed-user-name"}
+        private = ("seed-matcher", "seed-command", "seed-address", "seed-prompt", "seed-agent", "seed-home-folder",
+                   "seed-user-name", str(install))
+        run, report, _ = self.scan(home, folder)
+        self.assertEqual(len([e for e in report["catalog"] if e["source"] == "plugin-1" and e["kind"] == "hook"]), 4)
+        outputs = {}
+        for arguments in ((), ("--format", "markdown"), ("--format", "json"), ("--format", "sarif")):
+            shown = run_home(home, "--agent", "claude", *arguments, cwd=folder, **names)
+            outputs[arguments] = shown.stdout + shown.stderr
+        checkout = copy_checkout(self.root / "checkout")
+        saved = run_checkout(checkout, "--agent", "claude", "--save", cwd=folder, env={"HOME": str(home), **names})
+        outputs["saved page"] = (checkout / REPORT).read_text(encoding="utf-8") + saved.stdout + saved.stderr
+        for name, text in outputs.items():
+            with self.subTest(output=name):
+                self.assertIn(PLUGIN, text)
+                for value in private:
+                    self.assertNotIn(value, text)
 
     def test_a_plugin_agent_hook_keeps_its_capability_sentence_in_markdown(self):
         stop = {"Stop": [{"hooks": [{"type": "agent", "prompt": "seed-agent"}]}]}
